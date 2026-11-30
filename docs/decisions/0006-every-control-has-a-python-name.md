@@ -34,5 +34,5 @@ again.
 
 - A settings panel for the look and layout, and `t.code()`, which writes the Python of what
   was changed by hand (design review, item 1).
-- Setting the zoom from Python (it is reported to Python for images, and `limits()` sets
-  where it starts).
+- Setting the zoom from Python (it is reported to Python for images, and `axis(limits=)`
+  sets where it starts).

@@ -47,14 +47,15 @@ def test_code_writes_the_calls_as_made() -> None:
          .as_category("cylinders")
          .points(x="weight", y="mpg", color="cylinders", tooltip=["name"])
          .smooth(x="weight", y="mpg")
-         .limits(y=(0, None)).format(y=".0f")
+         .axis("y", limits=(0, None)).axis("y", format=".0f")
          .annotate("Heavy", x=4500, y=40, panel="USA"))  # fmt: skip
     code = t.code()
     assert code.startswith('(\n    Trellis(data, wrap="origin", title="Fuel", '
                            'theme=Theme("framed", panel_gap=12))\n')  # fmt: skip
     assert '    .as_category("cylinders")\n' in code
     assert '    .points(x="weight", y="mpg", color="cylinders", tooltip=["name"])\n' in code
-    assert '    .annotate("Heavy", x=4500, y=40, panel="USA")\n)' in code
+    assert '    .annotate("Heavy", x=4500, y=40, panel="USA")\n' in code
+    assert code.endswith('    .axis("y", limits=(0, None), format=".0f")\n)')  # as they are now
     assert same(t, rerun(t, data=CARS))
 
 
@@ -73,19 +74,18 @@ def test_properties_read_back_and_redraw() -> None:
     t = Trellis(CARS, wrap="origin").points(x="weight", y="mpg", color="cylinders")
     sent = Sent()
     t.widget.send = sent
-    t.share_y = "sliced"
-    assert t.share_y == "sliced"
+    t.axis("y", share="sliced")
     assert t.widget._spec["y"]["share"] == "sliced"
-    t.y_scale = ("log", "reverse")
-    assert t.y_scale == ("log", "reverse")
-    t.x_scale = "sqrt"
+    t.axis("y", scale=("log", "reverse")).axis("x", scale="sqrt")
     t.cols = 1
     t.aspect = 0.5
     t.color = "origin"
-    assert (t.cols, t.aspect, t.color, t.share_x, t.x_scale) == (1, 0.5, "origin", True, "sqrt")
+    assert (t.cols, t.aspect, t.color) == (1, 0.5, "origin")
+    assert t._axis_given("x") == {"scale": "sqrt"}
     assert t.widget._spec["grid"]["cols"] == 1
-    assert 'cols=1, aspect=0.5, share_y="sliced", x_scale="sqrt", y_scale=("log", "reverse")' \
-        in t.widget._code  # fmt: skip
+    assert "cols=1, aspect=0.5)" in t.widget._code
+    assert '.axis("x", scale="sqrt")' in t.widget._code
+    assert '.axis("y", scale=("log", "reverse"), share="sliced")' in t.widget._code
     assert '.points(x="weight", y="mpg", color="origin")' in t.widget._code
     t.color = None
     assert t.color is None
@@ -131,13 +131,13 @@ def test_changes_from_the_browser_all_or_none() -> None:
     t.widget._on_msg(t.widget, {"type": "settings", "request": 3,
                                 "changes": {"share_y": False, "order": "median"}}, [])  # fmt: skip
     assert sent.messages[-1] == {"type": "answer", "request": 3}
-    assert t.share_y is False
+    assert t._axis_given("y") == {"share": False}
     assert t.widget._spec["panels"][0]["label"] == "USA"  # the lowest median mpg
     # bars from zero on a log y: refused, and the plot as it was
     t.widget._on_msg(t.widget, {"type": "settings", "request": 4,
                                 "changes": {"cols": 1, "y_scale": "log"}}, [])  # fmt: skip
     assert "log" in sent.messages[-1]["error"]
-    assert (t.cols, t.y_scale) == (None, "linear")
+    assert (t.cols, t._scales["y"]) == (None, "linear")
     assert t.widget._spec["y"]["share"] == "none"
     t.widget._on_msg(t.widget, {"type": "settings", "request": 5,
                                 "changes": {"order": "levels"}}, [])  # fmt: skip
@@ -297,7 +297,11 @@ def change(t: Trellis, **changes: Any) -> dict[str, Any]:
 
 def test_a_choice_of_its_own_stays_after_another() -> None:
     # sharing the list has no place for: a wrap's y per row
-    t = Trellis(CARS, wrap="origin", share_y="row").points(x="weight", y="mpg", color="name")
+    t = (
+        Trellis(CARS, wrap="origin")
+        .axis("y", share="row")
+        .points(x="weight", y="mpg", color="name")
+    )
     assert options(t, "share_y") == ("row", [[True, "Shared"], [False, "Free"],
                                              ["sliced", "Sliced (one width)"],
                                              ["row", "Per row"]])  # fmt: skip
@@ -309,7 +313,7 @@ def test_a_choice_of_its_own_stays_after_another() -> None:
     assert ["row", "Per row"] in options(t, "share_y")[1]
     assert ["name", "name"] in options(t, "color")[1]
     assert change(t, share_y="row", color="name") == {"type": "answer", "request": 1}
-    assert (t.share_y, t.color) == ("row", "name")
+    assert (t._axis_given("y").get("share"), t.color) == ("row", "name")
     # 1.0 is Square, not a shape of its own
     assert [o[1] for o in options(Trellis(CARS, aspect=1.0).points(x="weight", y="mpg"),
                                   "aspect")[1]].count("Square") == 1  # fmt: skip

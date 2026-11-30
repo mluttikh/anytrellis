@@ -16,13 +16,13 @@ independent with `resolve_scale`:
 | `.facet(row="country")` | `Trellis(df, row="country")` |
 | `.facet(column="island")` | `Trellis(df, col="island")` |
 | `.facet(facet="year", columns=3)` | `Trellis(df, wrap="year", cols=3)` |
-| `.resolve_scale(y="independent")` | `share_y=False` |
+| `.resolve_scale(y="independent")` | `.axis("y", share=False)` |
 | `mark_point()`, `mark_line()`, `mark_bar()` | `.points()`, `.line()`, `.bars()` |
 | `mark_area()`, `mark_rect()`, `mark_text()`, `mark_rule()` | `.area()`, `.rect()`, `.text()`, `.rule()` |
 | `alt.Color("region")` | `color="region"` |
 | `alt.Color("cylinders:N")`, `"cylinders:O"` | `.as_category("cylinders")`, then `color="cylinders"` |
 | `alt.Tooltip(["country"])` | `tooltip=["country"]` |
-| `alt.Scale(type="log")` | `y_scale="log"` |
+| `alt.Scale(type="log")`, `alt.Scale(domain=...)`, `alt.Axis(format=..., title=...)` | `.axis("y", scale="log", limits=..., format=..., title=...)` |
 | `alt.selection_interval()` | a brush: built in (**s**, then drag) |
 | `alt.selection_point(fields=["region"], bind="legend")` | a legend click: built in |
 | `.repeat(row=[...], column=[...])` of a scatter plot | `pairs(df, [...])` |
@@ -66,8 +66,9 @@ panels, labels in strips over the panels, and panels ordered by what they show.
 | `type = c("p", "r")` | `.points()` and `.smooth(method="linear")` |
 | `dotplot`, `bwplot`, `histogram`, `densityplot` | `.points()`, `.box()`, `.hist()`, `.density()` |
 | `splom(~ df[1:4], groups = g)` | `pairs(df, ["a", "b", "c", "d"], color="g")` |
-| `scales = list(y = "free")` | `share_y=False` |
-| `scales = list(y = "sliced")` | `share_y="sliced"` |
+| `scales = list(y = "free")` | `.axis("y", share=False)` |
+| `scales = list(y = "sliced")` | `.axis("y", share="sliced")` |
+| `scales = list(y = list(log = 10))`, `ylim =`, `ylab =`, `scales = list(draw = FALSE)` | `.axis("y", scale="log", limits=..., title=..., show=False)` |
 | `index.cond`, `reorder()` | `.order(...)` |
 
 Cleveland's barley data, as a dot plot with sites and varieties ordered by their median
@@ -80,8 +81,9 @@ dotplot(variety ~ yield | site, data = barley, groups = year, layout = c(2, 3))
 ```python exec="on" source="above" session="alt" html="true"
 barley = load("barley").with_columns(pl.col("year").cast(pl.String))
 dots = (
-    Trellis(barley, wrap="site", cols=2, panel_height=150, title="Barley yields at six sites",
-            x_title="yield (bushels per acre)", y_title="")
+    Trellis(barley, wrap="site", cols=2, panel_height=150, title="Barley yields at six sites")
+    .axis("x", title="yield (bushels per acre)")
+    .axis("y", title="")
     .order("site", by="median", of="yield", descending=True)
     .order("variety", by="median", of="yield")
     .points(x="yield", y="variety", color="year", size=7)

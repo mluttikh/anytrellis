@@ -47,7 +47,11 @@ def test_a_shortcut_is_the_plot_and_its_mark_in_one_call(cars: pl.DataFrame) -> 
 def test_its_arguments_listed_and_an_unknown_one_named(cars: pl.DataFrame) -> None:
     params = inspect.signature(at.line).parameters
     assert next(iter(params.values())).kind is inspect.Parameter.POSITIONAL_ONLY
-    assert {"x", "y", "color", "wrap", "share_y", "title"} <= set(params)
+    assert {"x", "y", "color", "wrap", "title"} <= set(params)
+    assert "share_y" not in params
+    assert "moved" not in params
+    with pytest.raises(TypeError, match=r't.axis\("y", share="row"\)'):
+        at.line(cars, x="year", y="mpg", share_y="row")
     assert getattr(at.line, "__name__", None) == "line"
     assert "Trellis(data, ...).line(...)" in (inspect.getdoc(at.line) or "")
     with pytest.raises(TypeError, match="did you mean 'wrap'"):
@@ -59,7 +63,8 @@ def test_by_a_kinds_name_pandas_names_too(cars: pl.DataFrame) -> None:
         at.points(cars, x="weight", y="mpg", wrap="origin").code())  # fmt: skip
     t = plot(cars, kind="kde", x="mpg", logx=True, xlabel="Miles", legend=False)
     assert t._layers[0].mark == "density"
-    assert (t.x_scale, t.x_title) == ("log", "Miles")
+    assert t._axis_given("x") == {"scale": "log", "title": "Miles"}
+    assert '.axis("x", scale="log", title="Miles")' in t.code()
     assert 'legend="none"' in t.code()
     bars = plot(cars, kind="barh", x="origin", y="mpg", stat="mean")
     assert (bars._layers[0].x, bars._layers[0].y) == ("mpg", "origin")  # categories up the side

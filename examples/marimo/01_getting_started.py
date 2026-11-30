@@ -91,8 +91,8 @@ def _(mo):
     ## Free scales
 
     Shared scales make panels comparable; free scales show each panel's own detail.
-    `share_y=False` gives each panel its own y scale (`"row"` or `"col"`: one per row or
-    column of a grid). Zooming x still moves every panel: x is shared. Here: countries whose
+    `.axis("y", share=False)` gives each panel its own y scale (`"row"` or `"col"`: one per
+    row or column of a grid). Zooming x still moves every panel: x is shared. Here: countries whose
     populations differ a thousandfold, each growing in its own way.
     """)
     return
@@ -103,7 +103,7 @@ def _(Trellis, load):
     gapminder = load("gapminder")
     six = gapminder.filter(gapminder["country"].is_in(
         ["China", "India", "United States", "Nigeria", "Japan", "Iceland"]))
-    free = Trellis(six, row="country", share_y=False, panel_height=90, title="Population")
+    free = Trellis(six, row="country", panel_height=90, title="Population").axis("y", share=False)
     free.line(x="year", y="pop")
     return (six,)
 

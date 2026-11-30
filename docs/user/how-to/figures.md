@@ -104,16 +104,16 @@ print(figure._embed_html())  # markdown-exec: hide
 
 `(light | heavy).share(x=True, y=True)` does the same to a figure made with `|` or `/`.
 `True` shares a range among every plot in the figure; `"row"` among the plots in each row
-and `"col"` among those in each column, as `Trellis.share()` does for panels. In a grid,
+and `"col"` among those in each column, as `Trellis.axis(share=)` does for panels. In a grid,
 `share_y="row"` with `share_x="col"` reads like a scatterplot matrix:
 
 ```python
 concat(a, b, c, d, cols=2, share_x="col", share_y="row")
 ```
 
-The shared range holds each plot's own range over all its panels, `limits()` included: a
-plot that starts its y axis at 0 starts the others' there too. Every panel of the plots
-takes it, whatever their own `share()`. When a plot shown in the figure changes (its data,
+The shared range holds each plot's own range over all its panels, `axis(limits=)`
+included: a plot that starts its y axis at 0 starts the others' there too. Every panel of
+the plots takes it, whatever their own `axis(share=)`. When a plot shown in the figure changes (its data,
 its limits), the others take the new range. A figure inside a figure shares in its own
 rows and columns, and a row of the outer figure that shares holds all of the inner
 figure's plots.

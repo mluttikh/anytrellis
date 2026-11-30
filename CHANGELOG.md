@@ -8,10 +8,13 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **An axis not drawn**: `axis("x", show=False)` leaves out its ticks, labels and title,
+  and gives the panels its room; in the notebook, the saved page and the image alike.
+
 - **One range for a figure's plots**: `concat(..., share_x=, share_y=)`, or
   `(a | b).share(y=True)`, gives the plots one range on an axis, as Altair's
   `resolve_scale(y="shared")`: `True` every plot, `"row"` the plots in each row, `"col"`
-  those in each column. The range holds each plot's own over all its panels (`limits()`
+  those in each column. The range holds each plot's own over all its panels (`axis(limits=)`
   included), every panel takes it, and a plot changed while shown gives the others the new
   range; in the notebook (Jupyter and marimo), the saved page and the image alike. The
   plots zoom together: zooming or panning one moves the others on the axes they share, and
@@ -30,6 +33,15 @@ All notable changes to anytrellis. The format follows
   pages at a time. The `pdf` extra now also installs `pypdf`.
 
 ### Changed
+
+- **Breaking: one call an axis.** `t.axis("x" | "y" | "both", limits=, scale=, format=,
+  share=, title=, show=)` sets everything about an axis, each call changing what it names
+  and keeping the rest; `"auto"` puts one setting back, `reset=True` all of them. It
+  replaces `share_x=`, `share_y=`, `x_scale=`, `y_scale=`, `x_title=`, `y_title=` (the
+  constructor's and the shortcuts' arguments, and the properties) and the methods
+  `share()`, `scale()`, `limits()` and `format()`; each old name is an error that writes
+  the call to use. A colour legend's format is `legend(format=)`. `t.code()` writes one
+  `axis()` call an axis. See [Upgrading](docs/user/reference/upgrading.md).
 
 - **A figure's plots line up** (`a | b`, `a / b`, `concat()`), as in patchwork: their
   panels' left and right edges in a column, their tops in a row, and in a row the plots

@@ -27,8 +27,8 @@ def main(out: Path) -> None:
                  tooltip=["country", "pop"])  # fmt: skip
     years.save_html(out / "years.html")
     # reversed axes (reverse.mjs): x high to low, y a sqrt scale high at the bottom
-    flipped = Trellis(gapminder, wrap="year", cols=4, panel_height=150, x_scale="reverse",
-                      y_scale=("sqrt", "reverse"))  # fmt: skip
+    flipped = (Trellis(gapminder, wrap="year", cols=4, panel_height=150)
+               .axis("x", scale="reverse").axis("y", scale=("sqrt", "reverse")))  # fmt: skip
     flipped.points(x="fertility", y="pop", color="region", size=6, tooltip=["country"])
     flipped.save_html(out / "reversed.html")
     labelled = Trellis(gapminder, wrap="year", cols=4, panel_height=150,
@@ -45,7 +45,7 @@ def main(out: Path) -> None:
     right = Trellis(gapminder, wrap="year", cols=4, panel_height=150,
                     title="Fertility and life expectancy, 1955-2005")  # fmt: skip
     right.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
-    right.legend("right").format(y=".0f").limits(y=(20, 90))
+    right.legend("right").axis("y", format=".0f").axis("y", limits=(20, 90))
     right.save_html(out / "legend-right.html")
     # legends (legends.mjs): a number colour's gradient, a stepped scale's bins, and a long
     # legend over the panels
@@ -89,8 +89,8 @@ def main(out: Path) -> None:
     regions = Trellis(sensors(stations=40, sensors=1, hours=48), wrap="station", page="region",
                       rows=2, cols=4, title="Stations by region")  # fmt: skip
     regions.line(x="time", y="temp", width=1).save_html(out / "regions.html")
-    sites = Trellis(site_readings(), row="sensor", col="metric", page="site", share_y="page",
-                    title="A grid per site")  # fmt: skip
+    sites = Trellis(site_readings(), row="sensor", col="metric", page="site",
+                    title="A grid per site").axis("y", share="page")  # fmt: skip
     sites.line(x="t", y="v").save_html(out / "sites.html")
     many_plots(out / "many.html", gapminder)
     # shapes, sizes and dashes (channels.mjs)
@@ -307,7 +307,7 @@ def saved_links(out: Path) -> None:
 
 def layouts(out: Path) -> None:
     """Panels placed by a layout table, sized by their range, columns repeated as rows and a
-    paged wrap filled down its columns (layout.mjs), each with figure.py's boxes at the
+    paged wrap filled down its columns, axes hidden (layout.mjs), each with figure.py's boxes at the
     widths the browser may lay it out at (``<name>.boxes.json``)."""
     import json
 
@@ -328,13 +328,16 @@ def layouts(out: Path) -> None:
         "geo": Trellis(gapminder.filter(pl.col("region") == "Europe & Central Asia"),
                        wrap="country", layout=europe, panel_height=70)
         .area(x="year", y="life_expect"),
-        "space": Trellis(cars, col="origin", share_x="col", space="free_x", panel_height=200)
+        "space": Trellis(cars, col="origin", space="free_x", panel_height=200)
+        .axis("x", share="col")
         .bars(x="cyl", stat="count"),
         "repeat": Trellis(weather, repeat=["temp_max", "precipitation", "wind"],
                           labels={"temp_max": "High (°C)"}, space="free_y", height=420)
         .line(x="date", y="value", width=0.8),
         "downwards": Trellis(gapminder, wrap="country", rows=2, cols=3, direction="v",
                              panel_height=90).line(x="year", y="life_expect"),
+        "hidden": Trellis(gapminder, wrap="region", cols=3, panel_height=90)
+        .axis("both", show=False).line(x="year", y="life_expect", group="country"),
     }  # fmt: skip
     for name, plot in plots.items():
         plot.save_html(out / f"{name}.html")

@@ -67,8 +67,9 @@ def _(Trellis, load, pl):
     barley = load("barley").with_columns(pl.col("year").cast(pl.String))  # years as categories
 
     dots = (
-        Trellis(barley, wrap="site", cols=2, panel_height=160, title="Barley yields at six sites",
-                x_title="yield (bushels per acre)", y_title="")
+        Trellis(barley, wrap="site", cols=2, panel_height=160, title="Barley yields at six sites")
+        .axis("x", title="yield (bushels per acre)")
+        .axis("y", title="")
         .order("site", by="median", of="yield", descending=True)
         .order("variety", by="median", of="yield")
         .points(x="yield", y="variety", color="year", size=7)
@@ -109,7 +110,8 @@ def _(mo):
     ## Conditioning on two variables
 
     lattice's `xyplot(mpg ~ horsepower | cylinders * origin, groups = year)`: a grid
-    conditions on two columns. `share_x="col"` gives each column of the grid its own x scale.
+    conditions on two columns. `.axis("x", share="col")` gives each column of the grid its own
+    x scale.
     """)
     return
 
@@ -121,7 +123,7 @@ def _(Trellis, load, pl):
     conditioned = (
         Trellis(cars, row="origin", col="cylinders", panel_height=120,
                 title="Fuel use and power, by cylinders and origin")
-        .share(x="col")
+        .axis("x", share="col")
         .points(x="horsepower", y="mpg", color="year", size=5, tooltip=["name"])
     )
     conditioned

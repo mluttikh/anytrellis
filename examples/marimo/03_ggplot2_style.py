@@ -22,12 +22,12 @@ def _(mo):
     |------------------------------------------|---------------------------------------------|
     | `facet_wrap(~ a, ncol = 3)`              | `Trellis(df, wrap="a", cols=3)`             |
     | `facet_grid(a ~ b)`                      | `Trellis(df, row="a", col="b")`             |
-    | `scales = "free_y"` / `"free"`           | `share_y=False` / `share_x=False, share_y=False` |
+    | `scales = "free_y"` / `"free"`           | `.axis("y", share=False)` / `"both"`        |
     | `geom_point()`, `geom_line()`, `geom_col()` | `.points()`, `.line()`, `.bars()`        |
     | `geom_hline()`, `geom_vline()`           | `.rule(y=...)`, `.rule(x=...)`              |
     | `geom_histogram()`, `geom_boxplot()`, `geom_density()` | `.hist()`, `.box()`, `.density()` |
     | `geom_smooth()`, `geom_ribbon()`         | `.smooth()`, `.band()`                      |
-    | `scale_y_log10()`                        | `Trellis(..., y_scale="log")`               |
+    | `scale_y_log10()`                        | `.axis("y", scale="log")`                   |
     | `position = "dodge"`                     | `.bars(position="dodge")`                   |
     | `gghighlight()`                          | a layer with `facet="exclude"`              |
     | `fct_reorder(f, x, median)`              | `.order("f", by="median", of="x")`          |
@@ -149,7 +149,7 @@ def _(mo):
 @app.cell
 def _(Trellis, gapminder):
     population = (
-        Trellis(gapminder, wrap="region", cols=3, share_y=False, title="Population")
+        Trellis(gapminder, wrap="region", cols=3, title="Population").axis("y", share=False)
         .line(x="year", y="pop", group="country", width=1, tooltip=["country"])
     )
     population
@@ -170,7 +170,8 @@ def _(mo):
 @app.cell
 def _(Trellis, gapminder):
     log_population = (
-        Trellis(gapminder, wrap="region", cols=3, y_scale="log", title="Population (log scale)")
+        Trellis(gapminder, wrap="region", cols=3, title="Population (log scale)")
+        .axis("y", scale="log")
         .line(x="year", y="pop", group="country", width=1, tooltip=["country"])
     )
     log_population
@@ -226,8 +227,10 @@ def _(Trellis, load, pl):
     days = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
 
     ranges = (
-        Trellis(days, wrap="year", cols=2, share_x=False, panel_height=150,
-                title="Seattle: each day's low to high", y_title="°C")
+        Trellis(days, wrap="year", cols=2, panel_height=150,
+                title="Seattle: each day's low to high")
+        .axis("x", share=False)
+        .axis("y", title="°C")
         .band(x="date", ymin="temp_min", ymax="temp_max", color="#d62728", opacity=0.35)
     )
     ranges
@@ -286,7 +289,8 @@ def _(Trellis, known, pl):
     mass = known.group_by("island", "species", "sex").agg(mass=pl.col("body_mass_g").mean())
 
     dodged = (
-        Trellis(mass, col="island", panel_height=220, title="Mean body mass", y_title="grams")
+        Trellis(mass, col="island", panel_height=220, title="Mean body mass")
+        .axis("y", title="grams")
         .bars(x="species", y="mass", color="sex", position="dodge")
     )
     dodged

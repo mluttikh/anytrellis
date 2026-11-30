@@ -112,7 +112,7 @@ def test_a_binned_scale_steps_in_round_widths(cars) -> None:
 
 def test_bins_are_labelled_by_the_colour_format(cars) -> None:
     t = Trellis(cars).points(x="weight", y="mpg", color="weight")
-    t.colormap(scale="binned", bins=4).format(color=",.0f")
+    t.colormap(scale="binned", bins=4).legend(format=",.0f")
     assert legend(t)["labels"][0] == "1,000–2,000"
     assert "1,000–2,000" in re.findall(r"<text[^>]*>([^<]*)</text>", figure_svg(t))
 

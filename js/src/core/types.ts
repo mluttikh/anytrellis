@@ -28,13 +28,15 @@ export interface AxisSpec {
   origin: number;
   share: Share;
   title: string;
-  /** How its values are written (`Trellis.format`): a d3-format string, or strftime for times. */
+  /** How its values are written (`Trellis.axis(format=)`): a d3-format string, or strftime for times. */
   format?: string | null;
   /** From high to low: x right to left, y top to bottom. */
   reverse?: boolean;
   /** The name of the range a figure gives it (compose.py: Shared): the plots that share it
    * zoom together (figurezoom.ts). Absent: its own. */
   joined?: string;
+  /** false: no axis at all, neither ticks, labels nor title (`axis(show=False)`). */
+  show?: boolean;
 }
 
 export interface PanelSpec {

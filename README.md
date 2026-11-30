@@ -160,14 +160,19 @@ row read. Ten million rows in 1,000 panels from DuckDB draw in 1 s.
 - `page="site"`: a page per level of a column, each a grid or a wrap of its own.
 - `aspect=1`: square panels (each panel's height as a multiple of its width);
   `aspect="bank"`: the shape that shows the lines' median slope at 45 degrees (banking).
-- `share_x=` / `share_y=` (or `t.share(x=..., y=...)`): `True` (all panels, the default),
-  `"row"`, `"col"`, `False` (each panel its own) or `"sliced"` (each panel its own range,
-  all as wide as the widest, so a change of 5 looks the same size in every panel). Axes are
-  drawn only where a panel's scale differs from its neighbour's.
-- `x_scale="log"` / `y_scale="log"` (or `t.scale(y="log")`): a log10 scale, with ticks at
-  decades (and 2 and 5 between when they fit). Values of 0 or less are left out; marks
-  drawn from zero (bars, areas, histograms, densities) don't go on a log y. Summaries are
-  computed on the log scale, as in ggplot2: a histogram's bins are equally wide on it.
+- `t.axis("y", ...)`: everything about one axis in one call (`"x"`, `"y"` or `"both"`);
+  each call changes what it names and keeps the rest:
+  - `share=`: `True` (all panels, the default), `"row"`, `"col"`, `False` (each panel its
+    own) or `"sliced"` (each panel its own range, all as wide as the widest, so a change
+    of 5 looks the same size in every panel). Axes are drawn only where a panel's scale
+    differs from its neighbour's.
+  - `scale="log"`: a log10 scale, with ticks at decades (and 2 and 5 between when they
+    fit); also `"sqrt"`, `"symlog"` and `"reverse"`. Values of 0 or less are left out on
+    a log scale; marks drawn from zero (bars, areas, histograms, densities) don't go on a
+    log y. Summaries are computed on the log scale, as in ggplot2: a histogram's bins are
+    equally wide on it.
+  - `limits=(0, None)`, `format=".1%"`, `title="Weight (lb)"`, `show=False`: its range,
+    how its values are written, its title, and no axis at all.
 - `t.order("site", by="median", of="yield")`: panels ordered by a summary of each level.
 - `t.order("month", ["Jan", "Feb", ...])`: any category column in the given order: panels,
   bands on an axis and colours. Text is sorted otherwise; a pandas Categorical or a
@@ -189,8 +194,8 @@ Zoom and pan apply to every panel that shares the scale. Hovering shows the near
 values and a crosshair across the panels that share x.
 
 **One axis.** Over an axis, scrolling zooms that axis alone and dragging pans it;
-double-clicking it resets it. An axis stands for its whole scale: with `share_y="row"` the
-left axis of a row zooms that row.
+double-clicking it resets it. An axis stands for its whole scale: with
+`axis("y", share="row")` the left axis of a row zooms that row.
 
 **Box zoom.** Shift+drag draws a box (or switch plain drag to it: `z`, or the toolbar). The
 box follows the drag: mostly sideways zooms x alone, mostly up or down y alone, otherwise
@@ -333,9 +338,8 @@ On a phone or tablet, one finger scrolls the page and the plot takes two: pinch 
 values there.
 
 The toolbar's settings panel changes the columns, the panels' shape, the scales and how
-they are shared, the colour column and the panels' order, each the property or method of
-the same name (`t.cols`, `t.share_y`, `t.y_scale`, `t.color`, `order()`), read back in
-Python. *Copy as Python*, or `t.code()`, gives the code of the plot as it is now, changes
+they are shared, the colour column and the panels' order, each the property or method
+that sets it (`t.cols`, `t.color`, `axis()`, `order()`). *Copy as Python*, or `t.code()`, gives the code of the plot as it is now, changes
 made by hand included. `controls=False` leaves the panel out.
 
 ## Sharing

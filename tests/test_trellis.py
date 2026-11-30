@@ -155,7 +155,7 @@ def test_shared_scales_have_one_group_and_one_domain() -> None:
 
 
 def test_free_y_gives_each_panel_its_domain() -> None:
-    spec, _ = scene(Trellis(SMALL, wrap="g", share_y=False).points(x="t", y="v"))
+    spec, _ = scene(Trellis(SMALL, wrap="g").axis("y", share=False).points(x="t", y="v"))
     assert [p["yg"] for p in spec["panels"]] == [0, 1, 2]
     lo, hi = spec["panels"][2]["y"]
     assert lo < 100 < 200 < hi
@@ -163,12 +163,12 @@ def test_free_y_gives_each_panel_its_domain() -> None:
 
 
 def test_share_by_row() -> None:
-    spec, _ = scene(Trellis(SMALL, row="g", col="h").points(x="t", y="v").share(y="row"))
+    spec, _ = scene(Trellis(SMALL, row="g", col="h").points(x="t", y="v").axis("y", share="row"))
     assert [p["yg"] for p in spec["panels"]] == [0, 0, 1, 1, 2, 2]
 
 
 def test_sliced_y_gives_each_panel_its_range_all_as_wide() -> None:
-    spec, _ = scene(Trellis(SMALL, wrap="g", share_y="sliced").points(x="t", y="v"))
+    spec, _ = scene(Trellis(SMALL, wrap="g").axis("y", share="sliced").points(x="t", y="v"))
     assert spec["y"]["share"] == "sliced"
     assert [p["yg"] for p in spec["panels"]] == [0, 1, 2]
     origin = spec["y"]["origin"]
@@ -182,7 +182,7 @@ def test_sliced_y_gives_each_panel_its_range_all_as_wide() -> None:
 
 def test_sliced_bars_keep_their_base_at_zero() -> None:
     data = {"g": ["a", "a", "b", "b"], "c": ["p", "q", "p", "q"], "v": [1.0, 2.0, 10.0, 50.0]}
-    spec, _ = scene(Trellis(data, wrap="g", share_y="sliced").bars(x="c", y="v"))
+    spec, _ = scene(Trellis(data, wrap="g").axis("y", share="sliced").bars(x="c", y="v"))
     (lo_a, hi_a), (lo_b, hi_b) = (p["y"] for p in spec["panels"])
     assert lo_a == lo_b == 0.0
     assert hi_a == pytest.approx(hi_b)
@@ -190,9 +190,9 @@ def test_sliced_bars_keep_their_base_at_zero() -> None:
 
 def test_sliced_needs_a_continuous_axis() -> None:
     with pytest.raises(ValueError, match="sliced"):
-        scene(Trellis(sales(), wrap="store", share_x="sliced").bars(x="month", y="units"))
+        scene(Trellis(sales(), wrap="store").axis("x", share="sliced").bars(x="month", y="units"))
     with pytest.raises(ValueError, match="sliced"):
-        Trellis(SMALL, share_y="slice")
+        Trellis(SMALL).axis("y", share="slice")
 
 
 def test_bars_domain_starts_at_zero() -> None:
@@ -1020,7 +1020,7 @@ def test_errorbar_draws_given_ends():
     assert t._tooltip(0, 1) == [["k", "b"], ["m", "20"], ["lo", "10"], ["hi", "30"]]
     t.select(x=["c"])
     assert list(t.selected()["m"]) == [200.0]
-    h = Trellis(GIVEN, x_scale="log").errorbar(y="k", xmin="lo", xmax="hi")
+    h = Trellis(GIVEN).axis("x", scale="log").errorbar(y="k", xmin="lo", xmax="hi")
     spec, _ = scene(h)
     assert spec["x"]["kind"] == "log"
     assert [lr["type"] for lr in spec["layers"]] == ["line"]  # no centre, no points
@@ -1049,7 +1049,7 @@ def test_errorbar_checks_its_arguments():
 
 def test_log_axis_sends_log10_values_and_leaves_out_non_positive():
     data = {"x": [1.0, 2.0, 3.0, 4.0], "y": [1.0, 100.0, 0.0, -5.0], "name": list("abcd")}
-    t = Trellis(data, y_scale="log").points(x="x", y="y", tooltip=["name"])
+    t = Trellis(data).axis("y", scale="log").points(x="x", y="y", tooltip=["name"])
     spec, _ = scene(t)
     assert spec["y"]["kind"] == "log"
     assert spec["x"]["kind"] == "number"
@@ -1065,30 +1065,32 @@ def test_log_axis_sends_log10_values_and_leaves_out_non_positive():
 
 def test_log_scale_method_rules_and_errors():
     data = {"x": [1.0, 10.0, 1000.0], "y": [1.0, 2.0, 3.0]}
-    t = Trellis(data).line(x="x", y="y").rule(x=100).scale(x="log")
+    t = Trellis(data).line(x="x", y="y").rule(x=100).axis("x", scale="log")
     spec, _ = scene(t)
     assert spec["x"]["kind"] == "log"
     assert spec["layers"][1]["values"] == [2.0]
     assert spec["panels"][0]["x"][0] < 0 < 3 < spec["panels"][0]["x"][1]
     with pytest.raises(ValueError, match="draws from zero"):
-        Trellis(data, y_scale="log").bars(x="x", y="y")._scene()
+        Trellis(data).axis("y", scale="log").bars(x="x", y="y")._scene()
     with pytest.raises(ValueError, match="needs numbers"):
-        Trellis({"x": ["a", "b"], "y": [1.0, 2.0]}, x_scale="log").points(x="x", y="y")._scene()
+        Trellis({"x": ["a", "b"], "y": [1.0, 2.0]}).axis("x", scale="log").points(
+            x="x", y="y"
+        )._scene()
     with pytest.raises(ValueError, match="scale is one of"):
-        Trellis(data, x_scale="cube")
+        Trellis(data).axis("x", scale="cube")
     with pytest.raises(ValueError, match="not on a log axis"):
-        Trellis(data, x_scale="log").points(x="x", y="y").rule(x=0)._scene()
+        Trellis(data).axis("x", scale="log").points(x="x", y="y").rule(x=0)._scene()
 
 
 def test_summaries_on_a_log_axis_are_computed_on_it():
     data = {"g": ["a"] * 4, "v": [1.0, 10.0, 100.0, 1000.0]}
-    t = Trellis(data, x_scale="log").hist(x="v", binwidth=1)  # a decade per bin
+    t = Trellis(data).axis("x", scale="log").hist(x="v", binwidth=1)  # a decade per bin
     c = coords(t)
     assert c[:, 0].tolist() == [0.0, 1.0, 2.0]
     assert (c[:, 3] - c[:, 1]).tolist() == [1.0, 1.0, 2.0]
     spec, _ = scene(t)
     assert spec["layers"][0]["tips"]["values"][0][0] == "1 – 10"
-    b = Trellis(data, y_scale="log").box(x="g", y="v")
+    b = Trellis(data).axis("y", scale="log").box(x="g", y="v")
     body = coords(b, 0)[0]
     assert np.allclose([body[1], body[3]], [0.75, 2.25])  # quartiles of the logs
     tips = scene(b)[0]["layers"][0]["tips"]["values"][0]
@@ -1100,7 +1102,12 @@ def test_summaries_on_a_log_axis_are_computed_on_it():
 
 def test_sqrt_and_symlog_axes_send_their_units():
     data = {"x": [-99.0, 0.0, 9.0, 99.0], "y": [0.0, 4.0, 16.0, -1.0], "name": list("abcd")}
-    t = Trellis(data, x_scale="symlog", y_scale="sqrt").points(x="x", y="y", tooltip=["name"])
+    t = (
+        Trellis(data)
+        .axis("x", scale="symlog")
+        .axis("y", scale="sqrt")
+        .points(x="x", y="y", tooltip=["name"])
+    )
     spec, _ = scene(t)
     assert (spec["x"]["kind"], spec["y"]["kind"]) == ("symlog", "sqrt")
     c = coords(t)
@@ -1111,31 +1118,46 @@ def test_sqrt_and_symlog_axes_send_their_units():
     lo, hi = t.selection["x"]  # ty: ignore[not-subscriptable]
     assert np.isclose(lo, -200)
     assert np.isclose(hi, 5)
-    r = Trellis(data, y_scale="sqrt").points(x="x", y="y").rule(y=9).limits(y=(0, 25))
+    r = (
+        Trellis(data)
+        .axis("y", scale="sqrt")
+        .points(x="x", y="y")
+        .rule(y=9)
+        .axis("y", limits=(0, 25))
+    )
     spec, _ = scene(r)
     assert spec["layers"][1]["values"] == [3.0]
     assert spec["panels"][0]["y"] == [0.0, 5.0]
     with pytest.raises(ValueError, match="not on a sqrt axis"):
-        Trellis(data, y_scale="sqrt").points(x="x", y="y").rule(y=-1)._scene()
+        Trellis(data).axis("y", scale="sqrt").points(x="x", y="y").rule(y=-1)._scene()
 
 
 def test_marks_from_zero_are_stacked_then_transformed():
     data = {"g": ["a", "a", "b"], "k": ["p", "q", "p"], "v": [9.0, 7.0, 4.0]}
-    bars = Trellis(data, y_scale="sqrt").bars(x="g", y="v", color="k")
+    bars = Trellis(data).axis("y", scale="sqrt").bars(x="g", y="v", color="k")
     c = coords(bars)
     tops = sorted(zip(c[:, 1].round(9), c[:, 3].round(9), strict=True))
     assert tops == [(0.0, 2.0), (0.0, 3.0), (3.0, 4.0)]  # 9, then 9 + 7 = 16
-    along_y = Trellis(data, x_scale="symlog").bars(x="v", y="g")
+    along_y = Trellis(data).axis("x", scale="symlog").bars(x="v", y="g")
     assert np.allclose(sorted(coords(along_y)[:, 2]), np.log10([5.0, 8.0, 10.0]))
-    hist = Trellis({"v": [1.0, 1.5, 2.5, 2.6, 2.7, 2.8]}, y_scale="sqrt").hist(x="v", binwidth=1)
+    hist = (
+        Trellis({"v": [1.0, 1.5, 2.5, 2.6, 2.7, 2.8]})
+        .axis("y", scale="sqrt")
+        .hist(x="v", binwidth=1)
+    )
     assert np.allclose(sorted(coords(hist)[:, 3]), [np.sqrt(2), 2.0])  # counts 2 and 4
     with pytest.raises(ValueError, match="draws from zero"):
-        Trellis(data, y_scale="log").area(x="v", y="v")._scene()
+        Trellis(data).axis("y", scale="log").area(x="v", y="v")._scene()
 
 
 def test_reverse_runs_an_axis_from_high_to_low():
     data = {"x": [1.0, 10.0, 100.0], "y": [0.0, 5.0, 10.0]}
-    t = Trellis(data, y_scale="reverse").points(x="x", y="y").scale(x=("log", "reverse"))
+    t = (
+        Trellis(data)
+        .axis("y", scale="reverse")
+        .points(x="x", y="y")
+        .axis("x", scale=("log", "reverse"))
+    )
     spec, _ = scene(t)
     assert (spec["x"]["kind"], spec["x"]["reverse"]) == ("log", True)
     assert (spec["y"]["kind"], spec["y"]["reverse"]) == ("number", True)
@@ -1144,7 +1166,7 @@ def test_reverse_runs_an_axis_from_high_to_low():
     assert list(t.selected()["x"]) == [10.0]
     for bad in ("upside", ("log", "sqrt"), ("reverse", 3)):
         with pytest.raises(ValueError, match="scale is one of"):
-            Trellis(data, x_scale=bad)  # ty: ignore[invalid-argument-type]
+            Trellis(data).axis("x", scale=bad)  # ty: ignore[invalid-argument-type]
 
 
 # ---- bands and smooth fits -------------------------------------------------------------------
@@ -1211,7 +1233,7 @@ def test_smooth_per_colour_fullrange_and_on_a_log_axis():
     assert len(line) == 8  # two lines of 4 segments
     assert line[:, 0].min() == 1.0
     assert line[:, 2].max() == 10.0  # the colour a's line too
-    lg = Trellis({"x": [1.0, 10, 100, 1000], "y": [1.0, 2, 3, 4]}, x_scale="log")
+    lg = Trellis({"x": [1.0, 10, 100, 1000], "y": [1.0, 2, 3, 4]}).axis("x", scale="log")
     lg.smooth(x="x", y="y", method="linear", se=False)
     c = coords(lg)
     assert np.allclose(np.diff(c[:, 3]) / np.diff(c[:, 2]), 1.0)  # a line in log10(x)
