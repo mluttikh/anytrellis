@@ -1,4 +1,4 @@
-// Formats given from Python (`Trellis.format`): numbers by d3-format strings (",.0f",
+// Formats given from Python (`Trellis.axis(format=)`): numbers by d3-format strings (",.0f",
 // ".1%", "$,.2s", "+.3~g", ...), times by strftime strings ("%b %Y", "%-d %b %H:%M"), in
 // UTC as the axis is. formats.py does the same, so images drawn in Python read the same.
 

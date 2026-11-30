@@ -42,7 +42,7 @@ the plot (0004) and be laid out the same by the browser and by `figure.py` (0003
   range over all of them; a band axis's range is its levels from the first to the last a
   panel has. The panel size computed as before is the mean, so the plot's width and
   height, and an `aspect`, keep their meaning. Since the ranges are the panels' own,
-  `space=` needs scales free along those lines (`share_x="col"` or `False` for x), and in
+  `space=` needs scales free along those lines (`axis("x", share="col")` or `False` for x), and in
   a wrap one row (or column) of panels, whose columns (rows) each hold one panel. The
   settings panel offers only the shares that go with it. Category labels are laid flat,
   wrapped or angled by one band's width, the same in every panel.

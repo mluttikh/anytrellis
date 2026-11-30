@@ -1,5 +1,6 @@
-"""Formats for axes and legends (``Trellis.format``): numbers by d3-format strings
-(``",.0f"``, ``".1%"``, ``"$,.2s"``), times by strftime strings (``"%b %Y"``), in UTC.
+"""Formats for axes and legends (``Trellis.axis(format=)``, ``legend(format=)``): numbers
+by d3-format strings (``",.0f"``, ``".1%"``, ``"$,.2s"``), times by strftime strings
+(``"%b %Y"``), in UTC.
 
 The browser formats with ``js/src/core/format.ts``; this is the same, so images drawn in
 Python read the same, and a format is checked when it is given. Numbers round as

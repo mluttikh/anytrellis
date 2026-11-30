@@ -102,11 +102,11 @@ def test_a_selection_is_of_the_rows_summarised() -> None:
 
 
 def test_values_on_a_sqrt_axis_once_summed() -> None:
-    t = Trellis(DATA).bars(x="g", y="v", stat="sum").scale(y="sqrt")
+    t = Trellis(DATA).bars(x="g", y="v", stat="sum").axis("y", scale="sqrt")
     _, _, _, y1 = bars(t)
     assert np.allclose(sorted(y1.tolist()), np.sqrt([4.0, 9.0, 24.0]))
     with pytest.raises(ValueError, match="log y axis"):
-        Trellis(DATA).bars(x="g", stat="count").scale(y="log")._scene()
+        Trellis(DATA).bars(x="g", stat="count").axis("y", scale="log")._scene()
 
 
 def test_bar_stat_errors() -> None:
@@ -185,7 +185,7 @@ def test_ecdf_selection_and_errors() -> None:
     with pytest.raises(ValueError, match="stat must be"):
         Trellis(DATA).ecdf(x="v", stat="density")
     with pytest.raises(ValueError, match="log y axis"):
-        Trellis(DATA).ecdf(x="v").scale(y="log")._scene()
+        Trellis(DATA).ecdf(x="v").axis("y", scale="log")._scene()
 
 
 def test_saved_images_draw_them(tmp_path: Path) -> None:

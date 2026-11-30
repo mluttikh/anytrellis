@@ -41,7 +41,7 @@ def test_a_scatter_described() -> None:
         (lambda: Trellis(load("cars"), labels={"mpg": "fuel use"}).points(x="weight", y="mpg",
                                                                           size="horsepower"),
          ["Scatter of fuel use against weight, sized by horsepower.", "fuel use from 9"]),
-        (lambda: Trellis(load("cars")).points(x="weight", y="mpg").scale(y="log"),
+        (lambda: Trellis(load("cars")).points(x="weight", y="mpg").axis("y", scale="log"),
          ["mpg from 9 to 46.6"]),  # the scale undone
         (lambda: Trellis(load("cars")).box(x="origin", y="mpg"),
          ["Box plots of mpg by origin.", "origin: Europe, Japan, USA"]),

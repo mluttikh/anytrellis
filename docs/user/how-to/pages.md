@@ -194,13 +194,13 @@ print(regions._embed_html())  # markdown-exec: hide
   page, so turning the pages compares them cell by cell. Its pages aren't sorted or
   filtered. With `empty="blank"`, the cells without data on any page are left out, on
   every page; a cell with data on some pages only is an empty panel on the others.
-- **The scales** are shared by every page, unless `share_x="page"` or `share_y="page"`
+- **The scales** are shared by every page, unless `axis("x", share="page")` (or y)
   gives each page its own.
 - **The levels** are in the column's order; `order("region", ...)` orders them, by name or
   by a summary.
 
 ```python
-Trellis(df, row="sensor", col="metric", page="site", share_y="page")
+Trellis(df, row="sensor", col="metric", page="site").axis("y", share="page")
 plot.show_page("north")       # a level's first page
 plot.page_names               # ["coast", "north", "south"]
 ```

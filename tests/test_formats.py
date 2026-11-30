@@ -1,7 +1,8 @@
-"""Formats, limits and the legend's place: ``format()`` writes axis values, tooltips and a
-colour legend's ends by d3-format and strftime strings (formats.py, as format.ts and as d3
-itself), ``limits()`` sets an axis's range, either end from the data, and ``legend()`` puts
-the legend right of the plot, under it, or nowhere."""
+"""Formats, limits and the legend's place: ``axis(format=)`` writes axis values and
+tooltips, and ``legend(format=)`` a colour legend's ends, by d3-format and strftime strings
+(formats.py, as format.ts and as d3 itself); ``axis(limits=)`` sets an axis's range, either
+end from the data, and ``legend()`` puts the legend right of the plot, under it, or
+nowhere."""
 
 from __future__ import annotations
 
@@ -60,41 +61,46 @@ def test_a_format_that_cannot_be_read_is_refused(cars) -> None:
         time_format("%Q")
     t = Trellis(cars, wrap="origin").points(x="weight", y="mpg")
     with pytest.raises(ValueError, match="neither a d3-format string"):
-        t.format(x="%Q")
-    with pytest.raises(ValueError, match="a colour legend's ends are numbers"):
-        t.format(color="%b")
+        t.axis("x", format="%Q")
+    with pytest.raises(ValueError, match="a colour legend's values are numbers"):
+        t.legend(format="%b")
 
 
 def test_axes_are_labelled_by_their_formats(cars) -> None:
-    t = Trellis(cars, wrap="origin").points(x="weight", y="mpg").format(x="$,.0f", y=".1f")
+    t = (
+        Trellis(cars, wrap="origin")
+        .points(x="weight", y="mpg")
+        .axis("x", format="$,.0f")
+        .axis("y", format=".1f")
+    )
     spec, _ = t._shown_scene()
     assert (spec["x"]["format"], spec["y"]["format"]) == ("$,.0f", ".1f")
     words = texts(figure_svg(t))
     assert "$3,000" in words
     assert "20.0" in words
-    t.format(x="")  # the automatic labels again
+    t.axis("x", format="")  # the automatic labels again
     assert t._shown_scene()[0]["x"]["format"] is None
 
 
 def test_a_time_axis_takes_a_strftime_format() -> None:
     t = Trellis(sensors(stations=2, hours=24 * 60), wrap="station").line(x="time", y="temp")
-    t.format(x="%-d %b")
+    t.axis("x", format="%-d %b")
     words = texts(figure_svg(t, width=900))
     assert any(re.fullmatch(r"\d{1,2} (Mar|Apr)", w) for w in words)
     with pytest.raises(ValueError, match="holds times"):
-        t.format(x=",.0f")._shown_scene()
+        t.axis("x", format=",.0f")._shown_scene()
 
 
 def test_a_format_must_fit_its_axis(cars) -> None:
     with pytest.raises(ValueError, match="holds numbers"):
-        Trellis(cars).points(x="weight", y="mpg").format(y="%Y")._shown_scene()
+        Trellis(cars).points(x="weight", y="mpg").axis("y", format="%Y")._shown_scene()
     with pytest.raises(ValueError, match="holds categories"):
-        Trellis(cars).box(x="origin", y="mpg").format(x=".1f")._shown_scene()
+        Trellis(cars).box(x="origin", y="mpg").axis("x", format=".1f")._shown_scene()
 
 
 def test_a_colour_legends_ends_take_the_colour_format(cars) -> None:
     t = Trellis(cars, wrap="origin").points(x="weight", y="mpg", color="horsepower")
-    t.format(color=".0f")
+    t.legend(format=".0f")
     spec, _ = t._shown_scene()
     assert spec["legends"][0]["format"] == ".0f"
     assert "230" in texts(figure_svg(t))
@@ -104,8 +110,8 @@ def test_a_colour_legends_ends_take_the_colour_format(cars) -> None:
 
 
 def test_limits_set_either_end_of_a_range(cars) -> None:
-    t = Trellis(cars, wrap="origin", share_y=False).points(x="weight", y="mpg")
-    t.limits(y=(0, None), x=(1000, 6000))
+    t = Trellis(cars, wrap="origin").axis("y", share=False).points(x="weight", y="mpg")
+    t.axis("x", limits=(1000, 6000)).axis("y", limits=(0, None))
     spec, _ = t._shown_scene()
     for p in spec["panels"]:
         assert p["y"][0] == 0
@@ -113,29 +119,34 @@ def test_limits_set_either_end_of_a_range(cars) -> None:
         assert p["x"] == [1000, 6000]
     tops = {p["y"][1] for p in spec["panels"]}
     assert len(tops) > 1
-    t.limits(y=(None, None))  # the data's range again
+    t.axis("y", limits=(None, None))  # the data's range again
     assert t._shown_scene()[0]["panels"][0]["y"][0] > 0
 
 
 def test_limits_of_times_and_logs() -> None:
     t = Trellis(sensors(stations=2, hours=48), wrap="station").line(x="time", y="temp")
-    t.limits(x=("2026-03-01", "2026-03-04"))
+    t.axis("x", limits=("2026-03-01", "2026-03-04"))
     spec, _ = t._shown_scene()
     lo, hi = (v + spec["x"]["origin"] for v in spec["panels"][0]["x"])
     assert hi - lo == 3 * 86_400_000
     cars = load("cars")
-    log = Trellis(cars, x_scale="log").points(x="weight", y="mpg").limits(x=(1000, 10000))
+    log = (
+        Trellis(cars)
+        .axis("x", scale="log")
+        .points(x="weight", y="mpg")
+        .axis("x", limits=(1000, 10000))
+    )
     assert log._shown_scene()[0]["panels"][0]["x"] == [3.0, 4.0]
 
 
 def test_limits_that_cannot_be_are_refused(cars) -> None:
     t = Trellis(cars).points(x="weight", y="mpg")
     with pytest.raises(ValueError, match="low must be under high"):
-        t.limits(y=(10, 5))
+        t.axis("y", limits=(10, 5))
     with pytest.raises(ValueError, match=r"is \(low, high\)"):
-        t.limits(y=5)  # ty: ignore[invalid-argument-type]
+        t.axis("y", limits=5)  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="holds categories"):
-        Trellis(cars).box(x="origin", y="mpg").limits(x=(0, 1))._shown_scene()
+        Trellis(cars).box(x="origin", y="mpg").axis("x", limits=(0, 1))._shown_scene()
 
 
 # ---- the legend -------------------------------------------------------------------------------

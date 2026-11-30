@@ -46,6 +46,6 @@ where the panels lie.
 
 - The Views menu shows on a paged plot only; another plot's views are shown from Python or
   by a `#view=` link.
-- A view's zoom is in the plot's scale groups: changing `share_x` or the data moves what it
+- A view's zoom is in the plot's scale groups: changing `axis(share=)` or the data moves what it
   shows.
 - A text statistic keeps its typed filter: no histogram.

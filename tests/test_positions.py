@@ -59,7 +59,7 @@ def test_bars_along_y_stack_and_dodge(barley) -> None:
 
 
 def test_bars_along_y_have_no_log_x(barley) -> None:
-    t = Trellis(barley, x_scale="log").bars(x="yield", y="variety")
+    t = Trellis(barley).axis("x", scale="log").bars(x="yield", y="variety")
     with pytest.raises(ValueError, match="log x axis"):
         t._shown_scene()
 
@@ -91,7 +91,7 @@ def test_filled_bars_are_shares_on_a_percent_axis(barley) -> None:
     assert spec["panels"][0]["y"] == [0.0, pytest.approx(1.0, abs=0.06)]
     assert "100%" in re.findall(r"<text[^>]*>([^<]*)</text>", figure_svg(t))
     # a format given wins
-    spec, _ = built(t.format(y=".1%"))
+    spec, _ = built(t.axis("y", format=".1%"))
     assert spec["y"]["format"] == ".1%"
 
 
@@ -196,7 +196,7 @@ def test_a_rule_table_without_facet_columns_is_in_every_panel(barley) -> None:
 
 def test_a_rule_from_data_widens_its_panel_only(barley) -> None:
     far = pl.DataFrame({"site": ["Morris"], "target": [200.0]})
-    t = Trellis(barley, wrap="site").share(x=False).points(x="yield", y="variety")
+    t = Trellis(barley, wrap="site").axis("x", share=False).points(x="yield", y="variety")
     spec, _ = built(t.rule(far, x="target"))
     ranges = {p["label"]: p["x"] for p in spec["panels"]}
     assert ranges["Morris"][1] >= 200

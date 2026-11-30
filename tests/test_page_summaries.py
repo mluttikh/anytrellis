@@ -86,11 +86,18 @@ TIMES: list[tuple[str, dict[str, Any], dict[str, str]]] = [
 ]
 
 
+def scaled(t: Trellis, scale: dict[str, str]) -> Trellis:
+    """``t`` with these axes' scales (``{"y": "log"}``)."""
+    for axis, s in scale.items():
+        t.axis(axis, scale=s)
+    return t
+
+
 def pair(make: Any, df: pl.DataFrame, mark: str, kw: dict[str, Any],
          scale: dict[str, str]) -> tuple[Trellis, Trellis]:  # fmt: skip
     """The summary of a lazy table read a page at a time, and of the rows in memory."""
-    paged = getattr(Trellis(make(df), wrap="station", load="pages"), mark)(**kw).scale(**scale)
-    eager = getattr(Trellis(df, wrap="station"), mark)(**kw).scale(**scale)
+    paged = scaled(getattr(Trellis(make(df), wrap="station", load="pages"), mark)(**kw), scale)
+    eager = scaled(getattr(Trellis(df, wrap="station"), mark)(**kw), scale)
     return paged, eager
 
 
@@ -344,7 +351,7 @@ def test_the_same_errors() -> None:
     with pytest.raises(ValueError, match="must be numbers"):
         Trellis(rel, wrap="station", load="pages").box(x="sensor", y="station")._scene()
     with pytest.raises(ValueError, match="log y axis"):
-        Trellis(rel, wrap="station", load="pages").hist(x="v").scale(y="log")._scene()
+        Trellis(rel, wrap="station", load="pages").hist(x="v").axis("y", scale="log")._scene()
     with pytest.raises(ValueError, match="categories"):
         Trellis(rel, wrap="station", load="pages").density(x="sensor")._scene()
     with pytest.raises(ValueError, match="categories"):

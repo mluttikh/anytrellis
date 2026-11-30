@@ -114,6 +114,18 @@ const second = [...lay.panels].sort((a, b) => a.x - b.x || a.y - b.y).map((p) =>
 check(JSON.stringify(second) === JSON.stringify([6, 7, 8, 9, 10, 11]), `and the next page (${second})`);
 check(near(lay.panels.find((p) => p.index === 7).x, lay.panels.find((p) => p.index === 6).x), "panel 8 below panel 7");
 
+// ---- axis("both", show=False): no axes, their room the panels' ----------------------------
+await open("hidden");
+lay = await shown();
+const axes = await page.evaluate(() => {
+  const l = window.anytrellisViews[0].lay;
+  return { ticks: l.panels.filter((b) => b.showX || b.showY).length, titles: Boolean(l.xTitle || l.yTitle) };
+});
+check(axes.ticks === 0 && !axes.titles, `no panel draws an axis, no axis titles (${JSON.stringify(axes)})`);
+check(lay.panels.length === 6 && near(lay.panels[0].x, 0, 4), `the first column at the left edge (${lay.panels[0].x.toFixed(1)})`);
+sameAsPython("hidden", lay);
+await page.screenshot({ path: join(out, `layout-hidden-${tag}.png`) });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);

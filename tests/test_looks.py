@@ -25,10 +25,13 @@ def cars():
     return load("cars")
 
 
-def lines(theme: str | Theme = "minimal", **kw) -> Trellis:
-    return Trellis(sensors(stations=3, hours=48), wrap="station", theme=theme, **kw).line(
+def lines(theme: str | Theme = "minimal", x: str | None = None, y: str | None = None,
+          **kw: Any) -> Trellis:  # fmt: skip
+    """Lines of three stations; ``x=``, ``y=``: the axes' titles."""
+    t = Trellis(sensors(stations=3, hours=48), wrap="station", theme=theme, **kw).line(
         x="time", y="temp", color="sensor"
     )
+    return t.axis("x", title=x).axis("y", title=y)
 
 
 def test_minimal_is_the_default() -> None:
@@ -91,13 +94,13 @@ def test_the_grid_runs_across_y_and_across_x_for_points(cars) -> None:
 
 
 def test_the_y_title_sits_over_the_plot() -> None:
-    spec, _ = lines(y_title="Temperature (°C)")._shown_scene()
+    spec, _ = lines(y="Temperature (°C)")._shown_scene()
     lay = layout(spec, 800)
     assert lay.y_title is not None
     x, y = lay.y_title
     assert y < min(b.strip.y for b in lay.panels if b.strip is not None)
     assert x < min(b.rect.x for b in lay.panels)
-    assert "↑ Temperature (°C)" in figure_svg(lines(y_title="Temperature (°C)"))
+    assert "↑ Temperature (°C)" in figure_svg(lines(y="Temperature (°C)"))
     classic, _ = lines("classic")._shown_scene()
     _, cy = layout(classic, 800).y_title or (0, 0)
     assert cy > 40  # on its side, halfway down
@@ -105,7 +108,7 @@ def test_the_y_title_sits_over_the_plot() -> None:
 
 def test_times_have_no_x_title_unless_given() -> None:
     assert lines()._shown_scene()[0]["x"]["title"] == ""
-    assert lines(x_title="hour")._shown_scene()[0]["x"]["title"] == "hour"
+    assert lines(x="hour")._shown_scene()[0]["x"]["title"] == "hour"
     assert lines("classic")._shown_scene()[0]["x"]["title"] == "time"
 
 
@@ -150,7 +153,7 @@ def test_a_theme_is_a_preset_with_settings_changed() -> None:
 
 
 def test_framed_draws_a_frame_and_no_axis_lines() -> None:
-    svg = figure_svg(lines("framed", x_title="hour"))
+    svg = figure_svg(lines("framed", x="hour"))
     frames = re.findall(r'<path d="([^"]*Z)" fill="none" stroke="#a3abb5"', svg)
     assert len(frames) == 1
     assert frames[0].count("Z") == 3  # a panel each

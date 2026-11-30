@@ -14,7 +14,7 @@ redo well-known figures of both.
 | `facet_wrap(~ a, ncol = 3)` | `Trellis(df, wrap="a", cols=3)` |
 | `facet_grid(a ~ b)` | `Trellis(df, row="a", col="b")` |
 | `facet_grid(a ~ b, margins = TRUE)` | `Trellis(df, row="a", col="b", margins=True)` |
-| `scales = "free_y"` / `"free"` | `share_y=False` / `share_x=False, share_y=False` |
+| `scales = "free_y"` / `"free"` | `.axis("y", share=False)` / `.axis("both", share=False)` |
 | `geom_point()`, `geom_line()`, `geom_col()` | `.points()`, `.line()`, `.bars()` |
 | `geom_bar()`, `stat_summary(geom = "bar")` | `.bars(x=..., stat="count")`, `.bars(stat="mean")` |
 | `stat_ecdf()` | `.ecdf()` |
@@ -30,7 +30,7 @@ redo well-known figures of both.
 | `aes(colour = g)`, `aes(group = g)` | `color="g"`, `group="g"` |
 | `aes(shape = g)`, `aes(size = n)`, `aes(linetype = g)` | `.points(shape="g", size="n")`, `.line(dash="g")` |
 | `aes(colour = factor(cyl))` | `.as_category("cyl")`, then `color="cyl"` |
-| `scale_y_log10()` | `Trellis(..., y_scale="log")` |
+| `scale_y_log10()`, `scale_y_reverse()`, `scale_y_sqrt()` | `.axis("y", scale="log")`, `"reverse"`, `"sqrt"` |
 | `position = "dodge"` | `.bars(position="dodge")` |
 | `position = "fill"` | `.bars(position="fill")`, also `.area()`, `.hist()` |
 | `geom_col()` with a discrete y, `coord_flip()` | `.bars(x="value", y="category")` |
@@ -38,10 +38,12 @@ redo well-known figures of both.
 | `geom_hline(data = targets, aes(yintercept = target))` | `.rule(targets, y="target")` |
 | `gghighlight()` | a layer with `facet="exclude"` |
 | `fct_reorder(f, x, median)` | `.order("f", by="median", of="x")` |
-| `labs(title =, subtitle =, caption =, x =, y =)` | `Trellis(..., title=, subtitle=, caption=, x_title=, y_title=)` |
+| `labs(title =, subtitle =, caption =)` | `Trellis(..., title=, subtitle=, caption=)` |
+| `labs(x =, y =)`, `theme(axis.text.x = element_blank())` | `.axis("x", title=...)`, `.axis("x", show=False)` |
 | `labs(dictionary =)` (4.0) | `Trellis(..., labels={"mpg": "Fuel use (mpg)"})` |
-| `scale_y_continuous(limits = c(0, NA))`, `coord_cartesian()` | `.limits(y=(0, None))` |
-| `scale_x_continuous(labels = scales::label_comma())`, `scale_x_date(date_labels =)` | `.format(x=",.0f")`, `.format(x="%b %Y")` |
+| `scale_y_continuous(limits = c(0, NA))`, `coord_cartesian()` | `.axis("y", limits=(0, None))` |
+| `scale_x_continuous(labels = scales::label_comma())`, `scale_x_date(date_labels =)` | `.axis("x", format=",.0f")`, `.axis("x", format="%b %Y")` |
+| `scale_x_continuous(...)` with several of these | one `.axis("x", ...)` holding them all |
 | `theme(legend.position = "right")`, `guides(colour = "none")` | `.legend("right")`, `.legend("none")` |
 | `scale_colour_viridis_c(option = "cividis")`, `scale_colour_distiller(palette = "Blues")` | `.colormap("cividis")`, `.colormap("Blues")` |
 | `scale_colour_gradient2(midpoint = 0)` | `.colormap(scale="diverging", midpoint=0)` |
@@ -87,7 +89,7 @@ seaborn's `relplot`, `displot`, `catplot`, `lmplot` and `FacetGrid` take `col=`,
 | `col="a", col_wrap=3` | `wrap="a", cols=3` |
 | `hue="g"` | `color="g"` |
 | `style="g"`, `size="n"` | `.points(shape="g", size="n")`, `.line(dash="g")` |
-| `facet_kws={"sharey": False}` | `share_y=False` |
+| `facet_kws={"sharey": False}` | `.axis("y", share=False)` |
 | `relplot(kind="scatter")`, `relplot(kind="line")` | `.points()`, `.line()` |
 | `displot(kind="hist")`, `displot(kind="kde")` | `.hist()`, `.density()` |
 | `catplot(kind="box")`, `catplot(kind="bar")` | `.box()`, `.bars(stat="mean")` |

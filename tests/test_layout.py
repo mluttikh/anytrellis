@@ -160,13 +160,13 @@ def test_a_layout_table_with_a_database_and_written_as_code() -> None:
 def test_free_x_space_makes_each_category_as_wide() -> None:
     df = pl.DataFrame({"g": ["a"] * 2 + ["b"] * 4, "k": ["p", "q", "p", "q", "r", "s"],
                        "v": [1.0] * 6})  # fmt: skip
-    t = Trellis(df, col="g", share_x="col", space="free_x").bars(x="k", y="v")
+    t = Trellis(df, col="g", space="free_x").axis("x", share="col").bars(x="k", y="v")
     spec, _ = t._scene()
     assert spec["space"] == {"x": True, "y": False}
     a, b = layout(spec, 900).panels
     assert b.rect.w / a.rect.w == pytest.approx(2, rel=0.02)
     assert a.rect.h == b.rect.h
-    fixed = Trellis(df, col="g", share_x="col").bars(x="k", y="v")._scene()[0]
+    fixed = Trellis(df, col="g").axis("x", share="col").bars(x="k", y="v")._scene()[0]
     assert fixed["space"] is None
     p, q = layout(fixed, 900).panels
     assert p.rect.w == q.rect.w
@@ -175,7 +175,7 @@ def test_free_x_space_makes_each_category_as_wide() -> None:
 def test_free_y_space_sizes_each_row_by_its_range() -> None:
     df = pl.DataFrame({"g": ["a"] * 2 + ["b"] * 2, "x": [0.0, 1.0] * 2,
                        "y": [0.0, 10.0, 0.0, 30.0]})  # fmt: skip
-    t = Trellis(df, row="g", share_y="row", space="free_y", height=600).points(x="x", y="y")
+    t = Trellis(df, row="g", space="free_y", height=600).axis("y", share="row").points(x="x", y="y")
     a, b = layout(t._scene()[0], 600).panels
     assert b.rect.h / a.rect.h == pytest.approx(3, rel=0.05)
     assert b.rect.y > a.rect.y + a.rect.h  # in order, apart
@@ -184,14 +184,18 @@ def test_free_y_space_sizes_each_row_by_its_range() -> None:
 
 def test_space_is_checked_against_the_sharing_and_the_wrap() -> None:
     cars = load("cars")
-    with pytest.raises(ValueError, match="share_x='col'"):
+    with pytest.raises(ValueError, match="share='col'"):
         Trellis(cars, col="origin", space="free_x").points(x="weight", y="mpg")._scene()
     with pytest.raises(ValueError, match="one row"):
-        Trellis(cars, wrap="origin", cols=2, share_x=False,
-                space="free_x").points(x="weight", y="mpg")._scene()  # fmt: skip
+        Trellis(cars, wrap="origin", cols=2, space="free_x").axis("x", share=False) \
+            .points(x="weight", y="mpg")._scene()  # fmt: skip
     with pytest.raises(ValueError, match="space must be"):
         Trellis(cars, space="wide")
-    t = Trellis(cars, col="origin", share_x="col", space="free_x").points(x="weight", y="mpg")
+    t = (
+        Trellis(cars, col="origin", space="free_x")
+        .axis("x", share="col")
+        .points(x="weight", y="mpg")
+    )
     shares = next(s for sec in t._scene()[0]["settings"] for s in sec["settings"]
                   if s["name"] == "share_x")  # fmt: skip
     assert [o[0] for o in shares["options"]] == [False, "col"]
@@ -208,20 +212,20 @@ def test_repeat_stacks_a_row_of_panels_per_column() -> None:
     spec, _ = t._scene()
     assert spec["grid"]["rows"] == 2
     assert spec["grid"]["row_labels"] == ["wind", "High (°C)"]  # as given, by their labels
-    assert t.share_y == "row"
+    assert t._share["y"] == "row"
     assert spec["y"]["title"] == ""
     wind, high = spec["panels"]
     assert wind["y"][1] < high["y"][1]  # each its own scale
     assert t.description.startswith("Lines of value against date, a row of panels per column")
     assert f"{weather.height:,} rows" in t.description
     assert 'repeat=["wind", "temp_max"], labels={"temp_max": "High (°C)"})' in t.code()
-    assert "share_y" not in t.code()
+    assert ".axis(" not in t.code()
 
 
 def test_repeat_with_a_shared_scale_and_columns() -> None:
     weather = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
-    t = Trellis(weather, repeat=["temp_min", "temp_max"], col="year",
-                share_y=True).line(x="date", y="value")  # fmt: skip
+    t = Trellis(weather, repeat=["temp_min", "temp_max"], col="year").axis("y", share=True)
+    t.line(x="date", y="value")
     spec, _ = t._scene()
     assert (spec["grid"]["rows"], spec["grid"]["cols"]) == (2, 4)
     assert len({tuple(p["y"]) for p in spec["panels"]}) == 1

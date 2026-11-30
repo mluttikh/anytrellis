@@ -187,7 +187,9 @@ def test_categories_logs_bars_and_labels() -> None:
     assert {"Jan", "Jun", "Amsterdam", "Oslo"} <= set(words)
     pts = {"x": np.array([1.0, 10, 100, 1e4]), "y": np.array([1.0, 2, 3, 4]),
            "name": np.array(["a", "b", "c", "d"])}  # fmt: skip
-    logged = Trellis(pts, x_scale="log").points(x="x", y="y").text(x="x", y="y", text="name")
+    logged = (
+        Trellis(pts).axis("x", scale="log").points(x="x", y="y").text(x="x", y="y", text="name")
+    )
     words = texts(figure_svg(logged))
     assert {"1", "100", "10000"} <= set(words)
     assert {"a", "b", "c", "d"} <= set(words)
@@ -216,13 +218,13 @@ def test_a_reversed_axis_runs_from_high_to_low() -> None:
         return float(found.group(1))
 
     plain = figure_svg(Trellis(data).points(x="x", y="y"))
-    flipped = figure_svg(Trellis(data, x_scale="reverse").points(x="x", y="y"))
+    flipped = figure_svg(Trellis(data).axis("x", scale="reverse").points(x="x", y="y"))
     assert tick_x(plain, "0") < tick_x(plain, "10")
     assert tick_x(flipped, "0") > tick_x(flipped, "10")
     assert sorted(texts(flipped)) == sorted(texts(plain))  # every label, either way round
-    upside = figure_svg(Trellis(data, y_scale="reverse").points(x="x", y="y"))
+    upside = figure_svg(Trellis(data).axis("y", scale="reverse").points(x="x", y="y"))
     assert sorted(texts(upside)) == sorted(texts(plain))
-    rooted = figure_svg(Trellis(data, y_scale="sqrt").points(x="x", y="y"))
+    rooted = figure_svg(Trellis(data).axis("y", scale="sqrt").points(x="x", y="y"))
     assert {"0", "20", "40", "100"} <= set(texts(rooted))
 
 

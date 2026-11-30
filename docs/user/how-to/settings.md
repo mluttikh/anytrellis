@@ -13,8 +13,8 @@ The toolbar's settings button (or ++comma++) opens it. It offers what the plot h
 | --- | --- | --- |
 | Layout | Columns (a wrap) | `t.cols`, `Trellis(cols=)` |
 | | Panel shape: auto, wide (2:1), 4:3, square, tall (2:3), banked to 45° (lines) | `t.aspect`, `Trellis(aspect=)` |
-| Scales | Share x, share y: shared, free, per row or column (a grid), per page (paged), sliced | `t.share_x`, `t.share_y`, `share()` |
-| | x scale, y scale (numbers): linear, log, square root, symlog | `t.x_scale`, `t.y_scale`, `scale()` |
+| Scales | Share x, share y: shared, free, per row or column (a grid), per page (paged), sliced | `axis("x", share=)`, `axis("y", share=)` |
+| | x scale, y scale (numbers): linear, log, square root, symlog | `axis("x", scale=)`, `axis("y", scale=)` |
 | Data | Colour by: a column with a few categories, or numbers; none | `t.color` |
 | | Order panels by: the median, mean, smallest or largest value of y (else x), the rows, or as the levels go | `order(..., by=, of=)` |
 
@@ -30,7 +30,7 @@ Every menu works that way: a choice the plot has that the list doesn't offer is 
 too, and stays once you choose another, to go back to:
 
 - a shape of its own (`aspect=0.8`, as *5:4*, width to height);
-- sharing the list has no place for (`share_y="row"` on a wrap: per row of the wrap);
+- sharing the list has no place for (`axis("y", share="row")` on a wrap: per row of the wrap);
 - a colour column of many categories (`color="name"`);
 - an order of its own: given levels, descending, or of another column, as *As given* or
   as what it is (*Median weight, descending*). Choosing it puts that order back. Setting `t.panel_height`
@@ -38,9 +38,9 @@ or `t.height` again takes over from the shape; the latest of the two decides.
 
 ## Read it back in Python
 
-Every setting is the property or method of the same name, both ways: what the panel set,
-Python reads, and what Python sets, the panel shows. `t.title`, `t.subtitle`, `t.caption`,
-`t.height` and `t.panel_height` redraw a shown plot too, and are in its code.
+Every setting is a property or method, both ways: what the panel set, Python reads (the
+scales in `t.code()`), and what Python sets, the panel shows. `t.title`, `t.subtitle`,
+`t.caption`, `t.height` and `t.panel_height` redraw a shown plot too, and are in its code.
 
 ```python exec="on" source="above" session="settings" result="text"
 from anytrellis import Trellis
@@ -48,9 +48,10 @@ from anytrellis.datasets import load
 
 cars = load("cars")
 t = Trellis(cars, wrap="origin").points(x="weight", y="mpg", color="cylinders")
-t.share_y = "sliced"      # as the panel's "Share y: Sliced"
-t.color = "origin"        # "Colour by: origin"
-print(t.share_y, t.color)
+t.axis("y", share="sliced")  # as the panel's "Share y: Sliced"
+t.color = "origin"           # "Colour by: origin"
+print(t.color)
+print(t.code())
 ```
 
 ## Copy as Python
