@@ -184,7 +184,9 @@ def test_the_database_counts_the_rows_of_the_keys_chosen(
     import narwhals as nw
 
     df = batched()
-    p = getattr(paged(LAZY[kind](df), load="pages"), mark)(**kw).scale(**scale)
+    p = getattr(paged(LAZY[kind](df), load="pages"), mark)(**kw)
+    for axis, s in scale.items():
+        p.axis(axis, scale=s)
     p._scene()
     whole = p._data
     assert whole is not None

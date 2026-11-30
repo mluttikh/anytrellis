@@ -104,7 +104,7 @@ weather = load("seattle_weather")
 monthly = weather.group_by(
     year=pl.col("date").dt.year().cast(pl.String), month=pl.col("date").dt.month()
 ).agg(pl.col("precipitation").sum())
-plot = Trellis(monthly, wrap="year", cols=2, panel_height=120, y_title="rain (mm)")
+plot = Trellis(monthly, wrap="year", cols=2, panel_height=120).axis("y", title="rain (mm)")
 plot.line(x="month", y="precipitation", step="mid")
 plot
 print(plot._embed_html())  # markdown-exec: hide

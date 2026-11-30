@@ -34,7 +34,7 @@ def test_the_median_slope_of_every_panel_and_series() -> None:
         "v": [0.0, 1.0, 2.0, 0.0, 0.5, 1.0],
     })  # fmt: skip
     # free y: each panel's line rises its whole height
-    t = Trellis(data, wrap="g", share_y=False, aspect="bank").line(x="t", y="v")
+    t = Trellis(data, wrap="g", aspect="bank").axis("y", share=False).line(x="t", y="v")
     assert aspect(t) == pytest.approx(1.0)
     # shared y: b rises half as much as a, so the median of 1, 1, 0.5, 0.5 is 0.75
     t = Trellis(data, wrap="g", aspect="bank").line(x="t", y="v", color="s")
@@ -57,7 +57,7 @@ def test_a_smooth_is_banked_without_lines() -> None:
     x = np.linspace(0, 10, 200)
     data = pl.DataFrame({"g": np.repeat(["a", "b"], 100), "t": x,
                          "v": np.r_[x[:100], x[100:] * 3]})  # fmt: skip
-    t = Trellis(data, wrap="g", share_y=False, share_x=False, aspect="bank")
+    t = Trellis(data, wrap="g", aspect="bank").axis("both", share=False)
     t.smooth(x="t", y="v", method="linear", se=False)
     assert aspect(t) == pytest.approx(1.0, rel=0.01)  # each fit rises its whole panel
 

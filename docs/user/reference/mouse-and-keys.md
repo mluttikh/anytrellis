@@ -34,8 +34,8 @@ shortcuts don't also act on them.
 | Click | a stepped colour scale's entry | select its range of values (Shift: widen the range) |
 
 Zoom and pan apply to every panel that shares the scale. An axis stands for its whole
-scale: with `share_y="row"`, zooming the left axis of a row zooms that row. With
-`share_y="sliced"`, zooming one panel zooms every panel to its width; panning moves one.
+scale: with `axis("y", share="row")`, zooming the left axis of a row zooms that row. With
+`share="sliced"`, zooming one panel zooms every panel to its width; panning moves one.
 
 ## Touch
 
@@ -58,7 +58,7 @@ scrolls the page, the plot says that two fingers pan and zoom.
 Hovering a mark shows a tooltip. Its first line is the panel and the position along the
 axis: x, or y for bars along y. Then a row for each value: the mark's value, with a swatch
 of its colour, its colour column, and the `tooltip=` columns. Names are as `labels=` gives
-them and values as the axis formats them (`format()`).
+them and values as the axis formats them (`axis(format=)`).
 
 Over lines coloured by a category column, the tooltip lists every series at the x nearest
 the pointer, from top to bottom. The series nearest the pointer is in bold, and each one

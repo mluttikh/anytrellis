@@ -89,7 +89,7 @@ def test_sorted_and_filtered_within_each_level() -> None:
 
 def test_a_grid_per_level() -> None:
     df = readings()
-    p = Trellis(df, row="sensor", col="metric", page="site", share_y="page")
+    p = Trellis(df, row="sensor", col="metric", page="site").axis("y", share="page")
     p.points(x="t", y="v")
     spec, _ = p._scene()
     assert spec["grid"]["rows"] == 2
@@ -208,4 +208,4 @@ def test_what_page_columns_do_not_do() -> None:
     with pytest.raises(ValueError, match="rows= pages a wrap"):
         Trellis(df, row="sensor", page="site", rows=2)
     with pytest.raises(ValueError, match="give page="):
-        Trellis(df, wrap="station", share_y="page").points(x="t", y="v")._scene()
+        Trellis(df, wrap="station").axis("y", share="page").points(x="t", y="v")._scene()

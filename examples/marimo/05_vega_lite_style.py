@@ -24,7 +24,7 @@ def _(mo):
     | `.facet(row="country")`                         | `row="country"`                |
     | `.facet(column="island")`                       | `col="island"`                 |
     | `.facet(facet="year", columns=3)`               | `wrap="year", cols=3`          |
-    | `.resolve_scale(y="independent")`               | `share_y=False`                |
+    | `.resolve_scale(y="independent")`               | `.axis("y", share=False)`      |
     | `alt.Color("region")`                           | `color="region"`               |
 
     **Using a plot:** click it, then scroll to zoom along x (Shift+scroll: y; over an axis:
@@ -68,7 +68,7 @@ def _(Trellis, load, pl):
         pl.col("country").is_in(["China", "India", "Iran", "Italy", "United States"]))
 
     rows = (
-        Trellis(five, row="country", share_y=False, panel_height=80)
+        Trellis(five, row="country", panel_height=80).axis("y", share=False)
         .line(x="year", y="fertility", color="country", tooltip=["country"])
     )
     rows
@@ -168,7 +168,7 @@ def _(mo):
 @app.cell
 def _(Trellis, five):
     filled = (
-        Trellis(five, wrap="country", cols=3, share_y=False, title="Population")
+        Trellis(five, wrap="country", cols=3, title="Population").axis("y", share=False)
         .area(x="year", y="pop", color="country", opacity=0.5)
         .line(x="year", y="pop", color="country", tooltip=["country"])
     )

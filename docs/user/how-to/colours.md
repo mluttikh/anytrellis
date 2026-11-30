@@ -128,7 +128,7 @@ columns such as population. `format(color=)` writes the ranges:
 ```python exec="on" source="above" session="colours" html="true"
 plot = Trellis(gap, wrap="year", cols=4, panel_height=120)
 plot.points(x="fertility", y="life_expect", color="pop", size=5, tooltip=["country"])
-plot.colormap("cividis", scale="quantile", bins=4).format(color=".2s")
+plot.colormap("cividis", scale="quantile", bins=4).legend(format=".2s")
 plot
 print(plot._embed_html())  # markdown-exec: hide
 ```

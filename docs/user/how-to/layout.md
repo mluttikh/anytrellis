@@ -96,8 +96,8 @@ print(plot._embed_html())  # markdown-exec: hide
 
 The data is melted: a row per row and column, the column's name in `measure` and its value
 in `value`, which the layers draw as `y`. The rows keep the order given, each strip names
-its column by its label, and each row has its own y scale (`share_y="row"`; give
-`share_y=True` for one scale). `col=` and `page=` still facet, so
+its column by its label, and each row has its own y scale (`axis("y", share="row")`;
+give `axis("y", share=True)` for one scale). `col=` and `page=` still facet, so
 `Trellis(weather, repeat=[...], col="year")` is a grid of measurements by years.
 `selected()` returns the melted rows, with `measure` and `value`. From a database, the
 melt is part of the query, so `load="pages"` reads a page's rows only. The columns must
@@ -225,7 +225,7 @@ takes of them all, so a category (or a year) is as wide in every panel, as ggplo
 
 ```python exec="on" source="above" session="layout" html="true"
 cars = load("cars").with_columns(cyl=pl.col("cylinders").cast(pl.String))
-plot = Trellis(cars, col="origin", share_x="col", space="free_x", panel_height=180)
+plot = Trellis(cars, col="origin", space="free_x", panel_height=180).axis("x", share="col")
 plot.bars(x="cyl", stat="count", color="cyl")
 plot
 print(plot._embed_html())  # markdown-exec: hide
@@ -233,7 +233,8 @@ print(plot._embed_html())  # markdown-exec: hide
 
 `space="free_y"` sizes each row by its y range in the same way, and `space="free"` both.
 The ranges are the panels' own, so `space=` goes with free scales along its lines:
-`"free_x"` with `share_x="col"` or `False`, `"free_y"` with `share_y="row"` or `False`.
+`"free_x"` with `axis("x", share="col")` or `False`, `"free_y"` with `axis("y",
+share="row")` or `False`.
 A wrap's columns hold panels of different ranges, so in a wrap `"free_x"` needs one row
 of panels and `"free_y"` one column. `plot.space = "fixed"` sizes every panel the same
 again.
@@ -285,14 +286,14 @@ the tooltips, a page column's title and the sort and filter menus show the label
 the name. Code goes on naming columns as they are: `select(color="Europe")`,
 `sort_panels("mean mpg")`. A pairs plot shows the labels on its strips too.
 
-`x_title=` and `y_title=` set an axis title outright, over its label:
+`axis("x", title=)` and `axis("y", title=)` set an axis title outright, over its label:
 
 ```python
-Trellis(cars, wrap="origin", x_title="weight (lb)", y_title="miles per gallon")
+Trellis(cars, wrap="origin").axis("x", title="weight (lb)").axis("y", title="miles per gallon")
 ```
 
-A time axis has no title (dates say what they are) unless you give one; `x_title=""` hides
-any. The y title sits level over the plot's top left, `↑ miles per gallon`, where it reads
+A time axis has no title (dates say what they are) unless you give one; `title=""` hides
+any, and `show=False` the whole axis. The y title sits level over the plot's top left, `↑ miles per gallon`, where it reads
 without tilting your head.
 
 ## The look

@@ -6,7 +6,43 @@ before and after.
 
 ## Unreleased
 
-No code stops working; figures look different.
+**An axis's settings are one call, `axis()`.** The arguments, properties and methods that
+set the scales and axes are gone; each is now an error that writes the call to use. Each
+`axis()` call changes what it names and keeps the rest, so several old calls for one axis
+become one:
+
+```python
+# 0.8
+t = Trellis(cars, wrap="origin", share_y=False, x_scale="log", y_title="mpg")
+t.limits(y=(0, None))
+t.format(x=",.0f", y=".1f", color=".0f")
+
+# now
+t = Trellis(cars, wrap="origin")
+t.axis("x", scale="log", format=",.0f")
+t.axis("y", share=False, limits=(0, None), format=".1f", title="mpg")
+t.legend(format=".0f")
+```
+
+| 0.8 | now |
+| --- | --- |
+| `Trellis(share_x=v)`, `t.share_x = v`, `t.share(x=v)` | `t.axis("x", share=v)` |
+| `Trellis(share_y=v)`, `t.share_y = v`, `t.share(y=v)` | `t.axis("y", share=v)` |
+| `Trellis(x_scale=v)`, `t.x_scale = v`, `t.scale(x=v)` | `t.axis("x", scale=v)` |
+| `Trellis(y_scale=v)`, `t.y_scale = v`, `t.scale(y=v)` | `t.axis("y", scale=v)` |
+| `Trellis(x_title=v)`, `Trellis(y_title=v)` | `t.axis("x", title=v)`, `t.axis("y", title=v)` |
+| `t.limits(x=v)`, `t.limits(y=v)` | `t.axis("x", limits=v)`, `t.axis("y", limits=v)` |
+| `t.limits(y=(None, None))`, `t.format(y="")` | `t.axis("y", limits="auto")`, `t.axis("y", format="auto")` |
+| `t.format(x=v)`, `t.format(y=v)` | `t.axis("x", format=v)`, `t.axis("y", format=v)` |
+| `t.format(color=v)` | `t.legend(format=v)` |
+| `at.points(df, ..., share_y=v)`, `df.plot(..., share_y=v)` | `at.points(df, ...).axis("y", share=v)` |
+| `print(t.share_y)`, `print(t.y_scale)` | `print(t.code())` |
+
+The figure's own sharing is unchanged: `concat(a, b, share_y=True)` and
+`(a | b).share(y=True)` still share a range among plots. pandas' `logy=` and `ylabel=` on
+`df.plot` still work.
+
+Figures also look different:
 
 **A figure's plots line up.** Plots side by side (`a | b`) or one under another
 (`a / b`, `concat()`) have their panels lined up: the panels' edges in a column, their

@@ -95,15 +95,15 @@ grid.points(x="horsepower", y="mpg", size=4, tooltip=["name"])
 ## Free scales
 
 Shared scales make panels comparable; free scales show each panel's own detail.
-`share_y=False` gives each panel its own y scale (`"row"` or `"col"`: one per row or
-column of a grid). Zooming x still moves every panel: x is shared. Here: countries whose
+`.axis("y", share=False)` gives each panel its own y scale (`"row"` or `"col"`: one per
+row or column of a grid). Zooming x still moves every panel: x is shared. Here: countries whose
 populations differ a thousandfold, each growing in its own way.
 """),
     py("""
 gapminder = load("gapminder")
 six = gapminder.filter(gapminder["country"].is_in(
     ["China", "India", "United States", "Nigeria", "Japan", "Iceland"]))
-free = Trellis(six, row="country", share_y=False, panel_height=90, title="Population")
+free = Trellis(six, row="country", panel_height=90, title="Population").axis("y", share=False)
 free.line(x="year", y="pop")
 """),
     md("""
@@ -199,8 +199,9 @@ make it jump out.
 barley = load("barley").with_columns(pl.col("year").cast(pl.String))  # years as categories
 
 dots = (
-    Trellis(barley, wrap="site", cols=2, panel_height=160, title="Barley yields at six sites",
-            x_title="yield (bushels per acre)", y_title="")
+    Trellis(barley, wrap="site", cols=2, panel_height=160, title="Barley yields at six sites")
+    .axis("x", title="yield (bushels per acre)")
+    .axis("y", title="")
     .order("site", by="median", of="yield", descending=True)
     .order("variety", by="median", of="yield")
     .points(x="yield", y="variety", color="year", size=7)
@@ -229,7 +230,8 @@ anscombe
 ## Conditioning on two variables
 
 lattice's `xyplot(mpg ~ horsepower | cylinders * origin, groups = year)`: a grid
-conditions on two columns. `share_x="col"` gives each column of the grid its own x scale.
+conditions on two columns. `.axis("x", share="col")` gives each column of the grid its own
+x scale.
 """),
     py("""
 cars = load("cars").filter(pl.col("cylinders").is_in([4, 6, 8]))
@@ -237,7 +239,7 @@ cars = load("cars").filter(pl.col("cylinders").is_in([4, 6, 8]))
 conditioned = (
     Trellis(cars, row="origin", col="cylinders", panel_height=120,
             title="Fuel use and power, by cylinders and origin")
-    .share(x="col")
+    .axis("x", share="col")
     .points(x="horsepower", y="mpg", color="year", size=5, tooltip=["name"])
 )
 conditioned
@@ -327,12 +329,12 @@ For those who know ggplot2's faceting:
 |------------------------------------------|---------------------------------------------|
 | `facet_wrap(~ a, ncol = 3)`              | `Trellis(df, wrap="a", cols=3)`             |
 | `facet_grid(a ~ b)`                      | `Trellis(df, row="a", col="b")`             |
-| `scales = "free_y"` / `"free"`           | `share_y=False` / `share_x=False, share_y=False` |
+| `scales = "free_y"` / `"free"`           | `.axis("y", share=False)` / `"both"`        |
 | `geom_point()`, `geom_line()`, `geom_col()` | `.points()`, `.line()`, `.bars()`        |
 | `geom_hline()`, `geom_vline()`           | `.rule(y=...)`, `.rule(x=...)`              |
 | `geom_histogram()`, `geom_boxplot()`, `geom_density()` | `.hist()`, `.box()`, `.density()` |
 | `geom_smooth()`, `geom_ribbon()`         | `.smooth()`, `.band()`                      |
-| `scale_y_log10()`                        | `Trellis(..., y_scale="log")`               |
+| `scale_y_log10()`                        | `.axis("y", scale="log")`                   |
 | `position = "dodge"`                     | `.bars(position="dodge")`                   |
 | `gghighlight()`                          | a layer with `facet="exclude"`              |
 | `fct_reorder(f, x, median)`              | `.order("f", by="median", of="x")`          |
@@ -407,7 +409,7 @@ the panels comparable.
 """),
     py("""
 population = (
-    Trellis(gapminder, wrap="region", cols=3, share_y=False, title="Population")
+    Trellis(gapminder, wrap="region", cols=3, title="Population").axis("y", share=False)
     .line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 )
 population
@@ -420,7 +422,8 @@ way, from a hundred thousand people to a billion, in shared panels.
 """),
     py("""
 log_population = (
-    Trellis(gapminder, wrap="region", cols=3, y_scale="log", title="Population (log scale)")
+    Trellis(gapminder, wrap="region", cols=3, title="Population (log scale)")
+    .axis("y", scale="log")
     .line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 )
 log_population
@@ -460,8 +463,10 @@ ggplot(weather, aes(date)) + geom_ribbon(aes(ymin = temp_min, ymax = temp_max)) 
 days = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
 
 ranges = (
-    Trellis(days, wrap="year", cols=2, share_x=False, panel_height=150,
-            title="Seattle: each day's low to high", y_title="°C")
+    Trellis(days, wrap="year", cols=2, panel_height=150,
+            title="Seattle: each day's low to high")
+    .axis("x", share=False)
+    .axis("y", title="°C")
     .band(x="date", ymin="temp_min", ymax="temp_max", color="#d62728", opacity=0.35)
 )
 ranges
@@ -504,7 +509,8 @@ penguins |> group_by(island, species, sex) |> summarise(mass = mean(body_mass_g)
 mass = known.group_by("island", "species", "sex").agg(mass=pl.col("body_mass_g").mean())
 
 dodged = (
-    Trellis(mass, col="island", panel_height=220, title="Mean body mass", y_title="grams")
+    Trellis(mass, col="island", panel_height=220, title="Mean body mass")
+    .axis("y", title="grams")
     .bars(x="species", y="mass", color="sex", position="dodge")
 )
 dodged
@@ -590,7 +596,8 @@ notebook(
 
 seaborn's figure-level functions (`relplot`, `displot`, `catplot`) and `FacetGrid` take
 `col=`, `row=`, `col_wrap=` and `hue=`; in anytrellis they are `col=`, `row=`,
-`wrap=` with `cols=`, and `color=`. `facet_kws={"sharey": False}` is `share_y=False`.
+`wrap=` with `cols=`, and `color=`. `facet_kws={"sharey": False}` is
+`.axis("y", share=False)`.
 
 """
         + HOW_TO_USE
@@ -620,14 +627,16 @@ sns.relplot(data=weather, x="date", y="temp_max", col="year", col_wrap=2, kind="
             facet_kws={"sharex": False})
 ```
 
-Two layers here: the day's high and low. `share_x=False` gives each year its own dates.
+Two layers here: the day's high and low. `.axis("x", share=False)` gives each year its own
+dates.
 """),
     py("""
 weather = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
 
 temperatures = (
-    Trellis(weather, wrap="year", cols=2, share_x=False, title="Seattle temperatures",
-            y_title="°C")
+    Trellis(weather, wrap="year", cols=2, title="Seattle temperatures")
+    .axis("x", share=False)
+    .axis("y", title="°C")
     .line(x="date", y="temp_max", color="#d62728", width=1, name="high")
     .line(x="date", y="temp_min", color="#1f77b4", width=1, name="low")
     .rule(y=0, color="#888888")
@@ -744,7 +753,7 @@ scales independent with `resolve_scale`:
 | `.facet(row="country")`                         | `row="country"`                |
 | `.facet(column="island")`                       | `col="island"`                 |
 | `.facet(facet="year", columns=3)`               | `wrap="year", cols=3`          |
-| `.resolve_scale(y="independent")`               | `share_y=False`                |
+| `.resolve_scale(y="independent")`               | `.axis("y", share=False)`      |
 | `alt.Color("region")`                           | `color="region"`               |
 
 """
@@ -765,7 +774,7 @@ five = gapminder.filter(
     pl.col("country").is_in(["China", "India", "Iran", "Italy", "United States"]))
 
 rows = (
-    Trellis(five, row="country", share_y=False, panel_height=80)
+    Trellis(five, row="country", panel_height=80).axis("y", share=False)
     .line(x="year", y="fertility", color="country", tooltip=["country"])
 )
 rows
@@ -833,7 +842,7 @@ heatmap
 """),
     py("""
 filled = (
-    Trellis(five, wrap="country", cols=3, share_y=False, title="Population")
+    Trellis(five, wrap="country", cols=3, title="Population").axis("y", share=False)
     .area(x="year", y="pop", color="country", opacity=0.5)
     .line(x="year", y="pop", color="country", tooltip=["country"])
 )

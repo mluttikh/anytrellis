@@ -18,7 +18,8 @@ def _(mo):
 
     seaborn's figure-level functions (`relplot`, `displot`, `catplot`) and `FacetGrid` take
     `col=`, `row=`, `col_wrap=` and `hue=`; in anytrellis they are `col=`, `row=`,
-    `wrap=` with `cols=`, and `color=`. `facet_kws={"sharey": False}` is `share_y=False`.
+    `wrap=` with `cols=`, and `color=`. `facet_kws={"sharey": False}` is
+    `.axis("y", share=False)`.
 
     **Using a plot:** click it, then scroll to zoom along x (Shift+scroll: y; over an axis:
     that axis), drag to pan, Shift+drag to zoom to a box, `u` to undo and `r` to reset. Panels
@@ -75,7 +76,8 @@ def _(mo):
                 facet_kws={"sharex": False})
     ```
 
-    Two layers here: the day's high and low. `share_x=False` gives each year its own dates.
+    Two layers here: the day's high and low. `.axis("x", share=False)` gives each year its own
+    dates.
     """)
     return
 
@@ -85,8 +87,9 @@ def _(Trellis, load, pl):
     weather = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
 
     temperatures = (
-        Trellis(weather, wrap="year", cols=2, share_x=False, title="Seattle temperatures",
-                y_title="°C")
+        Trellis(weather, wrap="year", cols=2, title="Seattle temperatures")
+        .axis("x", share=False)
+        .axis("y", title="°C")
         .line(x="date", y="temp_max", color="#d62728", width=1, name="high")
         .line(x="date", y="temp_min", color="#1f77b4", width=1, name="low")
         .rule(y=0, color="#888888")

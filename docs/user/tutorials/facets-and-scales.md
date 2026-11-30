@@ -57,11 +57,12 @@ shared
 print(shared._embed_html())  # markdown-exec: hide
 ```
 
-Only China and India show any change. `share_y=False` gives each panel its own y scale:
+Only China and India show any change. `axis("y", share=False)` gives each panel its own y
+scale:
 
 ```python exec="on" source="above" session="facets" html="true"
-free = Trellis(six, wrap="country", cols=3, panel_height=110, share_y=False,
-               title="Population, free y")
+free = Trellis(six, wrap="country", cols=3, panel_height=110,
+               title="Population, free y").axis("y", share=False)
 free.line(x="year", y="pop")
 free
 print(free._embed_html())  # markdown-exec: hide
@@ -70,8 +71,8 @@ print(free._embed_html())  # markdown-exec: hide
 Now each country's growth shows, and each panel draws its own y axis, so you can still
 read how far apart they are. x is still shared: zoom in on x and all six panels follow.
 
-In a grid, `share_y="row"` gives each row a scale of its own, and `share_y="col"` each
-column. [Share or free the scales](../how-to/scales.md) has more.
+In a grid, `axis("y", share="row")` gives each row a scale of its own, and `share="col"`
+each column. [Share or free the scales](../how-to/scales.md) has more.
 
 ## 4. A log scale
 
@@ -79,8 +80,8 @@ A log scale keeps the panels comparable *and* shows each one's change: equal dis
 are equal ratios, so a doubling looks the same at any size.
 
 ```python exec="on" source="above" session="facets" html="true"
-logged = Trellis(six, wrap="country", cols=3, panel_height=110, y_scale="log",
-                 title="Population, log y")
+logged = Trellis(six, wrap="country", cols=3, panel_height=110,
+                 title="Population, log y").axis("y", scale="log")
 logged.line(x="year", y="pop")
 logged
 print(logged._embed_html())  # markdown-exec: hide
@@ -110,8 +111,9 @@ print(ranked._embed_html())  # markdown-exec: hide
 ## What you learned
 
 - `row=` and `col=` make a grid, which keeps its empty cells.
-- `share_x=` and `share_y=` take `True`, `"row"`, `"col"` or `False`.
-- `y_scale="log"` keeps panels comparable when their values differ by orders of magnitude.
+- `axis("x", share=)` and `axis("y", share=)` take `True`, `"row"`, `"col"` or `False`.
+- `axis("y", scale="log")` keeps panels comparable when their values differ by orders of
+  magnitude.
 - `order()` sets the order of panels, by a list or by a summary.
 
 Next: [Select data and use it in Python](select.md).

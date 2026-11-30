@@ -28,8 +28,8 @@ A plot without a facet column is one panel: a trellis of one.
 
 ```python exec="on" source="above" session="more" html="true"
 weather = load("seattle_weather").with_columns(year=pl.col("date").dt.year())
-plot = Trellis(weather, wrap="year", cols=2, share_x=False, panel_height=130,
-               title="Seattle: each day's low to high", y_title="°C")
+plot = Trellis(weather, wrap="year", cols=2, panel_height=130,
+               title="Seattle: each day's low to high").axis("x", share=False).axis("y", title="°C")
 plot.band(x="date", ymin="temp_min", ymax="temp_max", color="#d62728", opacity=0.35)
 plot
 print(plot._embed_html())  # markdown-exec: hide
@@ -61,8 +61,7 @@ vertical line.
 change = gapminder.filter(pl.col("year").is_in([1955, 2005])).pivot(
     on="year", index=["country", "region"], values=["fertility", "life_expect"])
 plot = Trellis(change, wrap="region", cols=3, panel_height=170,
-               title="From 1955 to 2005", x_title="Children per woman",
-               y_title="Life expectancy")
+               title="From 1955 to 2005").axis("x", title="Children per woman").axis("y", title="Life expectancy")
 plot.segments(x="fertility_1955", y="life_expect_1955", x2="fertility_2005",
               y2="life_expect_2005", tooltip=["country"])
 plot.points(x="fertility_2005", y="life_expect_2005", size=4)

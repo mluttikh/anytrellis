@@ -146,12 +146,12 @@ class Pairs(Trellis):
         for name in tooltip:
             source.check(name)
         super().__init__(
-            None, row=ROW, col=COL, share_x="col", share_y="row", x_title="", y_title="",
-            height=height, panel_height=panel_height,
+            None, row=ROW, col=COL, height=height, panel_height=panel_height,
             aspect=None if height or panel_height else 1.0, title=title, subtitle=subtitle,
             caption=caption, labels=labels, palette=palette, legend=legend, link=KEY,
             theme=theme, renderer=renderer,
         )  # fmt: skip
+        self.axis("x", share="col", title="").axis("y", share="row", title="")
         self._source = source
         self._columns = names
         self._color_column = color_column

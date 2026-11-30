@@ -79,7 +79,7 @@ def test_a_lasso_selects_bars_it_meets_and_lines_with_an_end_inside() -> None:
 
 def test_a_lasso_on_time_and_log_axes() -> None:
     w = load("seattle_weather").with_columns(id=pl.int_range(pl.len()))
-    t = Trellis(w, y_scale="log").points(x="date", y="wind")
+    t = Trellis(w).axis("y", scale="log").points(x="date", y="wind")
     corners = [("2013-01-01", 2.0), ("2014-01-01", 2.0), ("2013-07-01", 8.0)]
     t.select(lasso=corners)
     got = ids(t.selected())

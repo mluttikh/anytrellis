@@ -70,7 +70,7 @@ def test_room_on_the_right_for_the_names() -> None:
     lo2, hi2 = named["panels"][0]["x"]
     assert lo2 == lo
     assert hi2 > hi
-    limited = Trellis(DATA).line(x="x", y="y", color="k", label="end").limits(x=(0, 3))
+    limited = Trellis(DATA).line(x="x", y="y", color="k", label="end").axis("x", limits=(0, 3))
     assert limited._scene()[0]["panels"][0]["x"][1] - limited._scene()[0]["x"]["origin"] == 3
     with pytest.raises(ValueError, match='label must be "end"'):
         Trellis(DATA).line(x="x", y="y", label="start")
