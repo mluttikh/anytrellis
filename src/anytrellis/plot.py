@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import datetime as dt
 import functools
 import html
 import json
@@ -24,6 +25,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Never, Self, cast
 
 import numpy as np
 
+from anytrellis.axes import check_every, check_spacing, check_ticks, every_spec, ticks_spec
 from anytrellis.channels import DASHES, SIZE_RANGE, Channels, dash_units, shape_code
 from anytrellis.code import Call, call_text, chained, literal, recorded, recorded_init
 from anytrellis.codec import Buffers
@@ -432,6 +434,12 @@ class Trellis:
         """The axes' titles given (``axis(title=)``); None: the column's label."""
         self._shown: dict[str, bool] = {"x": True, "y": True}
         """The axes drawn (``axis(show=False)``: neither ticks, labels nor title)."""
+        self._spacing: dict[str, Any] = {}
+        """The px between an axis's ticks (``axis(spacing=)``); absent: 80 along x, 36 y."""
+        self._every: dict[str, Any] = {}
+        """An axis's step (``axis(every=)``), as given."""
+        self._ticks: dict[str, Any] = {}
+        """An axis's ticks (``axis(ticks=)``), as given: values, or values to labels."""
         self._orders: dict[str, Order] = {}
         if self._repeat:  # the rows as the columns were given
             self._orders[MEASURE] = Order(levels=self._repeat)
@@ -1752,12 +1760,15 @@ class Trellis:
         scale: str | Sequence[str] | None = None,
         format: str | None = None,
         share: bool | str | None = None,
+        spacing: float | str | None = None,
+        every: float | str | dt.timedelta | None = None,
+        ticks: Sequence[Any] | Mapping[Any, str] | str | None = None,
         title: str | None = None,
         show: bool | None = None,
         reset: bool = False,
     ) -> Self:
-        """Everything about an axis, in one place: its range, scale, labels' format, how
-        panels share it, its title and whether it is drawn. Each call changes what it
+        """Everything about an axis, in one place: its range, scale, ticks, labels' format,
+        how panels share it, its title and whether it is drawn. Each call changes what it
         names and keeps the rest; ``"auto"`` puts one setting back as it starts, and
         ``reset=True`` all of them.
 
@@ -1767,6 +1778,9 @@ class Trellis:
         t.axis("x", format="%b %Y")            # Mar 2026
         t.axis("y", share="row")               # each row of panels its own y
         t.axis("both", share=False)            # every panel its own x and y
+        t.axis("y", spacing=60)                # ticks about 60 px apart: fewer
+        t.axis("x", every="1 month")           # a tick each month; every=5: each 5
+        t.axis("y", ticks=[0, 50, 100])        # these ticks, or {50: "target"}
         t.axis("x", title="Weight (lb)")       # or "" for none
         t.axis("x", show=False)                # no x axis: neither ticks nor title
         t.axis("y", reset=True)                # y as it starts
@@ -1796,6 +1810,20 @@ class Trellis:
                 a panel draws its axis where the cell beside it doesn't share it, so with
                 ``False`` every panel is labelled. Default ``True`` (y with ``repeat=``:
                 ``"row"``).
+            spacing: About how many px apart the ticks are, as panels grow and shrink and
+                you zoom: more for fewer ticks. Default 80 along x, 36 along y; at least 8
+                (closer gridlines mislead, Heer and Bostock 2010). Not on a category axis.
+            every: A step between ticks in the axis's values (``5``: 0, 5, 10, ...; a sqrt
+                or symlog axis's values too), or a time axis's step: ``"1 month"``,
+                ``"2 weeks"``, ``"6 hours"``, ``"10 years"`` (units ms, second, minute,
+                hour, day, week, month, quarter, year) or a timedelta. When zooming out
+                would put ticks under 8 px apart, every 2nd, 5th, ... is kept. Not on a
+                log axis (its ticks are its decades) or a category axis.
+            ticks: The ticks themselves, ``[0, 50, 100]``, or with labels of their own,
+                ``{0: "none", 50: "half", 100: "all"}``; times as dates or datetimes; a
+                category axis's categories (the others' labels are left out). Labels not
+                given are written by ``format``. Zoomed in to fewer than two of them, the
+                automatic ticks fill in around them; ``[]``: no ticks.
             title: Its title (default: the column's label or name; a time axis has none
                 in every theme but classic); ``""``: none.
             show: ``False``: no axis at all (ticks, labels, title), its room given to the
@@ -1804,6 +1832,31 @@ class Trellis:
         """
         if axis not in ("x", "y", "both"):
             raise ValueError(f'axis must be "x", "y" or "both", got {axis!r}')
+        before = self._axis_state()
+        try:
+            self._set_axis(axis, limits, scale, format, share, spacing, every, ticks, title,
+                           show, reset)  # fmt: skip
+        except Exception:
+            self._axis_restore(before)  # all or nothing
+            raise
+        return self._changed()
+
+    def _axis_state(self) -> list[dict[str, Any]]:
+        """Every axis setting, copied (``axis()`` puts them back when it refuses one)."""
+        return [dict(d) for d in self._axis_settings()]
+
+    def _axis_restore(self, state: list[dict[str, Any]]) -> None:
+        for d, saved in zip(self._axis_settings(), state, strict=True):
+            d.clear()
+            d.update(saved)
+
+    def _axis_settings(self) -> list[dict[str, Any]]:
+        return [self._limits, self._scales, self._reverse, self._formats, self._share,
+                self._spacing, self._every, self._ticks, self._titles, self._shown]  # fmt: skip
+
+    def _set_axis(self, axis: str, limits: Any, scale: Any, format: Any, share: Any,
+                  spacing: Any, every: Any, ticks: Any, title: Any, show: Any,
+                  reset: bool) -> None:  # fmt: skip
         for name in ("x", "y") if axis == "both" else (axis,):
             if reset:
                 self._axis_reset(name)
@@ -1817,6 +1870,20 @@ class Trellis:
             if share is not None:
                 self._share[name] = self._default_share(name) if share == "auto" \
                     else share_mode(share)  # fmt: skip
+            settings: tuple[tuple[dict[str, Any], Any, Callable[[str, Any], Any]], ...] = (
+                (self._spacing, spacing, check_spacing),
+                (self._every, every, check_every),
+                (self._ticks, ticks, check_ticks),
+            )
+            for setting, value, check in settings:
+                if isinstance(value, str) and value == "auto":
+                    setting.pop(name, None)
+                elif value is not None:
+                    setting[name] = check(name, value)
+            if self._scales[name] == "log" and name in self._every:
+                raise ValueError(f"axis({name!r}, every=...): a log axis's ticks are its "
+                                 "decades, not even steps; choose them with "
+                                 "ticks=[...]")  # fmt: skip
             if title is not None:
                 if not isinstance(title, str):
                     raise TypeError(f"axis(title=...) is a string, got {title!r}")
@@ -1825,7 +1892,6 @@ class Trellis:
                 if not isinstance(show, bool):
                     raise TypeError(f"axis(show=...) is True or False, got {show!r}")
                 self._shown[name] = show
-        return self._changed()
 
     def _default_share(self, axis: str) -> Share:
         """How an axis is shared as a plot starts: by all panels (y with ``repeat``: by
@@ -1840,6 +1906,8 @@ class Trellis:
         self._formats.pop(axis, None)
         self._titles[axis] = None
         self._shown[axis] = True
+        for setting in (self._spacing, self._every, self._ticks):
+            setting.pop(axis, None)
 
     def _set_limits(self, axis: str, value: Any) -> None:
         """``axis(limits=)``: ``(low, high)``, either end None; ``"auto"`` or ``(None,
@@ -1886,6 +1954,10 @@ class Trellis:
             out["format"] = self._formats[axis]
         if self._share[axis] != self._default_share(axis):
             out["share"] = _share_given(self._share[axis])
+        for key, setting in (("spacing", self._spacing), ("every", self._every),
+                             ("ticks", self._ticks)):  # fmt: skip
+            if axis in setting:
+                out[key] = setting[axis]
         if self._titles[axis] is not None:
             out["title"] = self._titles[axis]
         if not self._shown[axis]:
@@ -1966,6 +2038,24 @@ class Trellis:
         if isinstance(given, dict) and name in given:
             return given[name]
         return self._label(name)
+
+    def _tick_spec(self, axis: str, kind: AxisKind, levels: list[str] | None, origin: float,
+                   format: str | None) -> dict[str, Any]:  # fmt: skip
+        """An axis's ``spacing``, ``every`` and ``ticks`` as the spec holds them, checked
+        against what the axis holds."""
+        out: dict[str, Any] = {}
+        for key, setting in (("spacing", self._spacing), ("every", self._every)):
+            if axis in setting and kind == "band":
+                raise ValueError(f"axis({axis!r}, {key}=...): the {axis} axis holds categories, "
+                                 "as many shown as their labels fit; choose them with "
+                                 "ticks=[...]")  # fmt: skip
+        if axis in self._spacing:
+            out["spacing"] = float(self._spacing[axis])
+        if axis in self._every:
+            out["every"] = every_spec(axis, self._every[axis], kind)
+        if axis in self._ticks:
+            out["ticks"] = ticks_spec(axis, self._ticks[axis], kind, levels, origin, format)
+        return out
 
     def _share_format(self, axis: str) -> str | None:
         """A filled stack's value axis (``position="fill"``), unless a format is given: in
@@ -2512,14 +2602,14 @@ class Trellis:
         if spec is None:
             return None
         if kind == "band":
-            raise ValueError(f"format({axis}={spec!r}): the {axis} axis holds categories, "
+            raise ValueError(f"axis({axis!r}, format={spec!r}): the {axis} axis holds categories, "
                              "which are written as they are")  # fmt: skip
         if kind == "time" and ("%" not in spec or _time_format_error(spec)):
-            raise ValueError(f"format({axis}={spec!r}): the {axis} axis holds times; give a "
-                             "strftime string such as '%b %Y'")  # fmt: skip
+            raise ValueError(f"axis({axis!r}, format={spec!r}): the {axis} axis holds times; "
+                             "give a strftime string such as '%b %Y'")  # fmt: skip
         if kind != "time" and _number_format_error(spec):
-            raise ValueError(f"format({axis}={spec!r}): the {axis} axis holds numbers; give a "
-                             "d3-format string such as ',.0f'")  # fmt: skip
+            raise ValueError(f"axis({axis!r}, format={spec!r}): the {axis} axis holds numbers; "
+                             "give a d3-format string such as ',.0f'")  # fmt: skip
         return spec
 
     @recorded
@@ -4480,7 +4570,7 @@ class Trellis:
         for axis, kind in (("x", x_kind), ("y", y_kind)):
             if self._share[axis] == "sliced" and kind == "band":
                 raise ValueError(
-                    f"share_{axis}='sliced': {axis} has categories, which have no "
+                    f"axis({axis!r}, share='sliced'): {axis} has categories, which have no "
                     "width to share; use False to give each panel its own"
                 )
         xg = group_ids(grid, self._share["x"])
@@ -4536,6 +4626,8 @@ class Trellis:
             else "" if self._repeat else self._label(first.y or "" if first else "")  # fmt: skip
         x_title = x_title if self._shown["x"] else ""
         y_title = y_title if self._shown["y"] else ""
+        x_format = self._axis_format("x", x_kind) or self._share_format("x")
+        y_format = self._axis_format("y", y_kind) or self._share_format("y")
         spec = {
             "version": SPEC_VERSION,
             "package_version": _package_version(),
@@ -4564,16 +4656,18 @@ class Trellis:
                     x_kind, x_levels, x_origin, self._shared("x"), x_title, self._reverse["x"]
                 ),
                 **self._joined_spec("x"),
-                "format": self._axis_format("x", x_kind) or self._share_format("x"),
+                "format": x_format,
                 **({} if self._shown["x"] else {"show": False}),
+                **self._tick_spec("x", x_kind, x_levels, x_origin, x_format),
             },
             "y": {
                 **_axis_spec(
                     y_kind, y_levels, y_origin, self._shared("y"), y_title, self._reverse["y"]
                 ),
                 **self._joined_spec("y"),
-                "format": self._axis_format("y", y_kind) or self._share_format("y"),
+                "format": y_format,
                 **({} if self._shown["y"] else {"show": False}),
+                **self._tick_spec("y", y_kind, y_levels, y_origin, y_format),
             },
             "layers": [],
             # each with its column's name (select(color=...)) and its title as shown
@@ -5470,11 +5564,11 @@ def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, ki
     if limits is None:
         return doms
     if kind == "band":
-        raise ValueError(f"limits({axis}=...): the {axis} axis holds categories; choose them "
-                         "with order() or by filtering the data")  # fmt: skip
+        raise ValueError(f"axis({axis!r}, limits=...): the {axis} axis holds categories; "
+                         "choose them with order() or by filtering the data")  # fmt: skip
     lo, hi = (None if v is None else _scalar(v, kind, levels) for v in limits)
     if lo is not None and hi is not None and not lo < hi:
-        raise ValueError(f"limits({axis}={limits!r}): low must be under high")
+        raise ValueError(f"axis({axis!r}, limits={limits!r}): low must be under high")
     out = []
     for d0, d1 in doms:
         a = d0 if lo is None else lo

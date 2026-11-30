@@ -9,7 +9,7 @@ import { ANGLE_MAX, type Layout, type PanelBox, type Rect, STRIP_PAD, type Strip
 import { type Look, lookOf } from "./look";
 import { type EndLabel, repel } from "./labels";
 import type { PanelMap, TextData } from "./scene";
-import { type Tick, formatValue, minorTicks, ticks, yTickCount } from "./ticks";
+import { type Tick, formatValue, minorTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
 import type { NoteSpec, RuleLayerSpec, TrellisSpec } from "./types";
 
 export interface Theme {
@@ -57,7 +57,7 @@ export function readTheme(el: HTMLElement): Theme {
 /** A view's x ticks. Categories: as many as their labels fit side by side (estimated: ~0.6
  * em per character), every one on two lines, or at 45 degrees as many as are a line apart. */
 export function xTicks(spec: TrellisSpec, v: PanelView, mode: XLabels = "flat", fs = 12): Tick[] {
-  let count = Math.max(3, Math.floor(v.rect.w / 80));
+  let count = Math.max(3, Math.floor(v.rect.w / spacingOf(spec.x, "x")));
   if (spec.x.kind === "band" && spec.x.levels?.length) {
     const longest = Math.max(...spec.x.levels.map((l) => l.length));
     const shown = Math.max(1, v.x[1] - v.x[0]);
@@ -65,12 +65,12 @@ export function xTicks(spec: TrellisSpec, v: PanelView, mode: XLabels = "flat", 
     const room = mode === "wrap" ? 0 : mode === "angle" ? fs * 1.5 : longest * 0.6 * fs + 10;
     count = Math.floor(shown / Math.max(1, Math.ceil(room / per)));
   }
-  return ticks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, Math.max(2, count), spec.x.levels, spec.x.format);
+  return ticks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, Math.max(2, count), spec.x.levels, spec.x.format, tickOptions(spec.x, v.rect.w));
 }
 
 export function yTicks(spec: TrellisSpec, v: PanelView): Tick[] {
-  const count = yTickCount(spec.y.kind, v.y[0], v.y[1], v.rect.h);
-  return ticks(spec.y.kind, v.y[0], v.y[1], spec.y.origin, count, spec.y.levels, spec.y.format);
+  const count = yTickCount(spec.y.kind, v.y[0], v.y[1], v.rect.h, spacingOf(spec.y, "y"));
+  return ticks(spec.y.kind, v.y[0], v.y[1], spec.y.origin, count, spec.y.levels, spec.y.format, tickOptions(spec.y, v.rect.h));
 }
 
 /** Which axes draw grid lines (never a band's): as the look says; `auto`, y, and x too for

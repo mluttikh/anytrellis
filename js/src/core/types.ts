@@ -37,7 +37,16 @@ export interface AxisSpec {
   joined?: string;
   /** false: no axis at all, neither ticks, labels nor title (`axis(show=False)`). */
   show?: boolean;
+  /** The px between ticks (`axis(spacing=)`); absent: 80 along x, 36 along y. */
+  spacing?: number;
+  /** A step (`axis(every=)`): in the axis's values, or a time axis's step. */
+  every?: number | TimeEvery;
+  /** Ticks given (`axis(ticks=)`): each in axis units relative to the origin, and its label. */
+  ticks?: [number, string][];
 }
+
+/** A time axis's step: fixed ms, or calendar months or years. */
+export type TimeEvery = ["fixed", number] | ["months", number] | ["years", number];
 
 export interface PanelSpec {
   row: number;

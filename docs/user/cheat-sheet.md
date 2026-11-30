@@ -96,6 +96,9 @@ print(t.code())  # the Python of the plot as it is now (the panel's "Copy as Pyt
 t.axis("y", scale=("sqrt", "reverse"))  # high to low; "reverse" alone: a linear axis reversed
 t.axis("y", limits=(0, None))  # y from 0; None: the data's own end
 t.axis("y", scale="auto")  # one setting back as it starts; reset=True: all of the axis's
+t.axis("y", spacing=60)  # ticks about 60 px apart (default 36; x: 80)
+t.axis("x", every=5)  # a tick every 5; a time axis: every="1 month", "2 weeks"
+t.axis("y", ticks={0: "none", 50: "half"})  # these ticks, or a list: [0, 25, 50]
 t.as_category("cylinders")  # read numbers as categories
 t.order("origin", ["USA", "Japan", "Europe"])  # levels in this order
 t.order("origin", by="median", of="mpg", descending=True)  # mean, min, max, sum, count

@@ -8,6 +8,12 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Choose the ticks**: `axis(spacing=)` (px between ticks, kept as panels resize and
+  zoom), `axis(every=)` (a step in the axis's values, or a time step: `"1 month"`,
+  `"2 weeks"`, a `timedelta`) and `axis(ticks=)` (the ticks themselves, or `{value:
+  label}`; zoomed past them, automatic ticks fill in). Ticks are never closer than 8 px.
+  In the notebook, the saved page and the image alike.
+
 - **An axis not drawn**: `axis("x", show=False)` leaves out its ticks, labels and title,
   and gives the panels its room; in the notebook, the saved page and the image alike.
 
@@ -34,6 +40,10 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **New automatic ticks**: number axes step as Talbot, Lin and Hanrahan's extended method
+  scores best (1, 5, 2, 2.5, 4 or 3 times a power of ten), as ggplot2 does, chosen from the
+  view's width so panning never changes them. Many axes get different ticks; `every=` or
+  `ticks=` pins them.
 - **Breaking: one call an axis.** `t.axis("x" | "y" | "both", limits=, scale=, format=,
   share=, title=, show=)` sets everything about an axis, each call changing what it names
   and keeping the rest; `"auto"` puts one setting back, `reset=True` all of them. It
