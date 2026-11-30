@@ -1,6 +1,6 @@
 # Use a log, sqrt or symlog scale, or reverse one
 
-`x_scale=` and `y_scale=` (or `scale()` later) choose how an axis spaces its values:
+`axis("x", scale=)` and `axis("y", scale=)` choose how an axis spaces its values:
 
 | Scale | Equal distances are | For | Values |
 |---|---|---|---|
@@ -9,12 +9,12 @@
 | `"sqrt"` | equal differences of square roots | counts and sizes, keeping 0 at the bottom | 0 and above |
 | `"symlog"` | equal ratios away from 0, differences near it | changes either side of 0 | any |
 
-Add `"reverse"` to run an axis from high to low: `y_scale="reverse"`, or with a scale,
-`y_scale=("log", "reverse")`.
+Add `"reverse"` to run an axis from high to low: `axis("y", scale="reverse")`, or with a
+scale, `axis("y", scale=("log", "reverse"))`.
 
 ## A log scale
 
-`y_scale="log"` draws a base-10 log scale, with ticks at the decades, and at 2 and 5
+`axis("y", scale="log")` draws a base-10 log scale, with ticks at the decades, and at 2 and 5
 between them when they fit. On it, equal distances are equal ratios: a doubling looks the
 same for a thousand people and for a billion.
 
@@ -23,14 +23,14 @@ from anytrellis import Trellis
 from anytrellis.datasets import load
 
 gapminder = load("gapminder")
-plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130, y_scale="log",
-               title="Population (log scale)")
+plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130,
+               title="Population (log scale)").axis("y", scale="log")
 plot.line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
-Set it later with `scale()`: `plot.scale(y="log")`, and back with `plot.scale(y="linear")`.
+Set it on a plot shown, too, and back with `plot.axis("y", scale="linear")` (or `"auto"`).
 
 ### What a log scale leaves out
 
@@ -46,8 +46,8 @@ big countries no longer flatten the rest, and bars, areas and histograms still s
 the bottom. Values below 0 are left out.
 
 ```python exec="on" source="above" session="log" html="true"
-plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130, y_scale="sqrt",
-               title="Population (square-root scale)")
+plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130,
+               title="Population (square-root scale)").axis("y", scale="sqrt")
 plot.line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 plot
 print(plot._embed_html())  # markdown-exec: hide
@@ -68,8 +68,8 @@ import polars as pl
 change = gapminder.sort("country", "year").with_columns(
     change=pl.col("pop").diff().over("country")
 )
-plot = Trellis(change, wrap="region", cols=3, panel_height=130, y_scale="symlog",
-               title="Population change over five years (symlog scale)")
+plot = Trellis(change, wrap="region", cols=3, panel_height=130,
+               title="Population change over five years (symlog scale)").axis("y", scale="symlog")
 plot.line(x="year", y="change", group="country", width=1, tooltip=["country"])
 plot.rule(y=0)
 plot
@@ -86,14 +86,14 @@ countries = ["Japan", "Chile", "Brazil", "India", "Kenya", "Iceland", "Turkey"]
 ranked = gapminder.with_columns(
     rank=pl.col("life_expect").rank(descending=True).over("year")
 ).filter(pl.col("country").is_in(countries))
-plot = Trellis(ranked, y_scale="reverse", title="Life expectancy rank, of 63 countries")
+plot = Trellis(ranked, title="Life expectancy rank, of 63 countries").axis("y", scale="reverse")
 plot.line(x="year", y="rank", color="country").points(x="year", y="rank", color="country")
 plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
 Zooming, panning, brushing and saving images all follow the reversed direction; limits,
-rules and selections stay in the data's values: `plot.limits(y=(1, 20))` is the top 20.
+rules and selections stay in the data's values: `plot.axis("y", limits=(1, 20))` is the top 20.
 
 ## Summaries on a transformed scale
 
@@ -103,7 +103,7 @@ smooth line is fitted there. On a sqrt or symlog y, a histogram counts first and
 draws its counts on the scale.
 
 ```python exec="on" source="above" session="log" html="true"
-plot = Trellis(gapminder, wrap="year", cols=4, panel_height=110, x_scale="log")
+plot = Trellis(gapminder, wrap="year", cols=4, panel_height=110).axis("x", scale="log")
 plot.hist(x="pop", bins=20)
 plot
 print(plot._embed_html())  # markdown-exec: hide

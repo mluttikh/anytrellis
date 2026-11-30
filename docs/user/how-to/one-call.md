@@ -16,8 +16,8 @@ plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
-Each argument goes to `Trellis()` or to the mark by its name: `wrap=`, `cols=`, `title=`
-and `share_y=` to the plot, `x=`, `y=`, `color=` and `size=` to the points. A name
+Each argument goes to `Trellis()` or to the mark by its name: `wrap=`, `cols=` and
+`title=` to the plot, `x=`, `y=`, `color=` and `size=` to the points. A name
 neither takes is an error that says what you may have meant. The result is the same
 `Trellis`, so you can go on from it:
 
@@ -56,8 +56,8 @@ uses the index, and no `y`, or a list of them, draws every number column, one co
 series each (their names in a column called `column`, their values in `value`). pandas'
 `by=` facets the plot (`wrap=`), and `logx=`, `logy=`, `loglog=`, `xlabel=`, `ylabel=`,
 `legend=False`, `stacked=` and `figsize=` (its height) do what they do there. Any
-`Trellis` or mark argument works too: `df.plot(x="date", y="temp", wrap="station",
-share_y=False)`.
+`Trellis` or mark argument works too, and the axes are set on the plot it returns:
+`df.plot(x="date", y="temp", wrap="station").axis("y", share=False)`.
 
 ## df.trellis on pandas and Polars tables
 

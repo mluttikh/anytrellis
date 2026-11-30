@@ -22,8 +22,8 @@ shown once. In the browser a click on it chooses its entries in every plot that 
 
 ``share_x`` / ``share_y`` give plots one range on an axis (Altair's ``resolve_scale``):
 ``True`` every plot, ``"row"`` those in a row, ``"col"`` those in a column. The range covers
-each plot's own over all its panels (``limits()`` included), and every panel of those
-plots takes it, whatever their own ``share()``. Python works it out and sends it in each
+each plot's own over all its panels (``axis(limits=)`` included), and every panel of those
+plots takes it, whatever their own ``axis(share=)``. Python works it out and sends it in each
 plot's spec (``Shared``), so a notebook, a page and an image agree; a plot changed later
 gives its peers the new range.
 """
@@ -200,8 +200,8 @@ class Concat:
         concat(a, b, c, d, cols=2).share(x="col", y="row")
         ```
 
-        The range holds each plot's own over all its panels (``limits()`` included), and
-        every panel of the plots takes it, whatever their own ``share()``. Returns the
+        The range holds each plot's own over all its panels (``axis(limits=)`` included),
+        and every panel of the plots takes it, whatever their own ``axis(share=)``. Returns the
         figure.
         """
         if x is not None:

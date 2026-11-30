@@ -97,7 +97,9 @@ def test_needs_numbers_on_a_linear_y() -> None:
     with pytest.raises(ValueError, match="categories"):
         Trellis({"t": [0.0, 1.0], "v": ["a", "b"]}).horizon(x="t", y="v")._scene()
     with pytest.raises(ValueError, match="log"):
-        Trellis({"t": [0.0, 1.0], "v": [1.0, 2.0]}, y_scale="log").horizon(x="t", y="v")._scene()
+        Trellis({"t": [0.0, 1.0], "v": [1.0, 2.0]}).axis("y", scale="log").horizon(
+            x="t", y="v"
+        )._scene()
 
 
 def test_pages_read_from_a_database_share_the_step() -> None:

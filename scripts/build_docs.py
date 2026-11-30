@@ -119,7 +119,9 @@ def check() -> list[str]:
         problems += [f"{name} is {where}" for text, where in
                      ((guides, "in no guide"), (sheet, "not on the cheat sheet"))
                      if not re.search(found, text)]  # fmt: skip
-    for p in inspect.signature(Trellis).parameters:
+    for p, param in inspect.signature(Trellis).parameters.items():
+        if param.kind is param.VAR_KEYWORD:  # (the settings that moved into axis())
+            continue
         problems += [f"Trellis({p}=...) is {where}" for text, where in
                      ((guides, "in no guide"), (sheet, "not on the cheat sheet"))
                      if p != "data" and not re.search(rf"\b{p}=", text)]  # fmt: skip

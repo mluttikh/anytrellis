@@ -87,8 +87,10 @@ def _gallery() -> list[Entry]:
         )
 
     def direct_labels() -> Trellis:
-        return Trellis(six, y_scale="log").line(
-            x="year", y="pop", color="country", label="end", width=2
+        return (
+            Trellis(six)
+            .axis("y", scale="log")
+            .line(x="year", y="pop", color="country", label="end", width=2)
         )
 
     def bars_along_y() -> Trellis:
@@ -155,7 +157,9 @@ def _gallery() -> list[Entry]:
             on="year", index=["country", "region"], values=["fertility", "life_expect"]
         )
         return (
-            Trellis(change, wrap="region", cols=3, x_title="fertility", y_title="life_expect")
+            Trellis(change, wrap="region", cols=3)
+            .axis("x", title="fertility")
+            .axis("y", title="life_expect")
             .segments(
                 x="fertility_1955", y="life_expect_1955", x2="fertility_2005", y2="life_expect_2005"
             )
@@ -202,7 +206,7 @@ def _gallery() -> list[Entry]:
               regions_area),
         Entry("Bars, areas and tiles", "bands", "Bands: a low to a high",
               "how-to/more-marks.md#bands",
-              lambda: Trellis(weather, wrap="year", cols=2, share_x=False).band(
+              lambda: Trellis(weather, wrap="year", cols=2).axis("x", share=False).band(
                   x="date", ymin="temp_min", ymax="temp_max", color="#d62728")),
         Entry("Bars, areas and tiles", "heatmap", "Heatmaps",
               "how-to/more-marks.md#rects-and-heatmaps", heatmap),
@@ -269,20 +273,20 @@ def _gallery() -> list[Entry]:
         Entry("Layout and scales", "space", "Panels as wide as their categories",
               "how-to/layout.md#panels-sized-by-their-range-space",
               lambda: Trellis(cars.with_columns(cyl=pl.col("cylinders").cast(pl.String)),
-                              col="origin", share_x="col", space="free_x")
+                              col="origin", space="free_x").axis("x", share="col")
               .bars(x="cyl", stat="count", color="cyl")),
         Entry("Layout and scales", "free-y", "Free y scales",
               "how-to/scales.md#free-y-shared-x",
-              lambda: Trellis(six, wrap="country", cols=3, share_y=False).line(
+              lambda: Trellis(six, wrap="country", cols=3).axis("y", share=False).line(
                   x="year", y="pop")),
         Entry("Layout and scales", "log", "A log scale", "how-to/log.md",
-              lambda: Trellis(gapminder, wrap="region", cols=3, y_scale="log").line(
+              lambda: Trellis(gapminder, wrap="region", cols=3).axis("y", scale="log").line(
                   x="year", y="pop", group="country", width=1)),
         Entry("Layout and scales", "banked", "Banked to 45 degrees",
               "how-to/layout.md#banking-to-45-degrees", banked),
         Entry("Layout and scales", "dot-plot", "An ordered dot plot",
               "how-to/from-altair-lattice.md#cleveland-and-lattice",
-              lambda: Trellis(barley, wrap="site", cols=3, y_title="")
+              lambda: Trellis(barley, wrap="site", cols=3).axis("y", title="")
               .order("site", by="median", of="yield", descending=True)
               .order("variety", by="median", of="yield")
               .points(x="yield", y="variety", color="year", size=6)),

@@ -70,10 +70,12 @@ panels](how-to/pages.md).
 ## Scales and size
 
 ```python
-Trellis(cars, wrap="origin", share_y=False)  # also "row", "col", "page", "sliced"
-Trellis(cars, wrap="origin", share_x="row", y_scale="log")  # also "sqrt", "symlog", "linear"
+Trellis(cars, wrap="origin").axis("y", share=False)  # also "row", "col", "page", "sliced"
+Trellis(cars, wrap="origin").axis("both", share=False)  # every panel its own x and y
+Trellis(cars, wrap="origin").axis("y", scale="log")  # also "sqrt", "symlog", "linear"
+Trellis(cars, wrap="origin").axis("x", show=False)  # no x axis: no ticks, labels, title
 Trellis(cars, wrap="origin", aspect=1)  # square panels; aspect="bank": slopes at 45°
-Trellis(cars, col="origin", share_x="col", space="free_x")  # widths by their x ranges
+Trellis(cars, col="origin", space="free_x").axis("x", share="col")  # widths by their x ranges
 Trellis(cars, wrap="origin", panel_height=150)  # or height=600, the whole plot
 Trellis(cars, wrap="origin", fit_y=True)  # y follows the data in view as x zooms
 Trellis(cars, wrap="origin", panel_buttons=False)  # no open, pin, compare buttons on hover
@@ -87,18 +89,13 @@ t.cols = 2  # each a setting of the settings panel, read back as it changes ther
 t.direction = "v"
 t.space = "fixed"
 t.aspect = 1
-t.share_y = "sliced"
-t.y_scale = "log"
-t.x_scale = "linear"
-t.share_x = True
 t.color = "cylinders"  # the layers' colour column (None: none)
 t.title = "Fuel use"  # also t.subtitle, t.caption: each redraws the plot shown
 t.panel_height = 160  # or t.height; a shape (t.aspect) set after it lets it go
 print(t.code())  # the Python of the plot as it is now (the panel's "Copy as Python")
-t.share(x=True, y="row")  # as share_x=, share_y=
-t.scale(x="log")  # as x_scale=
-t.scale(y=("sqrt", "reverse"))  # high to low; "reverse" alone: a linear axis reversed
-t.limits(y=(0, None))  # y from 0; None: the data's own end
+t.axis("y", scale=("sqrt", "reverse"))  # high to low; "reverse" alone: a linear axis reversed
+t.axis("y", limits=(0, None))  # y from 0; None: the data's own end
+t.axis("y", scale="auto")  # one setting back as it starts; reset=True: all of the axis's
 t.as_category("cylinders")  # read numbers as categories
 t.order("origin", ["USA", "Japan", "Europe"])  # levels in this order
 t.order("origin", by="median", of="mpg", descending=True)  # mean, min, max, sum, count
@@ -207,10 +204,11 @@ t = Trellis(cars, wrap="origin",
             title="Heavier cars use more fuel",
             subtitle="Fuel economy against weight, 1970 to 1982",
             caption="Source: UCI auto-mpg",
-            labels={"mpg": "Fuel economy (mpg)", "weight": "Weight (lb)"},
-            x_title="Weight", y_title="Miles per gallon")
-t.points(x="weight", y="mpg")
-t.format(x=",.0f", y=".1f")  # d3-format; times strftime: "%b %Y"
+            labels={"mpg": "Fuel economy (mpg)", "weight": "Weight (lb)"})
+t.points(x="weight", y="mpg", color="horsepower")
+t.axis("x", title="Weight", format=",.0f")  # over its label; title="": none
+t.axis("y", format=".1f")  # d3-format; times strftime: "%b %Y"
+t.legend(format=".0f")  # a number colour legend's values
 ```
 
 ## The look

@@ -314,7 +314,7 @@ def _sharing_plots() -> tuple[Trellis, Trellis, Trellis]:
     cars = load("cars")
     light = cars.filter(pl.col("weight") < 3000)
     heavy = cars.filter(pl.col("weight") >= 3000)
-    a = Trellis(light, wrap="origin").points(x="weight", y="mpg").share(y=False)
+    a = Trellis(light, wrap="origin").points(x="weight", y="mpg").axis("y", share=False)
     b = Trellis(heavy).points(x="weight", y="mpg")
     c = Trellis(heavy).points(x="horsepower", y="acceleration")
     return a, b, c
@@ -377,20 +377,20 @@ def test_rows_columns_and_nested_figures_share() -> None:
 
 def test_limits_and_a_plot_changed_later_move_the_shared_range() -> None:
     a, b, _ = _sharing_plots()
-    a.limits(y=(0, None))
+    a.axis("y", limits=(0, None))
     fig = concat(a, b, share_y=True)
     assert fig.widget is not None  # shown: its plots' widgets get the range
     assert _ranges(b, "y")[0][0] == 0
     sent = b.widget._spec["panels"][0]["y"]
     assert sent[0] == 0
-    a.limits(y=(-10, None))  # a shown plot changed: its peer follows
+    a.axis("y", limits=(-10, None))  # a shown plot changed: its peer follows
     assert b.widget._spec["panels"][0]["y"][0] == -10
 
 
 def test_axes_that_cannot_share() -> None:
     cars = load("cars")
     a = Trellis(cars).points(x="weight", y="mpg")
-    log = Trellis(cars).points(x="weight", y="mpg").scale(y="log")
+    log = Trellis(cars).points(x="weight", y="mpg").axis("y", scale="log")
     with pytest.raises(ValueError, match="different kinds"):
         concat(a, log, share_y=True)._svg(800, "light")
     bars = Trellis(cars).bars(x="origin", y="mpg", stat="mean")

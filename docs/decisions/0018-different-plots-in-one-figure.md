@@ -105,11 +105,11 @@ one image, nor a grid of unlinked plots.
     (`_legend_below`), the entries chosen the first plot's that has the legend.
 - **One range** (`share_x`, `share_y`, opt-in, on `concat()` or `Concat.share()`;
   Altair's `resolve_scale`): `True` every plot in the figure, `"row"` the plots in each
-  row, `"col"` those in each column (the words of `Trellis.share()`). A nested figure in a
+  row, `"col"` those in each column (the words of `Trellis.axis(share=)`). A nested figure in a
   row or column is all its plots; groups that meet in a plot are one (a nested figure's
   own sharing joins the outer's). A row or column of one plot shares nothing.
   - The range is the least that holds each plot's own: its range over all its panels as
-    if they shared it (padded, its end-label room, `limits()` applied), recorded at each
+    if they shared it (padded, its end-label room, `axis(limits=)` applied), recorded at each
     build (`Trellis._own`) before the figure's (`Trellis._joined`) replaces every
     panel's. Those panels are then one group (`share` "all" in the spec, one `yg`), so
     they zoom together and grids show the axis once, whatever the plot's own `share()`.

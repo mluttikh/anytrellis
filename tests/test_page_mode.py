@@ -210,8 +210,8 @@ def test_selected_by_a_time_range_and_a_category_axis() -> None:
 @pytest.mark.parametrize("kind", list(LAZY))
 def test_sliced_ranges_are_those_of_every_row(kind: str) -> None:
     df = frame(30_000)
-    paged = Trellis(LAZY[kind](df), wrap="station", load="pages", share_y="sliced")
-    eager = Trellis(df, wrap="station", share_y="sliced")
+    paged = Trellis(LAZY[kind](df), wrap="station", load="pages").axis("y", share="sliced")
+    eager = Trellis(df, wrap="station").axis("y", share="sliced")
     spec_p, _ = paged.line(x="time", y="temp")._scene()
     spec_e, _ = eager.line(x="time", y="temp")._scene()
     widths = {round(p["y"][1] - p["y"][0], 9) for p in spec_p["panels"]}
@@ -322,7 +322,7 @@ def test_a_layer_with_its_own_data_is_read_whole() -> None:
 SAVED: dict[str, tuple[dict[str, Any], Any]] = {  # Trellis(...)'s options, and its layers
     "colours": ({}, lambda t: t.line(x="t", y="temp", color="rain")),
     "end labels": ({}, lambda t: t.line(x="t", y="temp", group="note", label="end")),
-    "log y": ({"y_scale": "log"}, lambda t: t.points(x="t", y="rain", color="temp")),
+    "log y": ({}, lambda t: t.axis("y", scale="log").points(x="t", y="rain", color="temp")),
     "text": ({}, lambda t: t.text(x="t", y="temp", text="note")),
     "link": ({"link": "note"}, lambda t: t.points(x="t", y="temp")),
     "hist": ({}, lambda t: t.line(x="t", y="temp").hist(x="rain")),

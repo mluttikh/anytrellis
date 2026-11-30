@@ -20,7 +20,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, Self, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, Never, Self, cast
 
 import numpy as np
 
@@ -182,7 +182,7 @@ class Trellis:
             data is melted, the column's name in ``measure`` (the rows' facet column) and
             its value in ``value``, which the layers draw as ``y``:
             ``Trellis(weather, repeat=["temp_max", "wind"]).line(x="date", y="value")``.
-            Each row has its own y scale (unless ``share_y`` says otherwise), its strip
+            Each row has its own y scale (unless ``axis("y", share=)`` says otherwise), its strip
             names the column (by its label), and ``col`` and ``page`` still facet. Not with
             ``row`` or ``wrap``.
         cols: Columns of a wrap (default: about the square root of the panels; 6 a page).
@@ -204,27 +204,15 @@ class Trellis:
         page: Column(s) whose levels are pages: each page shows one level's grid (``row``,
             ``col``: the same rows and columns on every page) or wrap (its panels, sorted
             and filtered as any paged wrap's). The reader picks the page by its level.
-        share_x: Share the x scale: ``True`` (all panels), ``"row"``, ``"col"``, ``"page"``
-            (the panels of a page of ``page``), ``False`` (each panel its own) or
-            ``"sliced"`` (each panel its own range, all as wide as the widest, so a change
-            of 5 looks the same size in every panel; zooming one zooms all to its width).
-        share_y: The same for y (default: ``True``; with ``repeat``, ``"row"``).
-        x_scale: ``"linear"``; ``"log"`` (log10: values of 0 or less are left out; a
-            histogram's bins and a density are computed on the log scale); ``"sqrt"`` (the
-            square root: sizes, counts; values of 0 and up); ``"symlog"`` (log-like away
-            from zero and linear near it, for values either side of 0); ``"reverse"``,
-            linear from high to low, or a scale and ``"reverse"`` together,
-            ``("log", "reverse")``.
-        y_scale: The same for y (not ``"log"`` with marks drawn from zero: bars, areas,
-            histograms, densities).
         height: The plot's height in CSS pixels (default: from ``panel_height``).
         panel_height: Each panel's height in CSS pixels (default: from its width).
         space: Panels sized by their range (as ggplot2's ``space=``): ``"free_x"``, each
             column as wide as its x range takes of them all, so a unit (a category, a day)
             is as wide in every panel; ``"free_y"``, each row as high as its y range;
             ``"free"``, both; ``"fixed"``, every panel the same size. It goes with free
-            scales: ``"free_x"`` needs ``share_x="col"`` or ``False`` (a wrap: one row of
-            panels), ``"free_y"`` ``share_y="row"`` or ``False`` (a wrap: one column). A
+            scales: ``"free_x"`` needs ``axis("x", share="col")`` or ``False`` (a wrap: one
+            row of panels), ``"free_y"`` ``axis("y", share="row")`` or ``False`` (a wrap:
+            one column). A
             category axis's range is the levels from the panel's first to its last.
         aspect: Each panel's height as a multiple of its width (``1``: square), or
             ``"bank"``: the one showing the lines' median slope at 45 degrees, where
@@ -239,8 +227,6 @@ class Trellis:
         labels: Names to show for columns, ``{"mpg": "Fuel use (mpg)"}``: in the axis and
             legend titles, the tooltips, a page's title and the sort and filter menus
             (code still names columns as they are: ``pages(sort="mean mpg")``).
-        x_title: The x axis title (default: the x column's label or name).
-        y_title: The y axis title (default: the y column's label or name).
         palette: Colours for category colour columns: a list of colours, a name
             (``"petroff10"``, ``"okabe-ito"``, ``"observable10"``, ``"tab10"``, ...; default:
             the theme's), or a dict giving categories their colours, ``{"Europe":
@@ -292,7 +278,7 @@ class Trellis:
             between them, strips centred, the x title at its axis' end, d3's observable10.
             classic (the look before 0.6): grey panels and strips, a full grid, titles on
             their side, tab10. Every theme but classic leaves a time axis untitled unless
-            ``x_title`` is given.
+            ``axis("x", title=)`` gives one.
         renderer: ``"auto"`` (WebGPU, then WebGL2, then Canvas 2D), or one of them.
         redundant: A colour column also gives points their shapes and lines their dashes
             (a category column: one legend shows both), so colour doesn't carry it alone,
@@ -301,8 +287,9 @@ class Trellis:
             for every plot).
         controls: The settings panel (its toolbar button): the columns, the panels' shape,
             the scales and how they are shared, the colour column and the panels' order,
-            each the property or method of the same name (``t.share_y``), and "Copy as
-            Python" (``code()``). ``False`` leaves it out (a page to publish).
+            each the property or method that sets it (``t.cols``, ``t.axis("y",
+            share=)``), and "Copy as Python" (``code()``). ``False`` leaves it out (a page
+            to publish).
         alt: The plot's description for screen readers, in place of the one made from what
             it shows ("Scatter of mpg against weight, one panel per origin (3), coloured by
             cylinders. 398 rows. ..."; ``description``). Saved images and pages carry it
@@ -315,6 +302,18 @@ class Trellis:
     """The calls that built it since, as recorded."""
     _recording: bool
     """Inside a recorded call: the calls it makes are not recorded."""
+
+    if not TYPE_CHECKING:  # (hidden from type checkers: a typo stays an error there)
+
+        def __getattr__(self, name: str) -> Any:
+            if name in MOVED_ARGS or name in MOVED_METHODS:
+                raise AttributeError(_moved_message(name))
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}")
+
+        def __setattr__(self, name: str, value: Any) -> None:
+            if name in MOVED_ARGS:
+                raise AttributeError(_moved_message(name, value))
+            object.__setattr__(self, name, value)
 
     @recorded_init
     def __init__(
@@ -330,10 +329,6 @@ class Trellis:
         direction: str = "h",
         rows: int | str | None = None,
         page: str | Sequence[str] | None = None,
-        share_x: bool | str = True,
-        share_y: bool | str | None = None,
-        x_scale: str | Sequence[str] = "linear",
-        y_scale: str | Sequence[str] = "linear",
         height: int | None = None,
         panel_height: int | None = None,
         space: str = "fixed",
@@ -342,8 +337,6 @@ class Trellis:
         subtitle: str = "",
         caption: str = "",
         labels: Mapping[str, str] | None = None,
-        x_title: str | None = None,
-        y_title: str | None = None,
         palette: str | Sequence[str] | Mapping[str, str] | None = None,
         legend: str = "auto",
         strips: str = "nested",
@@ -359,7 +352,12 @@ class Trellis:
         redundant: bool | None = None,
         alt: str | None = None,
         controls: bool = True,
+        **moved: Never,
     ) -> None:
+        for name, value in moved.items():  # an axis's setting given here, as it was once
+            if name in MOVED_ARGS:
+                raise TypeError(_moved_message(name, value))
+            raise TypeError(f"Trellis() got an unexpected keyword argument {name!r}")
         self.theme: Theme = theme_of(theme)
         self.redundant = bool(self.theme.redundant if redundant is None else redundant)
         self.alt = alt
@@ -376,9 +374,7 @@ class Trellis:
             if row is not None or wrap is not None:
                 raise ValueError("repeat= makes the plot's rows: not with row= or wrap=")
             data = repeated(data, self._repeat)
-            row = MEASURE
-            share_y = "row" if share_y is None else share_y  # each column its own scale
-            y_title = "" if y_title is None else y_title  # (the strips name them)
+            row = MEASURE  # (each column its own y scale, untitled: the strips name them)
         self._data = None if data is None else Table(data)
         if load not in LOADS:
             raise ValueError(f"load must be one of {LOADS}, got {load!r}")
@@ -429,14 +425,13 @@ class Trellis:
         """A view's zoom (``show_view``) the browser has not shown yet: sent when a view
         starts, and the zoom a saved page opens with."""
         self._stats: list[Stat] = []
-        self._share: dict[str, Share] = {
-            "x": share_mode(share_x),
-            "y": share_mode(True if share_y is None else share_y),
-        }
-        self._scales: dict[str, str] = {}
-        self._reverse: dict[str, bool] = {}
-        for axis, given in (("x", x_scale), ("y", y_scale)):
-            self._scales[axis], self._reverse[axis] = _scale(given)
+        self._share: dict[str, Share] = {"x": "all", "y": "row" if self._repeat else "all"}
+        self._scales: dict[str, str] = {"x": "linear", "y": "linear"}
+        self._reverse: dict[str, bool] = {"x": False, "y": False}
+        self._titles: dict[str, str | None] = {"x": None, "y": None}
+        """The axes' titles given (``axis(title=)``); None: the column's label."""
+        self._shown: dict[str, bool] = {"x": True, "y": True}
+        """The axes drawn (``axis(show=False)``: neither ticks, labels nor title)."""
         self._orders: dict[str, Order] = {}
         if self._repeat:  # the rows as the columns were given
             self._orders[MEASURE] = Order(levels=self._repeat)
@@ -467,8 +462,6 @@ class Trellis:
         self._subtitle = subtitle
         self._caption = caption
         self.labels: dict[str, str] = _labels(labels)
-        self.x_title = x_title
-        self.y_title = y_title
         self.palette: str | list[str] | None = (
             palette if isinstance(palette, str) else list(palette) if palette else None
         )
@@ -1751,92 +1744,159 @@ class Trellis:
         return out
 
     @recorded
-    def share(self, x: bool | str | None = None, y: bool | str | None = None) -> Self:
-        """Share scales across panels: ``True`` (all), ``"row"``, ``"col"``, ``"page"``,
-        ``False`` (each panel its own) or ``"sliced"`` (each its own range, all as wide as the
-        widest). Panels that share a scale also zoom together."""
-        if x is not None:
-            self._share["x"] = share_mode(x)
-        if y is not None:
-            self._share["y"] = share_mode(y)
-        return self._changed()
-
-    @recorded
-    def scale(self, x: str | Sequence[str] | None = None,
-              y: str | Sequence[str] | None = None) -> Self:  # fmt: skip
-        """The axes' scales, as ``Trellis(x_scale=...)``: ``"linear"``, ``"log"``,
-        ``"sqrt"`` or ``"symlog"``; ``"reverse"`` runs an axis from high to low (y: high at
-        the bottom), alone or with a scale.
-
-        ```python
-        t.scale(y="sqrt")                  # areas, counts: square-root steps
-        t.scale(x="symlog")                # changes either side of zero
-        t.scale(y="reverse")               # depth: 0 at the top
-        t.scale(y=("log", "reverse"))      # a rank: 1 at the top
-        ```
-        """
-        if x is not None:
-            self._scales["x"], self._reverse["x"] = _scale(x)
-        if y is not None:
-            self._scales["y"], self._reverse["y"] = _scale(y)
-        return self._changed()
-
-    @recorded
-    def limits(self, x: tuple[Any, Any] | None = None, y: tuple[Any, Any] | None = None) -> Self:
-        """The axes' ranges, ``(low, high)``, either end ``None`` for the data's own:
-        ``t.limits(y=(0, None))`` starts y at 0. Times as dates or datetimes (``("2026-03-01",
-        None)``), a log axis's in its values. Zooming starts there and Reset comes back there.
-        ``(None, None)``: the data's range again."""
-        for axis, value in (("x", x), ("y", y)):
-            if value is None:
-                continue
-            if isinstance(value, str) or not isinstance(value, Sequence) or len(value) != 2:
-                raise ValueError(
-                    f"limits({axis}=...) is (low, high), either end None; got {value!r}"
-                )
-            lo, hi = value
-            numbers = all(isinstance(v, int | float) for v in (lo, hi))
-            if numbers and not lo < hi:
-                raise ValueError(f"limits({axis}=...): low must be under high, got {value!r}")
-            if lo is None and hi is None:
-                self._limits.pop(axis, None)
-            else:
-                self._limits[axis] = (lo, hi)
-        return self._changed()
-
-    @recorded
-    def format(self, x: str | None = None, y: str | None = None, *,
-               color: str | None = None) -> Self:  # fmt: skip
-        """How values are written on the axes, in tooltips and at a colour legend's ends:
-        d3-format strings for numbers (``",.0f"``: 1,235; ``".1%"``: 12.3%; ``".2s"``: 1.2k;
-        ``"$,.2f"``), strftime strings for times (``"%b %Y"``: Mar 2026; ``"%-d %b"``: 2 Mar;
-        ``"%H:%M"``), in UTC as the axis is. ``""``: the automatic labels again.
+    def axis(
+        self,
+        axis: str = "both",
+        *,
+        limits: tuple[Any, Any] | str | None = None,
+        scale: str | Sequence[str] | None = None,
+        format: str | None = None,
+        share: bool | str | None = None,
+        title: str | None = None,
+        show: bool | None = None,
+        reset: bool = False,
+    ) -> Self:
+        """Everything about an axis, in one place: its range, scale, labels' format, how
+        panels share it, its title and whether it is drawn. Each call changes what it
+        names and keeps the rest; ``"auto"`` puts one setting back as it starts, and
+        ``reset=True`` all of them.
 
         ```python
-        t.format(x="%b %Y", y=".0%")
+        t.axis("y", limits=(0, None))          # y from 0, its top the data's
+        t.axis("y", scale="log", format=".2s") # log10, labels 1k, 10k, 100k
+        t.axis("x", format="%b %Y")            # Mar 2026
+        t.axis("y", share="row")               # each row of panels its own y
+        t.axis("both", share=False)            # every panel its own x and y
+        t.axis("x", title="Weight (lb)")       # or "" for none
+        t.axis("x", show=False)                # no x axis: neither ticks nor title
+        t.axis("y", reset=True)                # y as it starts
         ```
+
+        Args:
+            axis: ``"x"``, ``"y"`` or ``"both"``.
+            limits: The range, ``(low, high)``, either end ``None`` for the data's own:
+                ``(0, None)`` starts at 0. Times as dates or datetimes (``("2026-03-01",
+                None)``), a log axis's in its values. Zooming starts there and Reset comes
+                back there.
+            scale: ``"linear"``; ``"log"`` (log10: values of 0 or less are left out; a
+                histogram's bins and a density are computed on the log scale); ``"sqrt"``
+                (the square root: sizes, counts; values of 0 and up); ``"symlog"``
+                (log-like away from zero and linear near it, for values either side of
+                0); ``"reverse"``, linear from high to low, or a scale and ``"reverse"``
+                together, ``("log", "reverse")``: a rank, 1 at the top. Not ``"log"`` on
+                a y of marks drawn from zero (bars, areas, histograms, densities).
+            format: How values are written on the axis and in tooltips: a d3-format
+                string for numbers (``",.0f"``: 1,235; ``".1%"``: 12.3%; ``".2s"``: 1.2k;
+                ``"$,.2f"``) or a strftime string for times (``"%b %Y"``: Mar 2026;
+                ``"%-d %b"``: 2 Mar; ``"%H:%M"``), in UTC as the axis is.
+            share: How panels share it: ``True`` (all), ``"row"``, ``"col"``, ``"page"``
+                (the panels of a page of ``page=``), ``False`` (each panel its own) or
+                ``"sliced"`` (each its own range, all as wide as the widest, so a change of
+                5 looks the same size in every panel). Panels that share it zoom together;
+                a panel draws its axis where the cell beside it doesn't share it, so with
+                ``False`` every panel is labelled. Default ``True`` (y with ``repeat=``:
+                ``"row"``).
+            title: Its title (default: the column's label or name; a time axis has none
+                in every theme but classic); ``""``: none.
+            show: ``False``: no axis at all (ticks, labels, title), its room given to the
+                panels; the grid stays.
+            reset: Every setting of the axis back as it starts, before those given.
         """
-        for name, spec in (("x", x), ("y", y), ("color", color)):
-            if spec is None:
-                continue
-            if spec == "":
-                self._formats.pop(name, None)
-                continue
-            if not isinstance(spec, str):
-                raise TypeError(f"format({name}=...) is a string, got {type(spec).__name__}")
-            if _number_format_error(spec) and _time_format_error(spec):
-                raise ValueError(f"format({name}={spec!r}): neither a d3-format string (',.0f', "
-                                 "'.1%', '.2s') nor a strftime one ('%b %Y')")  # fmt: skip
-            if name == "color" and _number_format_error(spec):
-                raise ValueError(f"format(color={spec!r}): a colour legend's ends are numbers; "
-                                 "give a d3-format string")  # fmt: skip
-            self._formats[name] = spec
+        if axis not in ("x", "y", "both"):
+            raise ValueError(f'axis must be "x", "y" or "both", got {axis!r}')
+        for name in ("x", "y") if axis == "both" else (axis,):
+            if reset:
+                self._axis_reset(name)
+            if limits is not None:
+                self._set_limits(name, limits)
+            if scale is not None:
+                self._scales[name], self._reverse[name] = _scale(
+                    "linear" if scale == "auto" else scale)  # fmt: skip
+            if format is not None:
+                self._set_format(name, format)
+            if share is not None:
+                self._share[name] = self._default_share(name) if share == "auto" \
+                    else share_mode(share)  # fmt: skip
+            if title is not None:
+                if not isinstance(title, str):
+                    raise TypeError(f"axis(title=...) is a string, got {title!r}")
+                self._titles[name] = None if title == "auto" else title
+            if show is not None:
+                if not isinstance(show, bool):
+                    raise TypeError(f"axis(show=...) is True or False, got {show!r}")
+                self._shown[name] = show
         return self._changed()
+
+    def _default_share(self, axis: str) -> Share:
+        """How an axis is shared as a plot starts: by all panels (y with ``repeat``: by
+        row)."""
+        return "row" if axis == "y" and self._repeat else "all"
+
+    def _axis_reset(self, axis: str) -> None:
+        """An axis's settings as the plot starts (``axis(reset=True)``)."""
+        self._share[axis] = self._default_share(axis)
+        self._scales[axis], self._reverse[axis] = "linear", False
+        self._limits.pop(axis, None)
+        self._formats.pop(axis, None)
+        self._titles[axis] = None
+        self._shown[axis] = True
+
+    def _set_limits(self, axis: str, value: Any) -> None:
+        """``axis(limits=)``: ``(low, high)``, either end None; ``"auto"`` or ``(None,
+        None)``: the data's range."""
+        if value == "auto":
+            self._limits.pop(axis, None)
+            return
+        if isinstance(value, str) or not isinstance(value, Sequence) or len(value) != 2:
+            raise ValueError(f"axis({axis!r}, limits=...) is (low, high), either end None; "
+                             f"got {value!r}")  # fmt: skip
+        lo, hi = value
+        numbers = all(isinstance(v, int | float) for v in (lo, hi))
+        if numbers and not lo < hi:
+            raise ValueError(f"axis({axis!r}, limits=...): low must be under high, "
+                             f"got {value!r}")  # fmt: skip
+        if lo is None and hi is None:
+            self._limits.pop(axis, None)
+        else:
+            self._limits[axis] = (lo, hi)
+
+    def _set_format(self, axis: str, spec: Any) -> None:
+        """``axis(format=)``: a d3-format or strftime string; ``"auto"`` or ``""``: the
+        automatic labels."""
+        if spec in ("auto", ""):
+            self._formats.pop(axis, None)
+            return
+        if not isinstance(spec, str):
+            raise TypeError(f"axis({axis!r}, format=...) is a string, "
+                            f"got {type(spec).__name__}")  # fmt: skip
+        if _number_format_error(spec) and _time_format_error(spec):
+            raise ValueError(f"axis({axis!r}, format={spec!r}): neither a d3-format string "
+                             "(',.0f', '.1%', '.2s') nor a strftime one ('%b %Y')")  # fmt: skip
+        self._formats[axis] = spec
+
+    def _axis_given(self, axis: str) -> dict[str, Any]:
+        """An axis's settings that differ from how it starts, as ``axis()`` takes them
+        (``code()``)."""
+        out: dict[str, Any] = {}
+        if axis in self._limits:
+            out["limits"] = self._limits[axis]
+        if self._scales[axis] != "linear" or self._reverse[axis]:
+            out["scale"] = _scale_given(self._scales[axis], self._reverse[axis])
+        if axis in self._formats:
+            out["format"] = self._formats[axis]
+        if self._share[axis] != self._default_share(axis):
+            out["share"] = _share_given(self._share[axis])
+        if self._titles[axis] is not None:
+            out["title"] = self._titles[axis]
+        if not self._shown[axis]:
+            out["show"] = False
+        return out
 
     @recorded
     def legend(self, position: str | None = None, *,
-               title: str | Mapping[str, str] | None = None) -> Self:  # fmt: skip
-        """Where the legend goes, and its title.
+               title: str | Mapping[str, str] | None = None,
+               format: str | None = None) -> Self:  # fmt: skip
+        """Where the legend goes, its title, and how a colour legend writes its numbers.
 
         Args:
             position: ``"auto"`` (in a wrap's empty cells when it fits, else under the
@@ -1845,6 +1905,9 @@ class Trellis:
                 ``"none"``.
             title: The colour legend's title (default: the colour column's label or name);
                 with several colour columns, a dict by column.
+            format: How a number colour legend writes its values (its ends, its bins): a
+                d3-format string (``".1f"``, ``".0%"``, ``".2s"``); ``"auto"`` or ``""``:
+                the automatic ones.
         """
         if position is not None:
             if position not in LEGENDS:
@@ -1854,6 +1917,16 @@ class Trellis:
             if not isinstance(title, str | Mapping):
                 raise TypeError(f"legend(title=...) is a string or a dict, got {title!r}")
             self._legend["title"] = title if isinstance(title, str) else dict(title)
+        if format is not None:
+            if format in ("auto", ""):
+                self._formats.pop("color", None)
+            elif not isinstance(format, str):
+                raise TypeError(f"legend(format=...) is a string, got {type(format).__name__}")
+            elif _number_format_error(format):
+                raise ValueError(f"legend(format={format!r}): a colour legend's values are "
+                                 "numbers; give a d3-format string")  # fmt: skip
+            else:
+                self._formats["color"] = format
         return self._changed()
 
     def _color_format(self) -> Callable[[float], str] | None:
@@ -1990,10 +2063,10 @@ class Trellis:
         for axis, line, many in (("x", "col", grid.rows), ("y", "row", grid.cols)):
             if not out[axis]:
                 continue
-            name = "share_x" if axis == "x" else "share_y"
             if self._share[axis] not in (line, "none"):
                 raise ValueError(f"space={self._space!r} sizes the panels by their {axis} "
-                                 f"ranges: give {name}={line!r} or False")  # fmt: skip
+                                 f"ranges: give axis({axis!r}, share={line!r}) "
+                                 "or share=False")  # fmt: skip
             if pages and not pages.get("grid"):
                 raise ValueError(f"space={self._space!r}: not with a paged wrap")
             if grid.kind == "wrap" and many > 1:
@@ -2066,42 +2139,6 @@ class Trellis:
             self._aspect_given, self._banked = None, None
 
     @property
-    def share_x(self) -> bool | str:
-        """How panels share the x scale, as ``Trellis(share_x=...)`` takes it."""
-        return _share_given(self._share["x"])
-
-    @share_x.setter
-    def share_x(self, share: bool | str) -> None:
-        self.share(x=share)
-
-    @property
-    def share_y(self) -> bool | str:
-        """How panels share the y scale, as ``Trellis(share_y=...)`` takes it."""
-        return _share_given(self._share["y"])
-
-    @share_y.setter
-    def share_y(self, share: bool | str) -> None:
-        self.share(y=share)
-
-    @property
-    def x_scale(self) -> str | tuple[str, str]:
-        """The x scale, as ``Trellis(x_scale=...)`` takes it."""
-        return _scale_given(self._scales["x"], self._reverse["x"])
-
-    @x_scale.setter
-    def x_scale(self, scale: str | Sequence[str]) -> None:
-        self.scale(x=scale)
-
-    @property
-    def y_scale(self) -> str | tuple[str, str]:
-        """The y scale, as ``Trellis(y_scale=...)`` takes it."""
-        return _scale_given(self._scales["y"], self._reverse["y"])
-
-    @y_scale.setter
-    def y_scale(self, scale: str | Sequence[str]) -> None:
-        self.scale(y=scale)
-
-    @property
     def color(self) -> str | None:
         """The colour column of the layers drawing the plot's data (their ``color=``), or
         None. Setting it recolours each of them that has no colour of its own (a layer
@@ -2154,8 +2191,9 @@ class Trellis:
         ```python
         print(t.code())
         # (
-        #     Trellis(cars, wrap="origin", share_y="row")
+        #     Trellis(cars, wrap="origin")
         #     .points(x="weight", y="mpg", color="cylinders")
+        #     .axis("y", share="row")
         # )
         ```
         """
@@ -2178,10 +2216,6 @@ class Trellis:
             ("direction", _direction_given(self._direction), "h"),
             ("space", self._space, "fixed"),
             ("aspect", self._aspect_given, None),
-            ("share_x", self.share_x, True),
-            ("share_y", self.share_y, "row" if self._repeat else True),
-            ("x_scale", self.x_scale, "linear"),
-            ("y_scale", self.y_scale, "linear"),
         )
         for name, value, default in settings:
             if value == default:
@@ -2192,7 +2226,7 @@ class Trellis:
         if self._categories:
             calls.append(call_text("as_category", sorted(self._categories), {}))
         for c in self._calls:
-            if c.name in ("share", "scale", "order", "as_category"):
+            if c.name in ("axis", "order", "as_category"):
                 continue  # written from what they set, above and below
             kw = dict(c.kwargs)
             layer = c.layer
@@ -2202,6 +2236,8 @@ class Trellis:
                 else:
                     kw["color"] = layer.color
             calls.append(call_text(c.name, c.args, kw))
+        calls += [call_text("axis", [axis], changed) for axis in ("x", "y")  # as they are now
+                  if (changed := self._axis_given(axis))]  # fmt: skip
         for column, order in self._orders.items():
             if self._repeat and column == MEASURE and order.levels == self._repeat:
                 continue  # (repeat='s own: the columns' order)
@@ -2247,8 +2283,9 @@ class Trellis:
         pages: dict[str, Any] | None,
         levels: tuple[list[str] | None, list[str] | None],
     ) -> list[dict[str, Any]] | None:
-        """The settings panel's sections and their settings, each a property or method of
-        the same name: its value, and the choices (value and label) it offers."""
+        """The settings panel's sections and their settings, each by a name
+        ``_apply_settings`` knows (a property's, or ``share_x``, ``x_scale`` for
+        ``axis()``'s): its value, and the choices (value and label) it offers."""
         if not self.controls or self._given.name == "Pairs":
             return None
 
@@ -2470,7 +2507,7 @@ class Trellis:
         return describe(self._layers, self._label, facets, rows, axes[0], axes[1])
 
     def _axis_format(self, axis: str, kind: AxisKind) -> str | None:
-        """An axis's format (``format()``), checked against what the axis holds."""
+        """An axis's format (``axis(format=)``), checked against what the axis holds."""
         spec = self._formats.get(axis)
         if spec is None:
             return None
@@ -4454,7 +4491,7 @@ class Trellis:
             if x_kind != "band" and "x" not in self._limits else 0.0  # fmt: skip
 
         def ranges(axis: str, groups: list[int], sliced: bool) -> list[tuple[float, float]]:
-            """Each panel's range on ``axis``: its group's data, padded, as ``limits()``
+            """Each panel's range on ``axis``: its group's data, padded, as ``axis(limits=)``
             gives."""
             kind, levels = (x_kind, x_levels) if axis == "x" else (y_kind, y_levels)
             out = domains(extents[axis], groups, kind, band_size=len(levels or []),
@@ -4490,18 +4527,15 @@ class Trellis:
                 raise ValueError(f"link={list(self._link)}: no layer's data has these columns")
             self._keys = {id(lr): k for (lr, _), k in zip(mark_entries, keys, strict=True)}
         first = shown[0] if shown else None
-        x_title = (
-            self.x_title
-            if self.x_title is not None
-            else self._label(first.x or "" if first else "")
-        )
-        if self.x_title is None and x_kind == "time" and self.theme.base != "classic":
+        given = self._titles
+        x_title = given["x"] if given["x"] is not None \
+            else self._label(first.x or "" if first else "")  # fmt: skip
+        if given["x"] is None and x_kind == "time" and self.theme.base != "classic":
             x_title = ""  # dates say what they are
-        y_title = (
-            self.y_title
-            if self.y_title is not None
-            else self._label(first.y or "" if first else "")
-        )
+        y_title = given["y"] if given["y"] is not None \
+            else "" if self._repeat else self._label(first.y or "" if first else "")  # fmt: skip
+        x_title = x_title if self._shown["x"] else ""
+        y_title = y_title if self._shown["y"] else ""
         spec = {
             "version": SPEC_VERSION,
             "package_version": _package_version(),
@@ -4531,6 +4565,7 @@ class Trellis:
                 ),
                 **self._joined_spec("x"),
                 "format": self._axis_format("x", x_kind) or self._share_format("x"),
+                **({} if self._shown["x"] else {"show": False}),
             },
             "y": {
                 **_axis_spec(
@@ -4538,6 +4573,7 @@ class Trellis:
                 ),
                 **self._joined_spec("y"),
                 "format": self._axis_format("y", y_kind) or self._share_format("y"),
+                **({} if self._shown["y"] else {"show": False}),
             },
             "layers": [],
             # each with its column's name (select(color=...)) and its title as shown
@@ -4702,7 +4738,7 @@ class Trellis:
         return spec_layer
 
     def _shared(self, axis: str) -> Share:
-        """How the axis is shared among the panels: as ``share()`` says, or one range for
+        """How the axis is shared among the panels: as ``axis(share=)`` says, or one range for
         all when a figure shares it."""
         return "all" if axis in self._joined else self._share[axis]
 
@@ -5430,7 +5466,7 @@ def _scalar(value: Any, kind: AxisKind, levels: list[str] | None) -> float:
 
 def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, kind: AxisKind,
              levels: list[str] | None, axis: str) -> list[tuple[float, float]]:  # fmt: skip
-    """Each panel's range with the ends ``limits()`` gives in place of the data's."""
+    """Each panel's range with the ends ``axis(limits=)`` gives in place of the data's."""
     if limits is None:
         return doms
     if kind == "band":
@@ -6143,13 +6179,34 @@ def _aspect_of(aspect: Any) -> float | str | None:
     return aspect
 
 
+MOVED_ARGS = {"share_x": ("x", "share"), "share_y": ("y", "share"), "x_scale": ("x", "scale"),
+              "y_scale": ("y", "scale"), "x_title": ("x", "title"),
+              "y_title": ("y", "title")}  # fmt: skip
+"""The constructor's arguments (and the properties) that went into ``axis()``: the axis and
+the argument each became."""
+
+MOVED_METHODS = ("share", "scale", "limits", "format")
+"""The methods that went into ``axis()``."""
+
+
+def _moved_message(name: str, value: Any = ...) -> str:
+    """Where an axis's setting went, for code written before ``axis()``: the call to make."""
+    if name in MOVED_ARGS:
+        axis, arg = MOVED_ARGS[name]
+        shown = "..." if value is ... else literal(value)
+        return f'{name} is now set with axis(): t.axis("{axis}", {arg}={shown})'
+    legend = "; a colour legend's: t.legend(format=...)" if name == "format" else ""
+    return (f'{name}() is now axis(), one axis a call: t.axis("x", {name}=...), '
+            f'"y" or "both"{legend}')  # fmt: skip
+
+
 def _share_given(share: Share) -> bool | str:
-    """A share mode as ``Trellis(share_x=...)`` takes it."""
+    """A share mode as ``axis(share=...)`` takes it."""
     return True if share == "all" else False if share == "none" else share
 
 
 def _scale_given(scale: str, reverse: bool) -> str | tuple[str, str]:
-    """A scale as ``Trellis(x_scale=...)`` takes it."""
+    """A scale as ``axis(scale=...)`` takes it."""
     if not reverse:
         return scale
     return "reverse" if scale == "linear" else (scale, "reverse")

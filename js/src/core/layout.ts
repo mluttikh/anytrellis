@@ -241,11 +241,11 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
 
   const showX = panels.map((p) => {
     const below = cell(p.row + 1, p.col);
-    return below === undefined || panels[below].xg !== p.xg;
+    return spec.x.show !== false && (below === undefined || panels[below].xg !== p.xg);
   });
   const showY = panels.map((p) => {
     const left = cell(p.row, p.col - 1);
-    return left === undefined || panels[left].yg !== p.yg;
+    return spec.y.show !== false && (left === undefined || panels[left].yg !== p.yg);
   });
 
   // y labels' width per column, from the ticks of the panels that draw a y axis; not those
@@ -503,12 +503,13 @@ export function nest(keys: string[][], depth: number): [number, number, number][
 /** The width of a y axis (labels and ticks) over `domain`, with the ticks a panel `h` px high
  * draws (null: about 5); bands: every label measured. */
 function yLabelsWidth(spec: TrellisSpec, domain: [number, number], opts: LayoutOptions, h: number | null): number {
+  if (spec.y.show === false) return 0;
   const count = spec.y.kind === "band" ? 1000 : h === null ? 5 : yTickCount(spec.y.kind, domain[0], domain[1], h);
   const labels = ticks(spec.y.kind, domain[0], domain[1], spec.y.origin, count, spec.y.levels, spec.y.format);
   return Math.ceil(Math.max(0, ...labels.map((t) => opts.measure(t.label)))) + TICK + 4;
 }
 
-/** One panel on the whole width, with both its axes and a strip naming it. */
+/** One panel on the whole width, with both its axes (those not hidden) and a strip naming it. */
 function focusLayout(spec: TrellisSpec, opts: LayoutOptions, index: number): Omit<Layout, "fontSize"> {
   const fs = opts.fontSize;
   const p = spec.panels[index];
@@ -521,7 +522,8 @@ function focusLayout(spec: TrellisSpec, opts: LayoutOptions, index: number): Omi
   const top = 6 + titleH + yTitle.h;
   const bottom = 4 + xTitleH;
   const total = opts.height ?? 360;
-  const { mode: xLabels, height: xAxisHeight } = xLabelMode(spec, opts.width - left - right - yLabelsWidth(spec, p.y, opts, null), opts);
+  const { mode: xLabels, height: xLabelsHeight } = xLabelMode(spec, opts.width - left - right - yLabelsWidth(spec, p.y, opts, null), opts);
+  const xAxisHeight = spec.x.show === false ? 0 : xLabelsHeight;
   const most = Math.max(MIN_PANEL, Math.floor(total - top - stripH - xAxisHeight - bottom - 2));
   let h = most;
   let yW = yLabelsWidth(spec, p.y, opts, h);
@@ -549,8 +551,8 @@ function focusLayout(spec: TrellisSpec, opts: LayoutOptions, index: number): Omi
       {
         index,
         rect,
-        showX: true,
-        showY: true,
+        showX: spec.x.show !== false,
+        showY: spec.y.show !== false,
         strip: { x: rect.x, y: top, w, h: stripH - 1 },
         label: p.strip ?? panelName(spec, index),
         xAxis: { x: rect.x, y: rect.y + h, w, h: xAxisHeight },

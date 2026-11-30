@@ -19,7 +19,7 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-from anytrellis.plot import Trellis
+from anytrellis.plot import MOVED_ARGS, Trellis, _moved_message
 
 SHORTCUTS = ("line", "points", "bars", "area", "hist", "density", "box", "violin", "ecdf",
              "hexbin")  # fmt: skip
@@ -40,7 +40,8 @@ ONE_AXIS = ("hist", "density", "ecdf")
 
 def _names(mark: str) -> tuple[set[str], set[str]]:
     """The names ``Trellis()`` takes, and those the mark takes (its own ``data`` aside)."""
-    made = set(inspect.signature(Trellis).parameters) - {"data"}
+    made = {name for name, p in inspect.signature(Trellis).parameters.items()
+            if p.kind is not p.VAR_KEYWORD} - {"data"}  # fmt: skip
     drawn = set(inspect.signature(getattr(Trellis, mark)).parameters) - {"self", "data"}
     return made, drawn
 
@@ -56,6 +57,8 @@ def _split(mark: str, kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str,
             layer[name] = value
         elif name in made:
             plot[name] = value
+        elif name in MOVED_ARGS:
+            raise TypeError(_moved_message(name, value))
         else:
             near = difflib.get_close_matches(name, sorted(made | drawn), n=1)
             hint = f"; did you mean {near[0]!r}?" if near else ""
@@ -132,7 +135,16 @@ def plot(data: Any, kind: str = "line", x: Any = None, y: Any = None, **kwargs: 
         raise ValueError(f"kind must be one of {sorted(KINDS)}, got {kind!r}")
     # pandas passes its own arguments (s, c, bw_method, ...) as None when not given
     known = set().union(*_names(mark))
-    kwargs = _from_pandas({k: v for k, v in kwargs.items() if v is not None or k in known})
+    kwargs, axes = _from_pandas({k: v for k, v in kwargs.items() if v is not None or k in known})
+    out = _kind_plot(mark, kind, data, x, y, kwargs)
+    for axis, settings in axes.items():
+        out.axis(axis, **settings)
+    return out
+
+
+def _kind_plot(mark: str, kind: str, data: Any, x: Any, y: Any,
+               kwargs: dict[str, Any]) -> Trellis:  # fmt: skip
+    """``plot()``'s plot, its arguments in ``Trellis``'s names."""
     stacked = kwargs.pop("stacked", None)  # pandas': on areas, and bars if asked
     if stacked is not None and mark in ("area", "bars"):
         side = "dodge" if mark == "bars" else "identity"
@@ -171,20 +183,19 @@ def plot(data: Any, kind: str = "line", x: Any = None, y: Any = None, **kwargs: 
     return _shortcut(mark)(data, x=x, y=y_col, **kwargs)
 
 
-def _from_pandas(kwargs: dict[str, Any]) -> dict[str, Any]:
-    """pandas' names for what ``Trellis`` calls otherwise."""
+def _from_pandas(kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """pandas' names for what ``Trellis`` calls otherwise: its arguments, and the axes'
+    settings (``axis()``'s, by axis)."""
     out = dict(kwargs)
+    axes: dict[str, dict[str, Any]] = {}
     if (by := out.pop("by", None)) is not None:
         out.setdefault("wrap", by)
-    if out.pop("loglog", False):
-        out.update(x_scale="log", y_scale="log")
-    if out.pop("logx", False):
-        out["x_scale"] = "log"
-    if out.pop("logy", False):
-        out["y_scale"] = "log"
-    for theirs, ours in (("xlabel", "x_title"), ("ylabel", "y_title")):
-        if theirs in out:
-            out[ours] = out.pop(theirs)
+    loglog = out.pop("loglog", False)
+    for axis in ("x", "y"):
+        if out.pop(f"log{axis}", False) or loglog:
+            axes.setdefault(axis, {})["scale"] = "log"
+        if (title := out.pop(f"{axis}label", None)) is not None:
+            axes.setdefault(axis, {})["title"] = title
     legend = out.pop("legend", None)
     if legend is False:
         out["legend"] = "none"
@@ -192,7 +203,7 @@ def _from_pandas(kwargs: dict[str, Any]) -> dict[str, Any]:
         out["legend"] = legend
     if (size := out.pop("figsize", None)) is not None:
         out.setdefault("height", float(size[1]) * 96)  # inches, as matplotlib's
-    return out
+    return out, axes
 
 
 def _is_pandas(data: Any) -> bool:

@@ -563,6 +563,8 @@ def panel_name(spec: dict[str, Any], index: int) -> str:
 def _y_labels_width(spec: dict[str, Any], domain: list[float], h: float | None,
                     fs: float) -> float:  # fmt: skip
     y = spec["y"]
+    if not y.get("show", True):
+        return 0.0
     count = (1000 if y["kind"] == "band" else 5 if h is None
              else y_tick_count(y["kind"], domain[0], domain[1], h))  # fmt: skip
     labels = ticks(y["kind"], domain[0], domain[1], y["origin"], count, y["levels"],
@@ -711,9 +713,11 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     show_y = []
     for p in panels:
         below = at.get((p["row"] + 1, p["col"]))
-        show_x.append(below is None or panels[below]["xg"] != p["xg"])
+        show_x.append(spec["x"].get("show", True)
+                      and (below is None or panels[below]["xg"] != p["xg"]))  # fmt: skip
         left_cell = at.get((p["row"], p["col"] - 1))
-        show_y.append(left_cell is None or panels[left_cell]["yg"] != p["yg"])
+        show_y.append(spec["y"].get("show", True)
+                      and (left_cell is None or panels[left_cell]["yg"] != p["yg"]))  # fmt: skip
 
     y_label = [_y_labels_width(spec, p["y"], None, fs) if show_y[i] else 0.0
                for i, p in enumerate(panels)]  # fmt: skip
@@ -986,6 +990,7 @@ def _focus_layout(spec: dict[str, Any], width: float, height: float | None,
     x_labels, x_axis_h = x_label_mode(
         spec, width - left - right - _y_labels_width(spec, p["y"], None, fs), fs
     )
+    x_axis_h = x_axis_h if spec["x"].get("show", True) else 0
     most = max(MIN_PANEL, math.floor(total - top - strip_h - x_axis_h - bottom - 2))
     h = most
     yw = _y_labels_width(spec, p["y"], h, fs)
@@ -1009,7 +1014,8 @@ def _focus_layout(spec: dict[str, Any], width: float, height: float | None,
     rect = Rect(left + shift + yw, top + strip_h, w, h)
     plot_bottom = rect.y + h + x_axis_h
     x_end = rect.x + w if look_of(spec)["x_title"] == "end" else rect.x + w / 2
-    box = PanelBox(index, rect, True, True, Rect(rect.x, top, w, strip_h - 1),
+    box = PanelBox(index, rect, spec["x"].get("show", True), spec["y"].get("show", True),
+                   Rect(rect.x, top, w, strip_h - 1),
                    p.get("strip", panel_name(spec, index)), y_axis_x=rect.x - yw)  # fmt: skip
     return Layout(
         width=width,

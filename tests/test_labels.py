@@ -41,7 +41,7 @@ def test_labels_name_the_axes_and_the_legend(cars) -> None:
 
 
 def test_a_title_given_wins_over_a_label(cars) -> None:
-    t = Trellis(cars, labels=LABELS, x_title="Mass").points(x="weight", y="mpg")
+    t = Trellis(cars, labels=LABELS).axis("x", title="Mass").points(x="weight", y="mpg")
     spec, _ = t._shown_scene()
     assert (spec["x"]["title"], spec["y"]["title"]) == ("Mass", "Fuel use (mpg)")
 
