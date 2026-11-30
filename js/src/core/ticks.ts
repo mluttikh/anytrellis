@@ -1,16 +1,42 @@
-// Axis ticks and their labels: numbers (1-2-5 steps), times (calendar steps in UTC, the
-// wall-clock time Python sent), bands (one tick per category, thinned to fit), log scales
+// Axis ticks and their labels: numbers (the step Talbot, Lin and Hanrahan's extended method
+// scores best for the view's width), times (calendar steps in UTC, the wall-clock time
+// Python sent), bands (one tick per category, thinned to fit), log scales
 // (decades, with 2 and 5 between when there is room; within a decade, round values), and
 // sqrt and symlog scales (round values, or symlog's decades either side of 0, thinned where
 // the scale crowds them).
 
 import { axisFormat } from "./format";
-import type { AxisKind } from "./types";
+import type { AxisKind, AxisSpec, TimeEvery } from "./types";
 
 export interface Tick {
   /** Position in axis units (relative to the origin). */
   value: number;
   label: string;
+}
+
+/** Ticks are never closer than this (px): Heer and Bostock (CHI 2010) found gridlines
+ * under 8 px apart cost accuracy. */
+export const MIN_GAP = 8;
+
+/** What `axis()` gives an axis's ticks beyond their number (Python: figure.ticks). */
+export interface TickOptions {
+  /** The axis's length (px), for the floor of MIN_GAP between ticks (0: none). */
+  pixels?: number;
+  /** A step: in the axis's values, or a time step (`axis(every=)`). */
+  every?: number | TimeEvery | null;
+  /** Ticks given, in axis units relative to the origin, each labelled
+   * (`axis(ticks=)`); while fewer than two are in view, automatic ones fill in. */
+  given?: [number, string][] | null;
+}
+
+/** The px between ticks an axis asks for (`axis(spacing=)`): 80 along x, 36 along y. */
+export function spacingOf(ax: AxisSpec, along: "x" | "y"): number {
+  return ax.spacing ?? (along === "x" ? 80 : 36);
+}
+
+/** The tick options of an axis drawn `pixels` long. */
+export function tickOptions(ax: AxisSpec, pixels: number): TickOptions {
+  return { pixels, every: ax.every ?? null, given: ax.ticks ?? null };
 }
 
 /** Whether an axis's numbers are a transformed scale's units (Python: transforms.py). */
@@ -34,38 +60,183 @@ export function transform(kind: AxisKind, v: number): number {
   return v;
 }
 
-/** How many ticks a y axis of `h` px draws over [lo, hi]: one per 36 px; bands, one per
- * label height (about 15 px). */
-export function yTickCount(kind: AxisKind, lo: number, hi: number, h: number): number {
-  if (kind !== "band") return Math.max(2, Math.floor(h / 36));
+/** How many steps a y axis of `h` px divides [lo, hi] into: one per `spacing` px; bands,
+ * one per label height (about 15 px). */
+export function yTickCount(kind: AxisKind, lo: number, hi: number, h: number, spacing = 36): number {
+  if (kind !== "band") return Math.max(2, Math.floor(h / spacing));
   const shown = Math.max(1, hi - lo);
   return Math.max(2, Math.floor(shown / Math.max(1, Math.ceil(15 / (h / shown)))));
 }
 
-/** Ticks for [lo, hi] (axis units relative to `origin`), about `count` of them, labelled
- * by `format` when one is given (format.ts: a d3-format or strftime string). */
-export function ticks(kind: AxisKind, lo: number, hi: number, origin: number, count: number, levels: string[] | null = null, format: string | null = null): Tick[] {
-  const out = placedTicks(kind, lo, hi, origin, count, levels);
-  const f = axisFormat(kind, format);
-  if (!f) return out;
-  return out.map((t) => ({ value: t.value, label: f(untransform(kind, t.value + origin)) }));
+/** Ticks for [lo, hi] (axis units relative to `origin`), dividing it into about `count`
+ * steps, labelled by `format` when one is given (format.ts: a d3-format or strftime
+ * string); `opts`: a step or ticks of the axis's own, and its length for MIN_GAP. */
+export function ticks(kind: AxisKind, lo: number, hi: number, origin: number, count: number, levels: string[] | null = null, format: string | null = null, opts: TickOptions = {}): Tick[] {
+  const auto = (): Tick[] => {
+    const out = placedTicks(kind, lo, hi, origin, count, levels, opts);
+    const f = axisFormat(kind, format);
+    if (!f) return out;
+    return out.map((t) => ({ value: t.value, label: f(untransform(kind, t.value + origin)) }));
+  };
+  return opts.given ? givenTicks(opts.given, lo, hi, opts.pixels ?? 0, auto) : auto();
 }
 
-function placedTicks(kind: AxisKind, lo: number, hi: number, origin: number, count: number, levels: string[] | null): Tick[] {
+/** The given ticks in view, none closer than MIN_GAP (a tick kept when far enough from the
+ * one kept before it); fewer than two in view: the automatic ones, those near a given one
+ * left out, around it. None given: none. */
+function givenTicks(given: [number, string][], lo: number, hi: number, pixels: number, auto: () => Tick[]): Tick[] {
+  if (!(hi > lo) || !Number.isFinite(lo) || !Number.isFinite(hi) || given.length === 0) return [];
+  const slack = (hi - lo) * 1e-9;
+  const shown = given.filter(([v]) => v >= lo - slack && v <= hi + slack).map(([value, label]) => ({ value, label }));
+  shown.sort((a, b) => a.value - b.value);
+  if (shown.length >= 2) {
+    const least = pixels > 0 ? (MIN_GAP * (hi - lo)) / pixels : 0;
+    const kept: Tick[] = [];
+    for (const t of shown) if (!kept.length || t.value - kept[kept.length - 1].value >= least - 1e-12) kept.push(t);
+    return kept;
+  }
+  const filled = auto();
+  const step = filled.length >= 2 ? filled[1].value - filled[0].value : hi - lo;
+  const out = filled.filter((t) => shown.every((g) => Math.abs(g.value - t.value) >= step / 2));
+  return [...out, ...shown].sort((a, b) => a.value - b.value);
+}
+
+function placedTicks(kind: AxisKind, lo: number, hi: number, origin: number, count: number, levels: string[] | null, opts: TickOptions): Tick[] {
   if (!(hi > lo) || !Number.isFinite(lo) || !Number.isFinite(hi)) return [];
   count = Math.max(1, count);
+  const pixels = opts.pixels ?? 0;
+  const least = pixels > 0 ? (MIN_GAP * (hi - lo)) / pixels : 0;
+  const every = opts.every ?? null;
+  const shift = (out: Tick[]): Tick[] => out.map((t) => ({ value: t.value - origin, label: t.label }));
   if (kind === "band") return bandTicks(lo, hi, levels ?? [], count);
-  if (kind === "time") return timeTicks(lo + origin, hi + origin, count).map((t) => ({ value: t.value - origin, label: t.label }));
-  if (kind === "log") return logTicks(lo + origin, hi + origin, count).map((t) => ({ value: t.value - origin, label: t.label }));
-  if (kind === "sqrt" || kind === "symlog") return scaleTicks(kind, lo + origin, hi + origin, count).map((t) => ({ value: t.value - origin, label: t.label }));
-  const step = niceStep(hi - lo, count);
+  if (kind === "time") {
+    if (Array.isArray(every)) return shift(timeTicksBy(lo + origin, hi + origin, timeEvery(every, least)));
+    return shift(timeTicks(lo + origin, hi + origin, count));
+  }
+  if (kind === "log") return shift(logTicks(lo + origin, hi + origin, count));
+  if (kind === "sqrt" || kind === "symlog") {
+    if (typeof every === "number") return shift(everyScaleTicks(kind, lo + origin, hi + origin, every, least));
+    return shift(scaleTicks(kind, lo + origin, hi + origin, count));
+  }
+  let step: number;
+  if (typeof every === "number" && every > 0) {
+    step = every < least ? every * Math.ceil(least / every - 1e-9) : every;
+  } else {
+    step = extendedStep(hi - lo, count + 1, least);
+  }
   const first = Math.ceil(lo / step - 1e-9);
   const last = Math.floor(hi / step + 1e-9);
   const out: Tick[] = [];
-  const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+  const decimals = stepDecimals(step);
   for (let i = first; i <= last && out.length < 1000; i++) {
     const v = i * step || 0; // not -0
     out.push({ value: v, label: formatNumber(v + origin, step, decimals) });
+  }
+  return out;
+}
+
+/** The decimals that write a step's multiples exactly (0.25: 2; 20: 0), at most 12. */
+export function stepDecimals(step: number): number {
+  for (let d = 0; d < 12; d++) {
+    const x = step * Math.pow(10, d);
+    if (Math.abs(x - Math.round(x)) < 1e-6 * Math.max(1, Math.abs(x))) return d;
+  }
+  return 12;
+}
+
+/** `a` modulo `b`, floored as R's `%%` (labeling's own). */
+function floorMod(a: number, b: number): number {
+  return a - Math.floor(a / b) * b;
+}
+
+const Q = [1, 5, 2, 2.5, 4, 3];
+const W = [0.25, 0.2, 0.5, 0.05];
+const EXTENDED = new Map<string, number>();
+
+/** The step Talbot, Lin and Hanrahan's extended method (InfoVis 2010; R's
+ * labeling::extended, ggplot2's default) scores best for `m` labels over a range `span`
+ * wide starting at 0, none under `least`. From the width alone, so panning never changes it;
+ * the ticks are its multiples in view. Steps of 1, 5, 2, 2.5, 4 and 3 times a power of ten,
+ * or every jth of them; scored 0.25 simplicity, 0.2 coverage, 0.5 density, 0.05 legibility. */
+export function extendedStep(span: number, m: number, least = 0): number {
+  if (!(span > 0) || !Number.isFinite(span)) return 1;
+  m = Math.max(2, m);
+  const key = `${span} ${m} ${least}`;
+  const known = EXTENDED.get(key);
+  if (known !== undefined) return known;
+  const dmin = 0;
+  const dmax = span;
+  const n = Q.length;
+  let bestScore = -2;
+  let best = 0;
+  outer: for (let j = 1; ; j++) {
+    for (let i = 0; i < n; i++) {
+      const q = Q[i];
+      const sm = 1 - i / (n - 1) - j + 1;
+      if (W[0] * sm + W[1] + W[2] + W[3] < bestScore) break outer;
+      for (let k = 2; ; k++) {
+        const dm = k >= m ? 2 - (k - 1) / (m - 1) : 1;
+        if (W[0] * sm + W[1] + W[2] * dm + W[3] < bestScore) break;
+        const delta = (dmax - dmin) / (k + 1) / j / q;
+        for (let z = Math.ceil(Math.log10(delta)); ; z++) {
+          const step = j * q * Math.pow(10, z);
+          const cm = coverageMax(dmin, dmax, step * (k - 1));
+          if (W[0] * sm + W[1] * cm + W[2] * dm + W[3] < bestScore) break;
+          if (step < least) continue;
+          const minStart = Math.floor(dmax / step) * j - (k - 1) * j;
+          const maxStart = Math.ceil(dmin / step) * j;
+          for (let start = minStart; start <= maxStart; start++) {
+            const lmin = start * (step / j);
+            const lmax = lmin + step * (k - 1);
+            // simplicity: an early step, few skipped, 0 among the labels
+            const rest = floorMod(lmin, step);
+            const zero = (rest < step * 1e-10 || step - rest < step * 1e-10) && lmin <= 0 && lmax >= 0;
+            const s = 1 - i / (n - 1) - j + (zero ? 1 : 0);
+            // coverage: the labels' ends near the range's
+            const c = 1 - (0.5 * ((dmax - lmax) ** 2 + (dmin - lmin) ** 2)) / (0.1 * (dmax - dmin)) ** 2;
+            // density: as many labels a unit as m asks for
+            const r = (k - 1) / (lmax - lmin);
+            const rt = (m - 1) / (Math.max(lmax, dmax) - Math.min(dmin, lmin));
+            const g = 2 - Math.max(r / rt, rt / r);
+            const score = W[0] * s + W[1] * c + W[2] * g + W[3];
+            if (score > bestScore) {
+              bestScore = score;
+              best = step;
+            }
+          }
+        }
+      }
+    }
+  }
+  const out = best > 0 ? best : niceStep(span, m - 1);
+  if (EXTENDED.size > 2000) EXTENDED.clear();
+  EXTENDED.set(key, out);
+  return out;
+}
+
+function coverageMax(dmin: number, dmax: number, span: number): number {
+  const range = dmax - dmin;
+  if (span <= range) return 1;
+  const half = (span - range) / 2;
+  return 1 - (0.5 * (2 * half * half)) / (0.1 * range) ** 2;
+}
+
+/** A sqrt or symlog axis's ticks at multiples of `every` (its values), none closer than
+ * `least` (its units): a tick kept when far enough from the one kept before it. */
+function everyScaleTicks(kind: "sqrt" | "symlog", lo: number, hi: number, every: number, least: number): Tick[] {
+  const a = untransform(kind, lo);
+  const b = untransform(kind, hi);
+  if (!(every > 0)) return [];
+  const step = every * Math.max(1, Math.ceil((b - a) / every / 2000));
+  const decimals = stepDecimals(step);
+  const out: Tick[] = [];
+  for (let i = Math.ceil(a / step - 1e-9); i * step <= b + step * 1e-9 && out.length < 1000; i++) {
+    const v = i * step || 0;
+    if (kind === "sqrt" && v < 0) continue;
+    const u = transform(kind, v);
+    if (u < lo - 1e-9 || u > hi + 1e-9) continue;
+    if (out.length && u - out[out.length - 1].value < least - 1e-12) continue;
+    out.push({ value: u, label: formatNumber(v, step, decimals) });
   }
   return out;
 }
@@ -84,7 +255,7 @@ export function formatNumber(v: number, step: number, decimals: number): string 
   const a = Math.abs(v);
   if (a >= 1e5 && step >= 1e3) {
     const [div, suffix] = a >= 1e12 ? [1e12, "T"] : a >= 1e9 ? [1e9, "G"] : a >= 1e6 ? [1e6, "M"] : [1e3, "k"];
-    const d = Math.max(0, -Math.floor(Math.log10(step / div) + 1e-9));
+    const d = stepDecimals(step / div);
     return `${(v / div).toFixed(Math.min(d, 6))}${suffix}`;
   }
   return v.toFixed(Math.min(decimals, 12)).replace("-", "−");
@@ -272,6 +443,15 @@ const FIXED = [
 /** A time step: fixed (ms), or calendar months or years. */
 type TimeStep = { fixed: number } | { months: number } | { years: number };
 
+/** A time step given (`axis(every=)`), as many times itself as keeps its ticks `least` ms
+ * apart. */
+function timeEvery(every: TimeEvery, least: number): TimeStep {
+  const [unit, n] = every;
+  const length = unit === "fixed" ? n : unit === "months" ? n * 28 * DAY : n * 365 * DAY;
+  const k = length > 0 && length < least ? Math.ceil(least / length - 1e-9) : 1;
+  return unit === "fixed" ? { fixed: n * k } : unit === "months" ? { months: n * k } : { years: n * k };
+}
+
 /** The time steps from 1 ms to `most` ms, smallest first, each with its length (ms). */
 function timeSteps(most: number): [TimeStep, number][] {
   const out: [TimeStep, number][] = FIXED.map((ms) => [{ fixed: ms }, ms]);
@@ -302,7 +482,7 @@ function timeTicksBy(lo: number, hi: number, step: TimeStep): Tick[] {
   if ("fixed" in step) {
     const fixed = step.fixed;
     // weeks start on Mondays (1970-01-01 was a Thursday)
-    const shift = fixed === 7 * DAY ? 4 * DAY : 0;
+    const shift = fixed % (7 * DAY) === 0 ? 4 * DAY : 0;
     for (let t = Math.ceil((lo - shift) / fixed) * fixed + shift; t <= hi && out.length < 1000; t += fixed) {
       out.push({ value: t, label: timeLabel(t, fixed) });
     }

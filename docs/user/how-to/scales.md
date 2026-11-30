@@ -140,6 +140,47 @@ Numbers take [d3-format](https://d3js.org/d3-format) strings: `",.0f"` groups th
 The format is used for the tick labels, the tooltips and images saved from Python alike;
 `axis("x", format="auto")` brings back the automatic labels.
 
+## Choose the ticks: `spacing`, `every`, `ticks`
+
+The ticks are worked out again as panels grow and shrink and as you zoom: about one every
+80 px along x and every 36 px along y, at round steps. Three settings change them:
+
+```python
+plot.axis("y", spacing=60)                     # about 60 px apart: fewer ticks
+plot.axis("x", every=5)                        # one every 5: 0, 5, 10, ...
+plot.axis("x", every="1 month")                # a time axis: each month; "2 weeks", "6 hours"
+plot.axis("y", ticks=[0, 50, 100])             # these ticks and no others
+plot.axis("y", ticks={50: "target", 100: "max"})  # with labels of their own
+```
+
+`spacing` keeps its density at any size, so it is the setting to reach for first; it is
+at least 8 px, since closer gridlines make values harder to read. `every` steps in the
+axis's values (a sqrt or symlog axis's values too) or, on a time axis, in calendar units:
+ms, second, minute, hour, day, week, month, quarter, year, or a `timedelta`. Zoom out until
+its ticks would be under 8 px apart and every 2nd, 5th, ... of them is kept. A log axis
+takes no `every`: its ticks are its decades.
+
+`ticks` puts ticks where you say: numbers, dates on a time axis, categories on a category
+axis (the others' labels left out). Labels you don't give are written by `format`. Zoom in
+until fewer than two of them are in view and the automatic ticks fill in around them, so
+the axis is never blank; `ticks=[]` draws none.
+
+```python exec="on" source="above" session="scales" html="true"
+plot = (
+    Trellis(life, wrap="region", cols=3, panel_height=120, title="Median life expectancy")
+    .axis("y", ticks={50: "50 years", 60: "60", 70: "70 years"})
+    .axis("x", every=10)
+    .line(x="year", y="life_expect")
+)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+The automatic ticks use the extended method of Talbot, Lin and Hanrahan (2010), as
+ggplot2 does: steps of 1, 2, 5, and also 2.5, 4 and 3 times a power of ten when they fit
+the panel better. The step depends on the view's width alone, so panning moves the ticks
+along without changing them.
+
 ## Shared, free, or log?
 
 When the panels' values differ by orders of magnitude, a [log scale](log.md) is often
