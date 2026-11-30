@@ -13,6 +13,7 @@ labels sit, thin out and fit as they do on screen.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import io
 import itertools
 import json
@@ -185,50 +186,212 @@ def _n(v: float) -> str:
 
 Tick = tuple[float, str]
 
+MIN_GAP = 8
+"""Ticks are never closer than this (px): Heer and Bostock (CHI 2010)."""
 
-def y_tick_count(kind: str, lo: float, hi: float, h: float) -> int:
-    """How many ticks a y axis of ``h`` px draws over [lo, hi]."""
+
+def spacing_of(ax: dict[str, Any], along: str) -> float:
+    """The px between ticks an axis asks for (``axis(spacing=)``): 80 along x, 36 along y."""
+    return ax.get("spacing") or (80 if along == "x" else 36)
+
+
+def tick_options(ax: dict[str, Any], pixels: float) -> dict[str, Any]:
+    """The tick options of an axis drawn ``pixels`` long (ticks.ts: tickOptions)."""
+    return {"pixels": pixels, "every": ax.get("every"), "given": ax.get("ticks")}
+
+
+def y_tick_count(kind: str, lo: float, hi: float, h: float, spacing: float = 36) -> int:
+    """How many steps a y axis of ``h`` px divides [lo, hi] into."""
     if kind != "band":
-        return max(2, math.floor(h / 36))
+        return max(2, math.floor(h / spacing))
     shown = max(1.0, hi - lo)
     return max(2, math.floor(shown / max(1, math.ceil(15 / (h / shown)))))
 
 
 def ticks(kind: str, lo: float, hi: float, origin: float, count: int,
-          levels: list[str] | None = None, format: str | None = None) -> list[Tick]:  # fmt: skip
-    """Ticks over [lo, hi] (axis units relative to ``origin``), about ``count`` of them,
-    labelled by ``format`` when one is given (formats.py)."""
-    out = _placed_ticks(kind, lo, hi, origin, count, levels)
-    f = axis_format(kind, format)
-    if f is None:
-        return out
-    return [(v, f(inverse(kind, v + origin) if kind in TRANSFORMS else v + origin))
-            for v, _ in out]  # fmt: skip
+          levels: list[str] | None = None, format: str | None = None, *, pixels: float = 0.0,
+          every: Any = None, given: list[Any] | None = None) -> list[Tick]:  # fmt: skip
+    """Ticks over [lo, hi] (axis units relative to ``origin``), dividing it into about
+    ``count`` steps, labelled by ``format`` when one is given (formats.py); a step or ticks
+    of the axis's own, and its length (``pixels``) for MIN_GAP (ticks.ts: ticks)."""
+
+    def auto() -> list[Tick]:
+        out = _placed_ticks(kind, lo, hi, origin, count, levels, pixels, every)
+        f = axis_format(kind, format)
+        if f is None:
+            return out
+        return [(v, f(inverse(kind, v + origin) if kind in TRANSFORMS else v + origin))
+                for v, _ in out]  # fmt: skip
+
+    return auto() if given is None else _given_ticks(given, lo, hi, pixels, auto)
+
+
+def _given_ticks(given: list[Any], lo: float, hi: float, pixels: float,
+                 auto: Callable[[], list[Tick]]) -> list[Tick]:  # fmt: skip
+    """The given ticks in view, none closer than MIN_GAP; fewer than two: the automatic
+    ones around them (ticks.ts: givenTicks)."""
+    if not (hi > lo) or not math.isfinite(lo) or not math.isfinite(hi) or not given:
+        return []
+    slack = (hi - lo) * 1e-9
+    shown = sorted(((float(v), str(s)) for v, s in given if lo - slack <= v <= hi + slack),
+                   key=lambda t: t[0])  # fmt: skip
+    if len(shown) >= 2:
+        least = MIN_GAP * (hi - lo) / pixels if pixels > 0 else 0.0
+        kept: list[Tick] = []
+        for t in shown:
+            if not kept or t[0] - kept[-1][0] >= least - 1e-12:
+                kept.append(t)
+        return kept
+    filled = auto()
+    step = filled[1][0] - filled[0][0] if len(filled) >= 2 else hi - lo
+    out = [t for t in filled if all(abs(g[0] - t[0]) >= step / 2 for g in shown)]
+    return sorted(out + shown, key=lambda t: t[0])
 
 
 def _placed_ticks(kind: str, lo: float, hi: float, origin: float, count: int,
-                  levels: list[str] | None) -> list[Tick]:  # fmt: skip
+                  levels: list[str] | None, pixels: float = 0.0,
+                  every: Any = None) -> list[Tick]:  # fmt: skip
     if not (hi > lo) or not math.isfinite(lo) or not math.isfinite(hi):
         return []
     count = max(1, count)
+    least = MIN_GAP * (hi - lo) / pixels if pixels > 0 else 0.0
     if kind == "band":
         return _band_ticks(lo, hi, levels or [], count)
     if kind == "time":
+        if isinstance(every, list | tuple):
+            unit, size = _time_every(every, least)
+            placed = _time_ticks_by(lo + origin, hi + origin, unit, size)
+            return [(v - origin, s) for v, s in placed]
         return [(v - origin, s) for v, s in _time_ticks(lo + origin, hi + origin, count)]
     if kind == "log":
         return [(v - origin, s) for v, s in _log_ticks(lo + origin, hi + origin, count)]
     if kind in ("sqrt", "symlog"):
+        if isinstance(every, int | float):
+            placed = _every_scale_ticks(kind, lo + origin, hi + origin, every, least)
+            return [(v - origin, s) for v, s in placed]
         return [(v - origin, s) for v, s in _scale_ticks(kind, lo + origin, hi + origin, count)]
-    step = nice_step(hi - lo, count)
+    if isinstance(every, int | float) and every > 0:
+        step = every * math.ceil(least / every - 1e-9) if every < least else float(every)
+    else:
+        step = extended_step(hi - lo, count + 1, least)
     first = math.ceil(lo / step - 1e-9)
     last = math.floor(hi / step + 1e-9)
-    decimals = max(0, -math.floor(math.log10(step) + 1e-9))
+    decimals = step_decimals(step)
     out: list[Tick] = []
     i = first
     while i <= last and len(out) < 1000:
         v = i * step or 0.0
         out.append((v, format_number(v + origin, step, decimals)))
         i += 1
+    return out
+
+
+def step_decimals(step: float) -> int:
+    """The decimals that write a step's multiples exactly (0.25: 2; 20: 0), at most 12."""
+    for d in range(12):
+        x = step * 10.0**d
+        if abs(x - _js_round(x)) < 1e-6 * max(1.0, abs(x)):
+            return d
+    return 12
+
+
+def _js_round(x: float) -> float:
+    """``Math.round``: halves up."""
+    return math.floor(x + 0.5)
+
+
+def _floor_mod(a: float, b: float) -> float:
+    """``a`` modulo ``b``, floored as R's ``%%`` (labeling's own)."""
+    return a - math.floor(a / b) * b
+
+
+_Q = (1, 5, 2, 2.5, 4, 3)
+_W = (0.25, 0.2, 0.5, 0.05)
+
+
+@functools.lru_cache(maxsize=2048)
+def extended_step(span: float, m: int, least: float = 0.0) -> float:
+    """The step Talbot, Lin and Hanrahan's extended method scores best for ``m`` labels
+    over a range ``span`` wide starting at 0, none under ``least`` (ticks.ts:
+    extendedStep): from the width alone, so panning never changes it."""
+    if not (span > 0) or not math.isfinite(span):
+        return 1.0
+    m = max(2, m)
+    dmin, dmax = 0.0, span
+    n = len(_Q)
+    best_score, best = -2.0, 0.0
+    j = 1
+    while True:
+        for i, q in enumerate(_Q):
+            sm = 1 - i / (n - 1) - j + 1
+            if _W[0] * sm + _W[1] + _W[2] + _W[3] < best_score:
+                return best if best > 0 else nice_step(span, m - 1)
+            k = 2
+            while True:
+                dm = 2 - (k - 1) / (m - 1) if k >= m else 1
+                if _W[0] * sm + _W[1] + _W[2] * dm + _W[3] < best_score:
+                    break
+                delta = (dmax - dmin) / (k + 1) / j / q
+                z = math.ceil(math.log10(delta))
+                while True:
+                    step = j * q * 10.0**z
+                    cm = _coverage_max(dmin, dmax, step * (k - 1))
+                    if _W[0] * sm + _W[1] * cm + _W[2] * dm + _W[3] < best_score:
+                        break
+                    z += 1
+                    if step < least:
+                        continue
+                    min_start = math.floor(dmax / step) * j - (k - 1) * j
+                    max_start = math.ceil(dmin / step) * j
+                    for start in range(min_start, max_start + 1):
+                        lmin = start * (step / j)
+                        lmax = lmin + step * (k - 1)
+                        rest = _floor_mod(lmin, step)
+                        zero = ((rest < step * 1e-10 or step - rest < step * 1e-10)
+                                and lmin <= 0 <= lmax)  # fmt: skip
+                        s = 1 - i / (n - 1) - j + (1 if zero else 0)
+                        c = 1 - 0.5 * ((dmax - lmax) ** 2 + (dmin - lmin) ** 2) \
+                            / (0.1 * (dmax - dmin)) ** 2  # fmt: skip
+                        r = (k - 1) / (lmax - lmin)
+                        rt = (m - 1) / (max(lmax, dmax) - min(dmin, lmin))
+                        g = 2 - max(r / rt, rt / r)
+                        score = _W[0] * s + _W[1] * c + _W[2] * g + _W[3]
+                        if score > best_score:
+                            best_score, best = score, step
+                k += 1
+        j += 1
+
+
+def _coverage_max(dmin: float, dmax: float, span: float) -> float:
+    rng = dmax - dmin
+    if span <= rng:
+        return 1.0
+    half = (span - rng) / 2
+    return 1 - 0.5 * (2 * half * half) / (0.1 * rng) ** 2
+
+
+def _every_scale_ticks(kind: str, lo: float, hi: float, every: float,
+                       least: float) -> list[Tick]:  # fmt: skip
+    """A sqrt or symlog axis's ticks at multiples of ``every`` (its values), none closer than
+    ``least`` (its units) (ticks.ts: everyScaleTicks)."""
+    a, b = float(inverse(kind, lo)), float(inverse(kind, hi))
+    if not every > 0:
+        return []
+    step = every * max(1, math.ceil((b - a) / every / 2000))
+    decimals = step_decimals(step)
+    out: list[Tick] = []
+    i = math.ceil(a / step - 1e-9)
+    while i * step <= b + step * 1e-9 and len(out) < 1000:
+        v = i * step or 0.0
+        i += 1
+        if kind == "sqrt" and v < 0:
+            continue
+        u = float(forward(kind, v))
+        if u < lo - 1e-9 or u > hi + 1e-9:
+            continue
+        if out and u - out[-1][0] < least - 1e-12:
+            continue
+        out.append((u, format_number(v, step, decimals)))
     return out
 
 
@@ -248,7 +411,7 @@ def format_number(v: float, step: float, decimals: int) -> str:
     if a >= 1e5 and step >= 1e3:
         div, suffix = ((1e12, "T") if a >= 1e12 else (1e9, "G") if a >= 1e9
                        else (1e6, "M") if a >= 1e6 else (1e3, "k"))  # fmt: skip
-        d = max(0, -math.floor(math.log10(step / div) + 1e-9))
+        d = step_decimals(step / div)
         return f"{_fixed(v / div, min(d, 6))}{suffix}"
     return _fixed(v, min(decimals, 12)).replace("-", "−", 1)
 
@@ -408,6 +571,15 @@ def _time_steps(most: float) -> list[tuple[str, float, float]]:
         p *= 10
 
 
+def _time_every(every: Sequence[Any], least: float) -> tuple[str, float]:
+    """A time step given (``axis(every=)``), as many times itself as keeps its ticks
+    ``least`` ms apart (ticks.ts: timeEvery)."""
+    unit, n = str(every[0]), float(every[1])
+    length = n if unit == "fixed" else n * 28 * DAY if unit == "months" else n * 365 * DAY
+    k = math.ceil(least / length - 1e-9) if 0 < length < least else 1
+    return unit, n * k
+
+
 def _time_ticks(lo: float, hi: float, count: int) -> list[Tick]:
     """The calendar step nearest the span over ``count``, smaller while it gives fewer than
     two ticks (ticks.ts: timeTicks)."""
@@ -429,7 +601,7 @@ def _time_ticks_by(lo: float, hi: float, kind: str, size: float) -> list[Tick]:
     out: list[Tick] = []
     try:
         if kind == "fixed":
-            shift = 4 * DAY if size == 7 * DAY else 0  # weeks start on Mondays
+            shift = 4 * DAY if size % (7 * DAY) == 0 else 0  # weeks start on Mondays
             t = math.ceil((lo - shift) / size) * size + shift
             while t <= hi and len(out) < 1000:
                 out.append((float(t), _time_label(t, size)))
@@ -566,9 +738,9 @@ def _y_labels_width(spec: dict[str, Any], domain: list[float], h: float | None,
     if not y.get("show", True):
         return 0.0
     count = (1000 if y["kind"] == "band" else 5 if h is None
-             else y_tick_count(y["kind"], domain[0], domain[1], h))  # fmt: skip
+             else y_tick_count(y["kind"], domain[0], domain[1], h, spacing_of(y, "y")))  # fmt: skip
     labels = ticks(y["kind"], domain[0], domain[1], y["origin"], count, y["levels"],
-                   y.get("format"))  # fmt: skip
+                   y.get("format"), **tick_options(y, h or 0.0))  # fmt: skip
     return math.ceil(max([0.0, *(text_width(s, fs) for _, s in labels)])) + TICK + 4
 
 
@@ -1265,7 +1437,7 @@ def _views(spec: dict[str, Any], lay: Layout, shown: dict[str, Any]) -> list[_Vi
 def _x_ticks(spec: dict[str, Any], v: _View, mode: str = "flat",
              fs: float = FONT_SIZE) -> list[Tick]:  # fmt: skip
     ax = spec["x"]
-    count = max(3, math.floor(v.rect.w / 80))
+    count = max(3, math.floor(v.rect.w / spacing_of(ax, "x")))
     if ax["kind"] == "band" and ax.get("levels"):
         longest = max(len(s) for s in ax["levels"])
         shown = max(1.0, v.x[1] - v.x[0])
@@ -1273,13 +1445,14 @@ def _x_ticks(spec: dict[str, Any], v: _View, mode: str = "flat",
         room = 0 if mode == "wrap" else fs * 1.5 if mode == "angle" else longest * 0.6 * fs + 10
         count = math.floor(shown / max(1, math.ceil(room / per)))
     return ticks(ax["kind"], v.x[0], v.x[1], ax["origin"], max(2, count), ax["levels"],
-                 ax.get("format"))  # fmt: skip
+                 ax.get("format"), **tick_options(ax, v.rect.w))  # fmt: skip
 
 
 def _y_ticks(spec: dict[str, Any], v: _View) -> list[Tick]:
     ax = spec["y"]
-    count = y_tick_count(ax["kind"], v.y[0], v.y[1], v.rect.h)
-    return ticks(ax["kind"], v.y[0], v.y[1], ax["origin"], count, ax["levels"], ax.get("format"))
+    count = y_tick_count(ax["kind"], v.y[0], v.y[1], v.rect.h, spacing_of(ax, "y"))
+    return ticks(ax["kind"], v.y[0], v.y[1], ax["origin"], count, ax["levels"], ax.get("format"),
+                 **tick_options(ax, v.rect.h))  # fmt: skip
 
 
 def _hex(rgb: Any) -> str:
