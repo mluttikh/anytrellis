@@ -85,8 +85,23 @@ def cases() -> list[dict[str, Any]]:
 
 
 def test_the_browser_cases_are_figures() -> None:
-    """js/test/tick-cases.json holds figure.py's ticks: ticks.ts is checked on them."""
-    assert json.loads(CASES.read_text()) == json.loads(json.dumps(cases()))
+    """js/test/tick-cases.json holds figure.py's ticks: ticks.ts is checked on them. The
+    same labels at the same places, to 1e-12: libm's log10 and pow differ in the last bit
+    between platforms (and from Math.log10)."""
+    saved = json.loads(CASES.read_text())
+    assert len(saved) == len(cases())
+    wrong = []
+    for case in saved:
+        got = ticks(case["kind"], case["lo"], case["hi"], case["origin"], case["count"],
+                    pixels=case["pixels"], every=case.get("every"),
+                    given=case.get("given"))  # fmt: skip
+        want = case["want"]
+        same = len(got) == len(want) and all(
+            label == w[1] and abs(v - w[0]) <= 1e-12 * max(1.0, abs(v), abs(w[0]))
+            for (v, label), w in zip(got, want, strict=True))  # fmt: skip
+        if not same:
+            wrong.append(case)
+    assert wrong[:3] == []
 
 
 def test_talbots_example_and_steps_of_its_own() -> None:
