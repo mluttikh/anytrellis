@@ -38,6 +38,17 @@ t.legend(format=".0f")
 | `at.points(df, ..., share_y=v)`, `df.plot(..., share_y=v)` | `at.points(df, ...).axis("y", share=v)` |
 | `print(t.share_y)`, `print(t.y_scale)` | `print(t.code())` |
 
+**The automatic ticks are chosen differently.** Number axes now step by 1, 2, 5, and also
+2.5, 4 and 3 times a power of ten (Talbot's extended method, as in ggplot2), and aim at
+the spacing more closely, so many axes get different ticks than in 0.8. To pin the ticks
+you relied on:
+
+```python
+t.axis("x", every=2)              # 0, 2, 4, ... as before on this axis
+t.axis("y", ticks=[0, 10, 20])    # exactly these
+t.axis("y", spacing=50)           # fewer of them
+```
+
 The figure's own sharing is unchanged: `concat(a, b, share_y=True)` and
 `(a | b).share(y=True)` still share a range among plots. pandas' `logy=` and `ylabel=` on
 `df.plot` still work.

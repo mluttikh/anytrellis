@@ -126,6 +126,13 @@ check(lay.panels.length === 6 && near(lay.panels[0].x, 0, 4), `the first column 
 sameAsPython("hidden", lay);
 await page.screenshot({ path: join(out, `layout-hidden-${tag}.png`) });
 
+// ---- axis(ticks={...}, every=): the y axis as wide as the labels given -------------------
+await open("ticks");
+lay = await shown();
+check(lay.panels[0].x > 70, `the y labels given take their room ("eighty years": ${lay.panels[0].x.toFixed(1)} px)`);
+sameAsPython("ticks", lay);
+await page.screenshot({ path: join(out, `layout-ticks-${tag}.png`) });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);

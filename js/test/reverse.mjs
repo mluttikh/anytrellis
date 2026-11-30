@@ -100,8 +100,14 @@ const labels = await page.evaluate((text) => {
   const doc = new DOMParser().parseFromString(text, "image/svg+xml");
   return [...doc.querySelectorAll("text")].map((t) => [t.textContent, Number(t.getAttribute("x")), Number(t.getAttribute("y"))]);
 }, readFileSync(saved, "utf8"));
-const xOf = (label) => labels.find((l) => l[0] === label)?.[1];
-check(xOf("2") > xOf("6"), `the saved image puts fertility 2 right of 6 (${xOf("2")}, ${xOf("6")})`);
+// an x axis's numbers (the bottom row of labels at the same height), high to the left
+const numbers = labels.filter((l) => /^[0-9.]+$/.test(l[0]));
+const bottom = Math.max(...numbers.map((l) => l[2]));
+const across = numbers.filter((l) => l[2] === bottom && l[1] > 60).sort((a, b) => a[1] - b[1]);
+const first = across.slice(0, Math.max(1, across.findIndex((l, i) => across.slice(0, i).some((k) => k[0] === l[0])))); // the leftmost panel's
+const row = first.sort((a, b) => Number(a[0]) - Number(b[0]));
+const leftward = row.length >= 2 && row.every((l, i) => i === 0 || l[1] < row[i - 1][1]);
+check(leftward, `the saved image puts fertility's higher values left (${row.map((l) => `${l[0]}@${l[1]}`).join(", ")})`);
 const yOf = (label) => labels.find((l) => l[0] === label)?.[2];
 check(labels.filter((l) => l[0] === "0").length >= 3 && yOf("0") < yOf("1.0G"), `and population 0 above 1.0G, every row of panels labelled (${yOf("0")}, ${yOf("1.0G")})`);
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);

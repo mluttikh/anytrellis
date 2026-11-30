@@ -17,7 +17,7 @@
 
 import { lookOf } from "./look";
 import { pageList } from "./pages";
-import { ticks, yTickCount } from "./ticks";
+import { spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
 import type { TrellisSpec } from "./types";
 
 export interface Rect {
@@ -504,8 +504,8 @@ export function nest(keys: string[][], depth: number): [number, number, number][
  * draws (null: about 5); bands: every label measured. */
 function yLabelsWidth(spec: TrellisSpec, domain: [number, number], opts: LayoutOptions, h: number | null): number {
   if (spec.y.show === false) return 0;
-  const count = spec.y.kind === "band" ? 1000 : h === null ? 5 : yTickCount(spec.y.kind, domain[0], domain[1], h);
-  const labels = ticks(spec.y.kind, domain[0], domain[1], spec.y.origin, count, spec.y.levels, spec.y.format);
+  const count = spec.y.kind === "band" ? 1000 : h === null ? 5 : yTickCount(spec.y.kind, domain[0], domain[1], h, spacingOf(spec.y, "y"));
+  const labels = ticks(spec.y.kind, domain[0], domain[1], spec.y.origin, count, spec.y.levels, spec.y.format, tickOptions(spec.y, h ?? 0));
   return Math.ceil(Math.max(0, ...labels.map((t) => opts.measure(t.label)))) + TICK + 4;
 }
 
