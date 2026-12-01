@@ -281,3 +281,39 @@ def minor_spec(axis: str, kind: str, minor: bool | int | None) -> dict[str, Any]
         raise ValueError(f"axis({axis!r}, minor={minor!r}): a log axis's minor ticks are 2 to 9 "
                          "times each decade; give True or False")  # fmt: skip
     return {"minor": minor}
+
+
+PANEL_MODES = ("outer", "ticks", "all", "alternate")
+X_SIDES = ("bottom", "top", "both")
+Y_SIDES = ("left", "right", "both")
+
+
+def check_panels(axis: str, value: Any) -> str:
+    """``axis(panels=)``: which panels draw the axis."""
+    if value not in PANEL_MODES:
+        modes = ", ".join(map(repr, PANEL_MODES))
+        raise ValueError(f"axis({axis!r}, panels=...) is one of {modes}, got {value!r}")
+    return value
+
+
+def check_side(axis: str, value: Any) -> str:
+    """``axis(side=)``: where the axis goes; x: bottom, top or both; y: left, right or both."""
+    sides = X_SIDES if axis == "x" else Y_SIDES
+    if value not in sides:
+        raise ValueError(f"axis({axis!r}, side=...) is one of {', '.join(map(repr, sides))}, "
+                         f"got {value!r}")  # fmt: skip
+    return value
+
+
+def placement_spec(axis: str, panels: str | None, side: str | None) -> dict[str, Any]:
+    """``panels`` and ``side`` as the spec holds them."""
+    if panels == "alternate" and side == "both":
+        raise ValueError(f"axis({axis!r}, panels='alternate', side='both'): alternating axes "
+                         "go on one side and then the other; give the side the first goes "
+                         "on")  # fmt: skip
+    out: dict[str, Any] = {}
+    if panels:
+        out["panels"] = panels
+    if side:
+        out["side"] = side
+    return out

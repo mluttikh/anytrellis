@@ -97,6 +97,37 @@ A panel draws an axis only where its scale differs from its neighbour's: with sh
 scales, only the outer panels have axes; with free ones, every panel does. Zooming over an
 axis zooms that axis alone, and with it every panel that shares it.
 
+`axis(panels=)` changes which panels draw it, and `axis(side=)` where:
+
+```python
+plot.axis("x", panels="ticks")      # the outer axes, and ticks alone between the panels
+plot.axis("both", panels="all")     # every panel its own axes
+plot.axis("x", panels="alternate")  # under the first column, over the second, and so on
+plot.axis("x", side="both")         # under the panels and over them
+plot.axis("y", side="right")        # right of the panels
+```
+
+`"ticks"` lets the eye carry a value across the gaps without a label on each; `"all"`
+labels every panel, at the room of an axis per row and column. `"alternate"` puts the
+columns' x axes in turn under and over the panels, and the rows' y axes left and right, so
+wide labels get twice the room (lattice's `alternating`). On a tall wrap, `side="both"`
+puts an x axis near the top rows too. An x axis over the panels goes between their strips
+and them; a y axis on the right, between them and a grid's row strips.
+
+Free and sliced scales label every panel in every mode: each panel has its own numbers. A
+panel opened on its own draws its axes on the sides given, and images (`save_png`,
+`save_svg`) draw them as the browser does.
+
+```python exec="on" source="above" session="scales" html="true"
+plot = (
+    Trellis(load("cars"), wrap="cylinders", cols=3, panel_height=120)
+    .axis("both", panels="alternate")
+    .points(x="weight", y="mpg")
+)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
 `axis("x", show=False)` draws no x axis at all, neither ticks, labels nor title, and gives
 its room to the panels; the grid lines stay. For sparkline-like wraps where only the shape
 matters:

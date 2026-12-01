@@ -54,6 +54,10 @@ export interface AxisSpec {
   /** Minor ticks (`axis(minor=)`): each step cut into this many parts, or as suits it
    * (true); false: none, a log axis's too. Absent: a log axis's only. */
   minor?: number | boolean;
+  /** Which panels draw the axis (`axis(panels=)`): absent, the outer ones ("outer"). */
+  panels?: "outer" | "ticks" | "all" | "alternate";
+  /** Where (`axis(side=)`): absent, x under the panels, y left of them. */
+  side?: "bottom" | "top" | "left" | "right" | "both";
 }
 
 /** A time axis's step: fixed ms, or calendar months or years. */
