@@ -22,8 +22,9 @@ kernel at all.
   the plot, whose layers refer to **binary buffers** by content id, dtype and count.
 - **The browser does everything that changes while a reader looks**: zoom, pan, brushing,
   hover, the legend, paging, sorting and filtering, all without a round trip. Python is
-  asked only for what it alone has: tooltip columns, more detail after a zoom settles, the
-  panels of a page further away.
+  asked only for what it alone has: tooltip columns past what the spec holds
+  ([0028](0028-tooltips-in-the-spec.md)), more detail after a zoom settles, the panels of
+  a page further away.
 - **Bulk data never goes into a synced trait.** `_spec` and the small state (`open_panel`,
   `compare_panel`, `selection`, `paging`) are traits; buffers go by message. The browser
   asks for the ids it lacks (`need`), and Python answers in chunks (`put`). So a notebook
