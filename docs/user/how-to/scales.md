@@ -218,6 +218,33 @@ plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
+## Minor ticks: `minor`
+
+`minor=True` puts short, unlabelled ticks between the ticks, with fainter gridlines, as
+many as suit the step: steps of 1, 2, 2.5, 3, 4 and 5 are cut into 5, 4, 5, 3, 4 and 5
+parts (2 into 0.5s, 5 into 1s), a week into days, a day into 6 hours, a year into
+quarters, six months into months. A number cuts each step into that many parts:
+
+```python
+plot.axis("y", minor=True)     # as many as suit the step
+plot.axis("x", minor=4)        # each step in quarters
+plot.axis("y", minor=False)    # none: a log axis's own too
+```
+
+Minor ticks closer than 5 px are left out, so zooming out drops them before they crowd.
+A log axis has its own already, faint lines at 2 to 9 times each decade; category, sqrt
+and symlog axes have none.
+
+```python exec="on" source="above" session="scales" html="true"
+plot = (
+    Trellis(weather, panel_height=150, title="Seattle, daily high")
+    .axis("both", minor=True)
+    .line(x="date", y="temp_max", width=0.8)
+)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
 ## Shared, free, or log?
 
 When the panels' values differ by orders of magnitude, a [log scale](log.md) is often

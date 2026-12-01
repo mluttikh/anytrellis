@@ -75,6 +75,17 @@ export function xPeriods(spec: TrellisSpec, v: PanelView): Tick[] {
   return periodTicks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, count, spec.x.levels, spec.x.format, tickOptions(spec.x, v.rect.w));
 }
 
+/** A view's minor x ticks (minorTicks: a log axis's, or `axis(minor=)`). */
+export function xMinors(spec: TrellisSpec, v: PanelView): number[] {
+  const wanted = spec.x.kind === "log" || !!spec.x.minor;
+  return wanted ? minorTicks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, xTicks(spec, v), v.rect.w, spec.x.minor ?? null) : [];
+}
+
+export function yMinors(spec: TrellisSpec, v: PanelView): number[] {
+  const wanted = spec.y.kind === "log" || !!spec.y.minor;
+  return wanted ? minorTicks(spec.y.kind, v.y[0], v.y[1], spec.y.origin, yTicks(spec, v), v.rect.h, spec.y.minor ?? null) : [];
+}
+
 /** Angled x labels' angle, in radians (`axis(angle=)`; 45 degrees). */
 export function angleOf(spec: TrellisSpec): number {
   return ((spec.x.angle ?? 45) * Math.PI) / 180;
@@ -128,9 +139,9 @@ export function drawBack(ctx: CanvasRenderingContext2D, spec: TrellisSpec, views
       }
     }
     ctx.stroke();
-    // a log axis: fainter lines between its ticks
-    const minorX = grid.x ? minorTicks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, spec.x.kind === "log" ? xTicks(spec, v) : [], r.w) : [];
-    const minorY = grid.y ? minorTicks(spec.y.kind, v.y[0], v.y[1], spec.y.origin, spec.y.kind === "log" ? yTicks(spec, v) : [], r.h) : [];
+    // minor ticks (a log axis's, or axis(minor=)): fainter lines between the ticks
+    const minorX = grid.x ? xMinors(spec, v) : [];
+    const minorY = grid.y ? yMinors(spec, v) : [];
     if (minorX.length || minorY.length) {
       ctx.globalAlpha = 0.45 * alpha;
       ctx.beginPath();
@@ -353,6 +364,15 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
         ctx.lineTo(Math.round(x) + 0.5, r.y + r.h + 4);
         if (!period) label(x, t.label);
       }
+      if (spec.x.minor) {
+        // minor ticks (axis(minor=)): shorter, unlabelled
+        for (const value of xMinors(spec, v)) {
+          const x = Math.round(v.map.ox + value * v.map.sx) + 0.5;
+          if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
+          ctx.moveTo(x, r.y + r.h);
+          ctx.lineTo(x, r.y + r.h + 2);
+        }
+      }
       if (period) {
         // each label in the middle of its period, between the ticks that bound it
         const mids = xPeriods(spec, v);
@@ -382,6 +402,14 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
         if (ly + fs / 2 > lastTop - 2) continue;
         ctx.fillText(t.label, r.x - 6, ly);
         lastTop = ly - fs / 2;
+      }
+      if (spec.y.minor) {
+        for (const value of yMinors(spec, v)) {
+          const y = Math.round(v.map.oy + value * v.map.sy) + 0.5;
+          if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
+          ctx.moveTo(r.x - 2, y);
+          ctx.lineTo(r.x, y);
+        }
       }
       ctx.stroke();
     }

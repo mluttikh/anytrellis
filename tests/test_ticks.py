@@ -18,7 +18,15 @@ import pytest
 
 from anytrellis import Trellis
 from anytrellis.axes import time_step
-from anytrellis.figure import DAY, MIN_GAP, extended_step, figure_svg, period_ticks, ticks
+from anytrellis.figure import (
+    DAY,
+    MIN_GAP,
+    extended_step,
+    figure_svg,
+    minor_ticks,
+    period_ticks,
+    ticks,
+)
 
 CASES = Path(__file__).parent.parent / "js" / "test" / "tick-cases.json"
 
@@ -78,12 +86,26 @@ def cases() -> list[dict[str, Any]]:
             opts["nth"] = rnd.choice([2, 3])
         if kind == "time" and n % 4 == 2:
             opts["period"] = True
+        if kind in ("number", "time", "log") and n // 6 % 3:  # no draws: the others stay
+            k = n // 18
+            opts["minor"] = k % 2 == 0 if kind == "log" else (True, 4, True, 2, 5)[k % 5]
         origin = float(int(lo)) if kind == "time" else 0.0
         out.append({"kind": kind, "lo": lo - origin, "hi": hi - origin, "origin": origin,
                     "count": count, "pixels": pixels, **opts})  # fmt: skip
     for case in out:
         case["want"] = [list(t) for t in placed(case)]
+        if "minor" in case:
+            case["minors"] = minors(case)
     return out
+
+
+def minors(case: dict[str, Any]) -> list[float]:
+    """A case's minor ticks as figure.py places them, between its ticks (not its periods)."""
+    major = ticks(case["kind"], case["lo"], case["hi"], case["origin"], case["count"],
+                  pixels=case["pixels"], every=case.get("every"), given=case.get("given"),
+                  nth=case.get("nth"))  # fmt: skip
+    return minor_ticks(case["kind"], case["lo"], case["hi"], case["origin"], major,
+                       case["pixels"], case["minor"])  # fmt: skip
 
 
 def placed(case: dict[str, Any]) -> list[tuple[float, str]]:
@@ -107,6 +129,11 @@ def test_the_browser_cases_are_figures() -> None:
         same = len(got) == len(want) and all(
             label == w[1] and abs(v - w[0]) <= 1e-12 * max(1.0, abs(v), abs(w[0]))
             for (v, label), w in zip(got, want, strict=True))  # fmt: skip
+        if "minor" in case:
+            got_minor, want_minor = minors(case), case["minors"]
+            same = same and len(got_minor) == len(want_minor) and all(
+                abs(a - b) <= 1e-12 * max(1.0, abs(a), abs(b))
+                for a, b in zip(got_minor, want_minor, strict=True))  # fmt: skip
         if not same:
             wrong.append(case)
     assert wrong[:3] == []
