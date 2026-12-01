@@ -1,6 +1,6 @@
 # 0027: Tooltip formats
 
-- Status: **implemented**, 1 December 2026 (tooltips and channels, step 1 of 4).
+- Status: **implemented**, 1 December 2026 (tooltips and channels, step 1 of 4; in the spec: [0028](0028-tooltips-in-the-spec.md)).
 - Changes: `src/anytrellis/plot.py` (every mark's `tooltip=` takes a dict: `_tips`;
   `_tip_formats` checks each against its column; `_tip_text` writes a value; used by
   `_tooltip` and `_inline_tips`), `layers.py` (`Layer.tooltip_formats`);

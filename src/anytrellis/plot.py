@@ -4948,7 +4948,6 @@ class Trellis:
         spec_layer = _layer_spec(layer, geom, self._npanels, buffers, self._colors, x_origin,
                                  y_origin, self._plain[id(d.user)])  # fmt: skip
         spec_layer["tooltip"] = bool(_tooltip_columns(layer, table))
-        _tip_formats(layer, table)  # a format the column can't take: refused as it's drawn
         keys = self._keys.get(id(layer))
         spec_layer["link"] = (
             None if keys is None else buffers.add(keys[geom.rows].astype(np.uint32), "uint32")
@@ -4962,8 +4961,8 @@ class Trellis:
         spec_layer["groups"] = (
             buffers.add(geom.rows.astype(np.uint32), "uint32") if family else None
         )
-        if part is not None:
-            spec_layer.update(_inline_tips(layer, table, geom, buffers, self._label))
+        # its tooltip columns: in the spec (saved pages show them), unless too many
+        spec_layer.update(_inline_tips(layer, table, geom, buffers, self._label))
         spec_layer["end_labels"] = self._end_labels(layer, table, geom, buffers)
         return spec_layer
 
@@ -6250,23 +6249,33 @@ def _dash_spec(layer: Layer, geom: Geometry, buffers: Buffers) -> dict[str, Any]
 
 
 TIP_CELLS = 50_000
-"""A summary's tooltips go in the spec (no round trip to Python; saved pages show them)
-when its table has at most this many cells of them."""
+"""A layer's tooltip columns go in the spec (no round trip to Python; saved pages show
+them) when the rows it draws have at most this many cells of them; more: the widget asks
+Python on hover, and a saved page shows only the marks' own values."""
 
 
 def _inline_tips(layer: Layer, table: Table, geom: Geometry, buffers: Buffers,
                  label: Callable[[str], str] = str) -> dict[str, Any]:  # fmt: skip
-    """A summary part's tooltip text, per row of its table, and each instance's row (the
-    columns named by ``label``)."""
+    """A layer's tooltip text, a list per row it draws, and each instance's place in it
+    (the columns named by ``label``); none past ``TIP_CELLS``. A format the column can't
+    take is refused here, as the layer is drawn."""
     names = _tooltip_columns(layer, table)
-    if not names or table.n * len(names) > TIP_CELLS:
-        return {}
-    columns = [table.raw(name) for name in names]
     formats = _tip_formats(layer, table)
+    if not names:
+        return {}
+    # the rows in the order the marks first draw them (however the table's are ordered)
+    rows_of = geom.rows.reshape(-1)
+    used, first, at = np.unique(rows_of, return_index=True, return_inverse=True)
+    if len(used) * len(names) > TIP_CELLS:
+        return {}
+    order = np.argsort(first, kind="stable")
+    used = used[order]
+    at = np.argsort(order)[at.reshape(-1)]
+    columns = [table.raw(name)[used] for name in names]
     fmts = [formats.get(name) for name in names]
     values = [[_tip_text(col[r], f) for col, f in zip(columns, fmts, strict=True)]
-              for r in range(table.n)]  # fmt: skip
-    rows = buffers.add(geom.rows.astype(np.uint32), "uint32")
+              for r in range(len(used))]  # fmt: skip
+    rows = buffers.add(at.astype(np.uint32), "uint32")
     return {"tips": {"names": [label(n) for n in names], "values": values}, "tip_rows": rows}
 
 
