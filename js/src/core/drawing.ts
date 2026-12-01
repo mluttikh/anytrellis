@@ -9,7 +9,7 @@ import { ANGLE_MAX, type Layout, type PanelBox, type Rect, STRIP_PAD, type Strip
 import { type Look, lookOf } from "./look";
 import { type EndLabel, repel } from "./labels";
 import type { PanelMap, TextData } from "./scene";
-import { type Tick, formatValue, minorTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
+import { type Tick, formatValue, minorTicks, periodTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
 import type { NoteSpec, RuleLayerSpec, TrellisSpec } from "./types";
 
 export interface Theme {
@@ -62,10 +62,22 @@ export function xTicks(spec: TrellisSpec, v: PanelView, mode: XLabels = "flat", 
     const longest = Math.max(...spec.x.levels.map((l) => l.length));
     const shown = Math.max(1, v.x[1] - v.x[0]);
     const per = v.rect.w / shown;
-    const room = mode === "wrap" ? 0 : mode === "angle" ? fs * 1.5 : longest * 0.6 * fs + 10;
+    const room = mode === "wrap" || mode === "none" ? 0 : mode === "angle" ? (fs * 1.5 * Math.SQRT1_2) / Math.sin(angleOf(spec)) : longest * 0.6 * fs + 10;
     count = Math.floor(shown / Math.max(1, Math.ceil(room / per)));
   }
   return ticks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, Math.max(2, count), spec.x.levels, spec.x.format, tickOptions(spec.x, v.rect.w));
+}
+
+/** An x axis's labels in the middle of their periods (`axis(period=True)`), as xTicks counts
+ * its ticks. */
+export function xPeriods(spec: TrellisSpec, v: PanelView): Tick[] {
+  const count = Math.max(3, Math.floor(v.rect.w / spacingOf(spec.x, "x")));
+  return periodTicks(spec.x.kind, v.x[0], v.x[1], spec.x.origin, count, spec.x.levels, spec.x.format, tickOptions(spec.x, v.rect.w));
+}
+
+/** Angled x labels' angle, in radians (`axis(angle=)`; 45 degrees). */
+export function angleOf(spec: TrellisSpec): number {
+  return ((spec.x.angle ?? 45) * Math.PI) / 180;
 }
 
 export function yTicks(spec: TrellisSpec, v: PanelView): Tick[] {
@@ -301,39 +313,51 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
       }
       let lastRight = -Infinity;
       const per = v.rect.w / Math.max(1, v.x[1] - v.x[0]); // a band's width
-      // left to right (a reversed x: its ticks from high to low), each label after the last
-      const xs = xTicks(spec, v, layout.xLabels, fs);
-      if (v.map.sx < 0) xs.reverse();
-      for (const t of xs) {
-        const x = v.map.ox + t.value * v.map.sx;
-        if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
-        ctx.moveTo(Math.round(x) + 0.5, r.y + r.h);
-        ctx.lineTo(Math.round(x) + 0.5, r.y + r.h + 4);
+      const a = angleOf(spec);
+      const label = (x: number, text: string): void => {
+        if (!text || layout.xLabels === "none") return;
         if (layout.xLabels === "wrap") {
           // centred in its band, on a second line when it needs one
-          const one = ctx.measureText(t.label).width + 4 <= per;
-          (one ? [t.label] : wrapLabel(t.label)).forEach((line, k) => {
+          const one = ctx.measureText(text).width + 4 <= per;
+          (one ? [text] : wrapLabel(text)).forEach((line, k) => {
             ctx.fillText(fit(ctx, line, per - 4), x, r.y + r.h + 4 + fs * (0.75 + 1.2 * k));
           });
-          continue;
+          return;
         }
         if (layout.xLabels === "angle") {
           // ending at its tick, running down to the left; cut not to leave the plot
           ctx.save();
           ctx.translate(x, r.y + r.h + 4 + fs * 0.5);
-          ctx.rotate(-Math.PI / 4);
+          ctx.rotate(-a);
           ctx.textAlign = "right";
-          ctx.fillText(fit(ctx, t.label, Math.min(ANGLE_MAX, (x - 2) / Math.SQRT1_2)), 0, 0);
+          ctx.fillText(fit(ctx, text, Math.min(ANGLE_MAX, (x - 2) / Math.cos(a))), 0, 0);
           ctx.restore();
-          continue;
+          return;
         }
-        const w = ctx.measureText(t.label).width;
+        const w = ctx.measureText(text).width;
         // next to a panel's axis: not up to its first label ("AprMar")
-        if (x + w / 2 > end) continue;
+        if (x + w / 2 > end) return;
         const lx = Math.min(Math.max(x, r.x + w / 2), r.x + r.w - w / 2 + 6);
-        if (lx - w / 2 < lastRight + 6) continue;
-        ctx.fillText(t.label, lx, r.y + r.h + 4 + fs * 0.75);
+        if (lx - w / 2 < lastRight + 6) return;
+        ctx.fillText(text, lx, r.y + r.h + 4 + fs * 0.75);
         lastRight = lx + w / 2;
+      };
+      // left to right (a reversed x: its ticks from high to low), each label after the last
+      const xs = xTicks(spec, v, layout.xLabels, fs);
+      if (v.map.sx < 0) xs.reverse();
+      const period = !!spec.x.period;
+      for (const t of xs) {
+        const x = v.map.ox + t.value * v.map.sx;
+        if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
+        ctx.moveTo(Math.round(x) + 0.5, r.y + r.h);
+        ctx.lineTo(Math.round(x) + 0.5, r.y + r.h + 4);
+        if (!period) label(x, t.label);
+      }
+      if (period) {
+        // each label in the middle of its period, between the ticks that bound it
+        const mids = xPeriods(spec, v);
+        if (v.map.sx < 0) mids.reverse();
+        for (const t of mids) label(v.map.ox + t.value * v.map.sx, t.label);
       }
       ctx.stroke();
     }
@@ -353,6 +377,7 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
         if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
         ctx.moveTo(r.x - 4, Math.round(y) + 0.5);
         ctx.lineTo(r.x, Math.round(y) + 0.5);
+        if (!t.label || spec.y.labels === "none") continue;
         const ly = Math.min(Math.max(y, r.y + fs / 2), r.y + r.h - fs / 2);
         if (ly + fs / 2 > lastTop - 2) continue;
         ctx.fillText(t.label, r.x - 6, ly);

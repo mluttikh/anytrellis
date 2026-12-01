@@ -181,6 +181,43 @@ ggplot2 does: steps of 1, 2, 5, and also 2.5, 4 and 3 times a power of ten when 
 the panel better. The step depends on the view's width alone, so panning moves the ticks
 along without changing them.
 
+## Fit the labels: `labels`, `angle`, `period`
+
+Categories too long to sit side by side go on two lines, and when that doesn't fit, at 45
+degrees. `labels=` chooses instead, and the other settings set the rest:
+
+```python
+plot.axis("x", labels="angle")      # angled, at 45 degrees
+plot.axis("x", angle=90)            # upright (any angle above 0, up to 90)
+plot.axis("x", labels="wrap")       # categories on two lines
+plot.axis("x", labels="flat")       # side by side, those that don't fit left out
+plot.axis("x", labels="every 2")    # every 2nd tick labelled; the ticks and grid stay
+plot.axis("y", labels="none")       # the ticks alone, their room given to the panels
+plot.axis("x", period=True)         # a time axis: each label in the middle of its month
+```
+
+Numbers and times can be angled too, for a dense axis. Labels read slower the more they
+tilt, upright most of all (Wigdor and Balakrishnan, 2005), so try a wider `spacing` or
+`"every 2"` first. `"every n"` counts from a fixed point, the value, the date or the
+category, so panning keeps the same ticks labelled. A y axis's labels lie flat: it takes
+`"flat"`, `"none"` and `"every n"`.
+
+`period=True` puts a time axis's labels between its ticks: "Mar" under March, from the
+tick where it starts to the one where it ends, as a calendar does. With `"every n"`, each
+label's period runs to the next labelled tick, so with ticks every six months and every
+2nd labelled, each year's label sits under its year:
+
+```python exec="on" source="above" session="scales" html="true"
+weather = load("seattle_weather")
+plot = (
+    Trellis(weather, panel_height=150, title="Seattle, daily high")
+    .axis("x", period=True)
+    .line(x="date", y="temp_max", width=0.8)
+)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
 ## Shared, free, or log?
 
 When the panels' values differ by orders of magnitude, a [log scale](log.md) is often

@@ -190,3 +190,67 @@ def _time_labels(values: list[float]) -> list[str]:
     gaps = [b - a for a, b in itertools.pairwise(ordered)]
     step = min(gaps) if gaps else DAY
     return [_time_label(t, step) for t in values]
+
+
+LABEL_MODES = ("flat", "wrap", "angle", "none")
+
+
+def check_labels(axis: str, value: Any) -> str:
+    """``axis(labels=)``: ``"flat"``, ``"wrap"``, ``"angle"``, ``"none"`` or ``"every n"``
+    (n of 2 or more); a y axis's labels are flat (or none, or every nth)."""
+    if not isinstance(value, str):
+        raise TypeError(f"axis({axis!r}, labels=...) is a string, got {value!r}")
+    every = re.fullmatch(r"\s*every\s+(\d+)\s*", value)
+    if value not in LABEL_MODES and not (every and int(every.group(1)) >= 2):
+        raise ValueError(f"axis({axis!r}, labels={value!r}): one of 'auto', 'flat', 'wrap', "
+                         "'angle', 'none' or 'every n' (n of 2 or more: 'every 2')")  # fmt: skip
+    if axis == "y" and value in ("wrap", "angle"):
+        raise ValueError(f"axis('y', labels={value!r}): a y axis's labels lie flat; give "
+                         "'flat', 'none' or 'every n'")  # fmt: skip
+    return value
+
+
+def check_angle(axis: str, value: Any) -> float | int:
+    """``axis(angle=)``: degrees, above 0 and at most 90; x axes only."""
+    if axis == "y":
+        raise ValueError("axis('y', angle=...): a y axis's labels lie flat; angle is for x")
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError(f"axis({axis!r}, angle=...) is a number of degrees, got {value!r}")
+    if not 0 < value <= 90:
+        raise ValueError(f"axis({axis!r}, angle={value!r}): above 0 and at most 90 degrees")
+    return value
+
+
+def check_period(axis: str, value: Any) -> bool:
+    """``axis(period=)``: True or False; x axes only."""
+    if not isinstance(value, bool):
+        raise TypeError(f"axis({axis!r}, period=...) is True or False, got {value!r}")
+    if axis == "y" and value:
+        raise ValueError("axis('y', period=True): period is for a time x axis")
+    return value
+
+
+def labels_spec(axis: str, kind: str, labels: str | None, angle: float | None,
+                period: bool) -> dict[str, Any]:  # fmt: skip
+    """``labels``, ``angle`` and ``period`` as the spec holds them: the labels' mode (an
+    angle given and no mode: angled), every nth, the angle, and period, checked against
+    what the axis holds."""
+    out: dict[str, Any] = {}
+    every = re.fullmatch(r"\s*every\s+(\d+)\s*", labels or "")
+    if every:
+        out["nth"] = int(every.group(1))
+    elif labels is not None:
+        if labels == "wrap" and kind != "band":
+            raise ValueError(f"axis({axis!r}, labels='wrap'): wrapping is for categories; "
+                             f"the {axis} axis holds {'times' if kind == 'time' else 'numbers'}, "
+                             "try 'angle'")  # fmt: skip
+        out["labels"] = labels
+    if angle is not None:
+        out["angle"] = float(angle)
+        out.setdefault("labels", "angle")
+    if period:
+        if kind != "time":
+            raise ValueError(f"axis({axis!r}, period=True): a label in the middle of its "
+                             "period is for a time axis")  # fmt: skip
+        out["period"] = True
+    return out

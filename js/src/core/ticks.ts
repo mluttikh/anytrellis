@@ -27,6 +27,8 @@ export interface TickOptions {
   /** Ticks given, in axis units relative to the origin, each labelled
    * (`axis(ticks=)`); while fewer than two are in view, automatic ones fill in. */
   given?: [number, string][] | null;
+  /** Every nth tick labelled, the others' labels "" (`axis(labels="every n")`). */
+  nth?: number | null;
 }
 
 /** The px between ticks an axis asks for (`axis(spacing=)`): 80 along x, 36 along y. */
@@ -36,7 +38,7 @@ export function spacingOf(ax: AxisSpec, along: "x" | "y"): number {
 
 /** The tick options of an axis drawn `pixels` long. */
 export function tickOptions(ax: AxisSpec, pixels: number): TickOptions {
-  return { pixels, every: ax.every ?? null, given: ax.ticks ?? null };
+  return { pixels, every: ax.every ?? null, given: ax.ticks ?? null, nth: ax.nth ?? null };
 }
 
 /** Whether an axis's numbers are a transformed scale's units (Python: transforms.py). */
@@ -78,7 +80,50 @@ export function ticks(kind: AxisKind, lo: number, hi: number, origin: number, co
     if (!f) return out;
     return out.map((t) => ({ value: t.value, label: f(untransform(kind, t.value + origin)) }));
   };
-  return opts.given ? givenTicks(opts.given, lo, hi, opts.pixels ?? 0, auto) : auto();
+  const out = opts.given ? givenTicks(opts.given, lo, hi, opts.pixels ?? 0, auto) : auto();
+  const n = opts.nth ?? 1;
+  if (n <= 1) return out;
+  const at = opts.given ? out.map((_, i) => i) : ordinals(kind, out, origin);
+  return out.map((t, i) => (floorMod(at[i], n) === 0 ? t : { value: t.value, label: "" }));
+}
+
+/** Each tick's place on its step's grid, counted from a fixed point so that panning keeps
+ * the same ones labelled (`labels="every n"`): a category's index; a number's multiple of
+ * the step; a time's month (monthly steps and longer) or multiple of the step since 1970;
+ * other axes' ticks, their place in view. */
+function ordinals(kind: AxisKind, ts: Tick[], origin: number): number[] {
+  if (ts.length < 2) return ts.map(() => 0);
+  const step = ts[1].value - ts[0].value;
+  if (kind === "band") return ts.map((t) => Math.round(t.value));
+  if (kind === "number") return ts.map((t) => Math.round(t.value / step));
+  if (kind === "time") {
+    const dates = ts.map((t) => new Date(t.value + origin));
+    if (step >= 28 * DAY && dates.every((d, i) => (ts[i].value + origin) % DAY === 0 && d.getUTCDate() === 1)) {
+      const months = dates.map((d) => d.getUTCFullYear() * 12 + d.getUTCMonth());
+      return months.map((m) => Math.round(m / (months[1] - months[0])));
+    }
+    return ts.map((t) => Math.round((t.value + origin) / step));
+  }
+  return ts.map((_, i) => i);
+}
+
+/** A time axis's labels in the middle of their periods (`axis(period=True)`): each tick's
+ * label halfway to the next labelled tick (with every nth labelled, n ticks on), those
+ * halfway points in [lo, hi]; the ticks themselves mark the periods' bounds. */
+export function periodTicks(kind: AxisKind, lo: number, hi: number, origin: number, count: number, levels: string[] | null = null, format: string | null = null, opts: TickOptions = {}): Tick[] {
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  const wide = ticks(kind, lo - span, hi + span, origin, count * 3, levels, format, { ...opts, pixels: (opts.pixels ?? 0) * 3 });
+  const out: Tick[] = [];
+  for (let i = 0; i < wide.length; i++) {
+    if (!wide[i].label) continue;
+    let j = i + 1;
+    while (j < wide.length && !wide[j].label) j++;
+    if (j >= wide.length) break;
+    const mid = (wide[i].value + wide[j].value) / 2;
+    if (mid >= lo && mid <= hi) out.push({ value: mid, label: wide[i].label });
+  }
+  return out;
 }
 
 /** The given ticks in view, none closer than MIN_GAP (a tick kept when far enough from the
