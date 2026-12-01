@@ -15,6 +15,7 @@ The toolbar's settings button (or ++comma++) opens it. It offers what the plot h
 | | Panel shape: auto, wide (2:1), 4:3, square, tall (2:3), banked to 45° (lines) | `t.aspect`, `Trellis(aspect=)` |
 | Scales | Share x, share y: shared, free, per row or column (a grid), per page (paged), sliced | `axis("x", share=)`, `axis("y", share=)` |
 | | x scale, y scale (numbers): linear, log, square root, symlog | `axis("x", scale=)`, `axis("y", scale=)` |
+| | x ticks, y ticks (not categories): fewer, auto, more | `axis("x", spacing=)`, `axis("y", spacing=)` |
 | Data | Colour by: a column with a few categories, or numbers; none | `t.color` |
 | | Order panels by: the median, mean, smallest or largest value of y (else x), the rows, or as the levels go | `order(..., by=, of=)` |
 
