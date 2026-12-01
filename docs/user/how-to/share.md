@@ -118,6 +118,7 @@ app.
 | In the page | Kept |
 | --- | --- |
 | Zoom, pan, hover, box zoom, fit y | Yes |
+| `tooltip=` columns | Yes, for up to 50,000 values a layer (rows × columns); past that, only the marks' own values |
 | Brushing and legend clicks | Yes, in the page |
 | `link=` within the plot | Yes |
 | The panel opened with `open()` and a selection made with `select()` | Yes, as the page opens |
@@ -127,7 +128,8 @@ app.
 
 ### Size
 
-The page holds the data of the columns the plot draws, plus 70 KB for the code. A few
+The page holds the data of the columns the plot draws, and the text of its `tooltip=`
+columns, plus 70 KB for the code. A few
 thousand rows make a page of a few hundred kilobytes; a million points, about 50 MB.
 Sample or summarise before saving a page you want to send.
 

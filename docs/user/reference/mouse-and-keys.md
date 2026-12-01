@@ -59,7 +59,9 @@ Hovering a mark shows a tooltip. Its first line is the panel and the position al
 axis: x, or y for bars along y. Then a row for each value: the mark's value, with a swatch
 of its colour, its colour column, and the `tooltip=` columns. Names are as `labels=` gives
 them and values as the axis formats them (`axis(format=)`); a `tooltip=` column as its
-format says (`tooltip={"pop": ".3s"}`).
+format says (`tooltip={"pop": ".3s"}`). The `tooltip=` columns come with the plot, so a
+saved page shows them too, for up to 50,000 values a layer; past that, the notebook asks
+Python for them on hover.
 
 Over lines coloured by a category column, the tooltip lists every series at the x nearest
 the pointer, from top to bottom. The series nearest the pointer is in bold, and each one

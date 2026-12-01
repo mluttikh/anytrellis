@@ -12,6 +12,10 @@ All notable changes to anytrellis. The format follows
   for numbers or a strftime string for times (`tooltip={"country": None, "pop": ".3s"}`),
   on hover, in a summary's tooltips and from a database page alike. A list works as
   before.
+- **Tooltip columns in saved pages**: a layer's `tooltip=` columns come with the plot, so
+  `save_html` pages and the documentation show them, and hovering in the notebook shows
+  them at once. Up to 50,000 values a layer (rows × columns); past that, the notebook
+  asks Python on hover as before.
 
 ## [0.9.0] - 2026-12-01
 

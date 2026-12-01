@@ -150,6 +150,11 @@ const hoverAt = async (page, [x, y]) => {
   }
   check(tip.shown && tip.panel === "1955" && tip.x[0] === "Children per woman", `a point: its panel and x, labelled (${tip.panel}, ${tip.x})`);
   check(tip.rows[0].label === "Life expectancy" && tip.rows[0].swatch && tip.rows[1].label === "Region", `then y with its colour's swatch, then the colour column (${JSON.stringify(tip.rows)})`);
+  const extra = tip.rows.slice(2);
+  check(
+    extra.length === 2 && extra[0].label === "country" && extra[0].value && extra[1].label === "Population" && /^[\d.]+[kMG]$/.test(extra[1].value),
+    `then the tooltip columns, formatted, from the saved page itself (${JSON.stringify(extra)})`,
+  );
   await page.locator(".atr-tip").first().screenshot({ path: join(out, `tooltip-${tag}-point.png`) });
   check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
   await page.close();

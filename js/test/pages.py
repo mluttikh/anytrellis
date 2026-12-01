@@ -39,8 +39,10 @@ def main(out: Path) -> None:
                        "countries through the others.",
                        caption="Source: Gapminder",
                        labels={"fertility": "Children per woman", "life_expect": "Life expectancy",
-                               "region": "Region"})  # fmt: skip
-    labelled.points(x="fertility", y="life_expect", color="region", size=6)
+                               "region": "Region", "pop": "Population"})  # fmt: skip
+    # (tooltip.mjs: its tooltip columns in the saved page, formatted)
+    labelled.points(x="fertility", y="life_expect", color="region", size=6,
+                    tooltip={"country": None, "pop": ".3s"})  # fmt: skip
     labelled.save_html(out / "labelled.html")
     right = Trellis(gapminder, wrap="year", cols=4, panel_height=150,
                     title="Fertility and life expectancy, 1955-2005")  # fmt: skip
