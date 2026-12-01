@@ -4,7 +4,7 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
-## Unreleased
+## 0.9.0
 
 **An axis's settings are one call, `axis()`.** The arguments, properties and methods that
 set the scales and axes are gone; each is now an error that writes the call to use. Each
