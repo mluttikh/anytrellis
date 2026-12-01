@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { extendedStep, ticks } from "../src/core/ticks";
+import { extendedStep, periodTicks, ticks } from "../src/core/ticks";
 import type { AxisKind, TimeEvery } from "../src/core/types";
 
 interface Case {
@@ -16,6 +16,8 @@ interface Case {
   pixels: number;
   every?: number | TimeEvery;
   given?: [number, string][];
+  nth?: number;
+  period?: boolean;
   want: [number, string][];
 }
 
@@ -24,7 +26,8 @@ const CASES = JSON.parse(readFileSync(join(__dirname, "tick-cases.json"), "utf8"
 describe("ticks", () => {
   it("are figure.py's, on every case", () => {
     const wrong = CASES.filter((c) => {
-      const got = ticks(c.kind, c.lo, c.hi, c.origin, c.count, null, null, { pixels: c.pixels, every: c.every ?? null, given: c.given ?? null });
+      const place = c.period ? periodTicks : ticks;
+      const got = place(c.kind, c.lo, c.hi, c.origin, c.count, null, null, { pixels: c.pixels, every: c.every ?? null, given: c.given ?? null, nth: c.nth ?? null });
       // the same labels at the same places (numpy's log10 and Math.log10 may differ in the last bit)
       const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
       return got.length !== c.want.length || got.some((t, i) => t.label !== c.want[i][1] || !near(t.value, c.want[i][0]));

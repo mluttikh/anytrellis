@@ -133,6 +133,22 @@ check(lay.panels[0].x > 70, `the y labels given take their room ("eighty years":
 sameAsPython("ticks", lay);
 await page.screenshot({ path: join(out, `layout-ticks-${tag}.png`) });
 
+// ---- axis(angle=, labels=, period=): the axes as high and wide as figure.py's -----------
+await open("angled");
+lay = await shown();
+const angledAxis = await page.evaluate(() => {
+  const l = window.anytrellisViews[0].lay;
+  return { mode: l.xLabels, h: l.xAxisHeight };
+});
+check(angledAxis.mode === "angle" && angledAxis.h > 60, `x labels at 60 degrees, the axis as high as they need (${JSON.stringify(angledAxis)})`);
+check(near(lay.panels[0].x, 4 + 8, 12), `no y labels: the panels start near the left edge (${lay.panels[0].x.toFixed(1)})`);
+sameAsPython("angled", lay);
+await page.screenshot({ path: join(out, `layout-angled-${tag}.png`) });
+await open("periods");
+lay = await shown();
+sameAsPython("periods", lay);
+await page.screenshot({ path: join(out, `layout-periods-${tag}.png`) });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);
