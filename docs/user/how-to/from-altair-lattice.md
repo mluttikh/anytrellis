@@ -22,6 +22,7 @@ independent with `resolve_scale`:
 | `alt.Color("region")` | `color="region"` |
 | `alt.Color("cylinders:N")`, `"cylinders:O"` | `.as_category("cylinders")`, then `color="cylinders"` |
 | `alt.Tooltip(["country"])` | `tooltip=["country"]` |
+| `alt.Tooltip("pop", format=".3s")` | `tooltip={"pop": ".3s"}` |
 | `alt.Scale(type="log")`, `alt.Scale(domain=...)`, `alt.Axis(format=..., title=...)` | `.axis("y", scale="log", limits=..., format=..., title=...)` |
 | `alt.selection_interval()` | a brush: built in (**s**, then drag) |
 | `alt.selection_point(fields=["region"], bind="legend")` | a legend click: built in |

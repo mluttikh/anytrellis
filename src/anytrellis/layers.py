@@ -53,6 +53,8 @@ class Layer:
     position: Position = "stack"
     bar_width: float = 0.8
     tooltip: list[str] = field(default_factory=list)
+    tooltip_formats: dict[str, str] = field(default_factory=dict)
+    """The tooltip columns given a format (``tooltip={"pop": ".2s"}``): d3-format or strftime."""
     # rects: a second corner (else centred on x, y), a tile's height (a fraction of the step)
     x2: str | None = None
     y2: str | None = None

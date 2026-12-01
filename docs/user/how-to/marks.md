@@ -20,6 +20,25 @@ print(plot._embed_html())  # markdown-exec: hide
 `size=` is the diameter in pixels, `opacity=` from 0 to 1, and `tooltip=` adds columns to
 what hovering shows.
 
+### Tooltip formats
+
+A dict gives each tooltip column its format, a d3-format string for numbers or a strftime
+string for times, `None` for as it is. The names come from `labels=`:
+
+```python exec="on" source="above" session="marks" html="true"
+import polars as pl
+
+gapminder = load("gapminder")
+plot = Trellis(gapminder.filter(pl.col("year") == 2005), labels={"pop": "Population"})
+plot.points(x="fertility", y="life_expect", color="region",
+            tooltip={"country": None, "pop": ".3s", "year": "d"})
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+Hovering a point shows *Population 1.31G*, not *1311700000*. A format the column can't
+take (a number format on categories) is refused with the reason.
+
 ### Shapes and sizes from columns
 
 `shape=` gives each category of a column a shape: circle, square, triangle, diamond, plus,
