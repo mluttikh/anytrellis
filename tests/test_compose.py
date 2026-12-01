@@ -401,3 +401,48 @@ def test_axes_that_cannot_share() -> None:
     concat(bars, same, share_x=True, share_y=True)._svg(800, "light")  # the same: fine
     assert "x" not in bars._joined
     assert "y" in bars._joined
+
+
+def test_plots_sharing_an_axis_read_it_alike() -> None:
+    cars = load("cars")
+    a = Trellis(cars).points(x="weight", y="mpg").axis("y", format=".1f", minor=True)
+    b = Trellis(cars).points(x="horsepower", y="mpg").axis("y", spacing=30)
+    c = Trellis(cars).points(x="acceleration", y="mpg")
+    fig = concat(a, b, c).share(y=True)
+    fig._share_scales()
+    for plot in (b, c):  # what they don't give, the first that does gives them
+        assert plot._scene()[0]["y"]["format"] == ".1f"
+        assert plot._scene()[0]["y"]["minor"] is True
+    assert b._scene()[0]["y"]["spacing"] == 30  # its own kept
+    assert c._scene()[0]["y"]["spacing"] == 30  # (b is the first to give one)
+    assert b._axis_given("y") == {"spacing": 30}  # code() writes its own alone
+    assert c._scene()[0]["x"]["format"] is None  # only the axis shared
+    assert fig._svg(900, "light").count(">20.0<") == 3  # each plot's y labels alike
+    a.axis("y", format=".2f")  # a change reaches the others
+    fig._share_scales()
+    assert c._scene()[0]["y"]["format"] == ".2f"
+    fig.share(y=False)
+    fig._share_scales()
+    assert c._scene()[0]["y"]["format"] is None  # their own again
+
+
+def test_labels_and_their_angle_go_together() -> None:
+    barley = load("barley")
+    a = Trellis(barley).points(x="variety", y="yield").axis("x", angle=60)
+    b = Trellis(barley).points(x="variety", y="yield").axis("x", labels="wrap")
+    c = Trellis(barley).points(x="variety", y="yield")
+    fig = concat(a, b, c).share(x=True)
+    fig._share_scales()
+    assert b._scene()[0]["x"]["labels"] == "wrap"
+    assert "angle" not in b._scene()[0]["x"]  # not a's angle on its wrapped labels
+    assert (c._scene()[0]["x"]["labels"], c._scene()[0]["x"]["angle"]) == ("angle", 60.0)
+
+
+def test_a_shown_plots_axis_setting_reaches_its_partners() -> None:
+    a, b, _ = _sharing_plots()
+    fig = concat(a, b, share_y=True)
+    assert fig.widget is not None
+    a.axis("y", format=".3f")
+    assert b.widget._spec["y"]["format"] == ".3f"
+    a.axis("y", format="auto")
+    assert b.widget._spec["y"]["format"] is None
