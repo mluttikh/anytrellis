@@ -56,4 +56,4 @@ ggplot2's default) labels short axes better than nice numbers.
 - Ticks given are the same in every panel (no per-panel ticks: free scales already give
   each panel its own).
 - No minor ticks on number and time axes yet, nor control of the labels' fitting (steps 3
-  and 4).
+  and 4: [0023](0023-fitting-the-labels.md), [0024](0024-minor-ticks.md)).

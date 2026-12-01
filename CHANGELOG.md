@@ -8,6 +8,10 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Minor ticks**: `axis(minor=True)` puts short, unlabelled ticks between a number or
+  time axis's ticks, with fainter gridlines, as many as suit the step (a week into days,
+  a year into quarters); `minor=4` cuts each step into quarters; `minor=False` turns off a
+  log axis's own. In the notebook, the saved page and the image alike.
 - **Fit the labels**: `axis(labels=)` sets how an axis's labels are set: `"flat"`,
   `"wrap"` (categories on two lines), `"angle"`, `"none"` (the ticks alone) or `"every
   n"` (every nth tick labelled, the same ones as you pan); `axis(angle=)` angles them, up

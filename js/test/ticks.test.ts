@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { extendedStep, periodTicks, ticks } from "../src/core/ticks";
+import { extendedStep, minorTicks, periodTicks, ticks } from "../src/core/ticks";
 import type { AxisKind, TimeEvery } from "../src/core/types";
 
 interface Case {
@@ -18,7 +18,9 @@ interface Case {
   given?: [number, string][];
   nth?: number;
   period?: boolean;
+  minor?: number | boolean;
   want: [number, string][];
+  minors?: number[];
 }
 
 const CASES = JSON.parse(readFileSync(join(__dirname, "tick-cases.json"), "utf8")) as Case[];
@@ -30,7 +32,12 @@ describe("ticks", () => {
       const got = place(c.kind, c.lo, c.hi, c.origin, c.count, null, null, { pixels: c.pixels, every: c.every ?? null, given: c.given ?? null, nth: c.nth ?? null });
       // the same labels at the same places (numpy's log10 and Math.log10 may differ in the last bit)
       const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
-      return got.length !== c.want.length || got.some((t, i) => t.label !== c.want[i][1] || !near(t.value, c.want[i][0]));
+      if (got.length !== c.want.length || got.some((t, i) => t.label !== c.want[i][1] || !near(t.value, c.want[i][0]))) return true;
+      if (c.minor === undefined || !c.minors) return false;
+      // minor ticks (axis(minor=)), between the ticks (not the periods)
+      const major = ticks(c.kind, c.lo, c.hi, c.origin, c.count, null, null, { pixels: c.pixels, every: c.every ?? null, given: c.given ?? null, nth: c.nth ?? null });
+      const minor = minorTicks(c.kind, c.lo, c.hi, c.origin, major, c.pixels, c.minor);
+      return minor.length !== c.minors.length || minor.some((v, i) => !near(v, (c.minors as number[])[i]));
     });
     expect(wrong.slice(0, 3)).toEqual([]);
     expect(CASES.length).toBeGreaterThan(500);

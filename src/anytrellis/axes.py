@@ -254,3 +254,30 @@ def labels_spec(axis: str, kind: str, labels: str | None, angle: float | None,
                              "period is for a time axis")  # fmt: skip
         out["period"] = True
     return out
+
+
+def check_minor(axis: str, value: Any) -> bool | int:
+    """``axis(minor=)``: True (as many as suit the step), False (none), or the parts each
+    step is cut into, 2 to 20."""
+    if isinstance(value, bool):
+        return value
+    if not isinstance(value, int):
+        raise TypeError(f"axis({axis!r}, minor=...) is True, False or a number of parts, "
+                        f"got {value!r}")  # fmt: skip
+    if not 2 <= value <= 20:
+        raise ValueError(f"axis({axis!r}, minor={value!r}): each step cut into 2 to 20 parts")
+    return value
+
+
+def minor_spec(axis: str, kind: str, minor: bool | int | None) -> dict[str, Any]:
+    """``minor`` as the spec holds it, checked against what the axis holds."""
+    if minor is None:
+        return {}
+    if minor is not False and kind in ("band", "sqrt", "symlog"):
+        what = "categories" if kind == "band" else f"a {kind} scale"
+        raise ValueError(f"axis({axis!r}, minor=...): the {axis} axis holds {what}; minor ticks "
+                         "are for number, time and log axes")  # fmt: skip
+    if kind == "log" and not isinstance(minor, bool):
+        raise ValueError(f"axis({axis!r}, minor={minor!r}): a log axis's minor ticks are 2 to 9 "
+                         "times each decade; give True or False")  # fmt: skip
+    return {"minor": minor}

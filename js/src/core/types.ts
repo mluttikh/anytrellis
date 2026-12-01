@@ -51,6 +51,9 @@ export interface AxisSpec {
   angle?: number;
   /** A time axis's labels in the middle of their periods (`axis(period=True)`). */
   period?: boolean;
+  /** Minor ticks (`axis(minor=)`): each step cut into this many parts, or as suits it
+   * (true); false: none, a log axis's too. Absent: a log axis's only. */
+  minor?: number | boolean;
 }
 
 /** A time axis's step: fixed ms, or calendar months or years. */
