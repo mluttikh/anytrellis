@@ -546,10 +546,19 @@ def _scale_ticks(kind: str, lo: float, hi: float, count: int) -> list[Tick]:
     return [(u, label) for u, label, _ in sorted(kept)]
 
 
+MINOR_GAP = 5
+"""Minor ticks closer than this (px) are left out."""
+
+
 def minor_ticks(kind: str, lo: float, hi: float, origin: float, major: list[Tick],
-                pixels: float) -> list[float]:  # fmt: skip
-    """Fainter gridlines between a log axis's ticks; other axes: none."""
-    if kind != "log" or not (hi > lo):
+                pixels: float, minor: int | bool | None = None) -> list[float]:  # fmt: skip
+    """Minor ticks between the major ones: a log axis's (unless ``minor`` is False); a
+    number or time axis's with ``minor`` (ticks.ts: minorTicks)."""
+    if not (hi > lo):
+        return []
+    if kind in ("number", "time"):
+        return _step_minors(kind, lo, hi, origin, major, pixels, minor) if minor else []
+    if kind != "log" or minor is False:
         return []
     a, b = lo + origin, hi + origin
     taken = {_round((v + origin) * 1e6) for v, _ in major}
@@ -568,6 +577,81 @@ def minor_ticks(kind: str, lo: float, hi: float, origin: float, major: list[Tick
     if (pixels / (b - a)) * math.log10(10 / 9) >= 5:
         return pick([1, 2, 3, 4, 5, 6, 7, 8, 9])
     return pick([1]) if pixels / (b - a) >= 5 else []
+
+
+def number_parts(step: float) -> int:
+    """How many parts a number step cuts into by itself (ticks.ts: numberParts)."""
+    f = step / 10.0 ** math.floor(math.log10(step) + 1e-9)
+    for q, n in ((1, 5), (2, 4), (2.5, 5), (3, 3), (4, 4), (5, 5), (10, 5)):
+        if abs(f - q) < 1e-6:
+            return n
+    return 2
+
+
+def _fixed_parts(step: float) -> int:
+    """How many parts a fixed time step cuts into by itself (ticks.ts: fixedParts)."""
+    for n in range(3, 13):
+        if step / n in FIXED:
+            return n
+    return 2 if step >= 2 and (step / 2).is_integer() else 0
+
+
+def _step_minors(kind: str, lo: float, hi: float, origin: float, major: list[Tick],
+                 pixels: float, minor: int | bool) -> list[float]:  # fmt: skip
+    """A number or time axis's minor ticks (ticks.ts: stepMinors)."""
+    if len(major) < 2:
+        return []
+    vals = [v for v, _ in major]
+    per_px = pixels / (hi - lo)
+    out: list[float] = []
+
+    def between(a: float, step: float, n: int, start: float, to: float) -> None:
+        sub = step / n if n else 0.0
+        if not n >= 2 or sub * per_px < MINOR_GAP:
+            return
+        k = math.ceil((start - a) / sub - 1e-9)
+        while a + k * sub <= to + sub * 1e-9 and len(out) < 2000:
+            if k % n:
+                out.append(a + k * sub)
+            k += 1
+
+    if kind == "time":
+        ts = [v + origin for v in vals]
+        dates = [_date(t) for t in ts]
+        gap = ts[1] - ts[0]
+        if gap >= 28 * DAY and all(t % DAY == 0 and d.day == 1
+                                   for t, d in zip(ts, dates, strict=True)):  # fmt: skip
+            index = [d.year * 12 + d.month - 1 for d in dates]
+            months = index[1] - index[0]
+            n = ((4 if months == 12 else number_parts(months / 12)) if months % 12 == 0
+                 else months if months > 1 else 0) if minor is True else int(minor)  # fmt: skip
+            if not n >= 2 or months % n:
+                return []
+            sub = months // n
+            if sub * 28 * DAY * per_px < MINOR_GAP:
+                return []
+            first = _date(lo + origin)
+            m = first.year * 12 + first.month - 1
+            while len(out) < 2000:
+                t = _utc(m // 12, m % 12)
+                if t > hi + origin:
+                    break
+                k = m - index[0]
+                if t >= lo + origin and k % sub == 0 and k % months:
+                    out.append(t - origin)
+                m += 1
+            return out
+        between(vals[0], gap, _fixed_parts(gap) if minor is True else int(minor), lo, hi)
+        return out
+    gaps = [b - a for a, b in itertools.pairwise(vals)]
+    if all(abs(g - gaps[0]) <= 1e-9 * abs(gaps[0]) for g in gaps):
+        between(vals[0], gaps[0], number_parts(gaps[0]) if minor is True else int(minor), lo, hi)
+    else:  # ticks given unevenly: each gap cut alike
+        for i, g in enumerate(gaps):
+            if g > 0:
+                between(vals[i], g, number_parts(g) if minor is True else int(minor),
+                        vals[i], vals[i + 1])  # fmt: skip
+    return out
 
 
 def _band_ticks(lo: float, hi: float, levels: list[str], count: int) -> list[Tick]:
@@ -1533,6 +1617,23 @@ def _x_ticks(spec: dict[str, Any], v: _View, mode: str = "flat",
                  ax.get("format"), **tick_options(ax, v.rect.w))  # fmt: skip
 
 
+def _x_minors(spec: dict[str, Any], v: _View) -> list[float]:
+    """A view's minor x ticks (drawing.ts: xMinors)."""
+    ax = spec["x"]
+    if ax["kind"] != "log" and not ax.get("minor"):
+        return []
+    return minor_ticks(ax["kind"], *v.x, ax["origin"], _x_ticks(spec, v), v.rect.w,
+                       ax.get("minor"))  # fmt: skip
+
+
+def _y_minors(spec: dict[str, Any], v: _View) -> list[float]:
+    ax = spec["y"]
+    if ax["kind"] != "log" and not ax.get("minor"):
+        return []
+    return minor_ticks(ax["kind"], *v.y, ax["origin"], _y_ticks(spec, v), v.rect.h,
+                       ax.get("minor"))  # fmt: skip
+
+
 def _x_periods(spec: dict[str, Any], v: _View) -> list[Tick]:
     """An x axis's labels in the middle of their periods (drawing.ts: xPeriods)."""
     ax = spec["x"]
@@ -1690,13 +1791,12 @@ def _draw_back(svg: _Svg, spec: dict[str, Any], views: list[_View], th: dict[str
                 y = _round(v.oy + value * v.sy) + 0.5
                 d.append(f"M{_n(r.x)} {_n(y)}H{_n(r.x + r.w)}")
         minor: list[str] = []
-        xk, yk = spec["x"]["kind"], spec["y"]["kind"]
-        if xk == "log" and grid_x:
-            for value in minor_ticks(xk, *v.x, spec["x"]["origin"], _x_ticks(spec, v), r.w):
+        if grid_x:
+            for value in _x_minors(spec, v):
                 x = _round(v.ox + value * v.sx) + 0.5
                 minor.append(f"M{_n(x)} {_n(r.y)}V{_n(r.y + r.h)}")
-        if yk == "log" and grid_y:
-            for value in minor_ticks(yk, *v.y, spec["y"]["origin"], _y_ticks(spec, v), r.h):
+        if grid_y:
+            for value in _y_minors(spec, v):
                 y = _round(v.oy + value * v.sy) + 0.5
                 minor.append(f"M{_n(r.x)} {_n(y)}H{_n(r.x + r.w)}")
         if not d and not minor:
@@ -2095,6 +2195,11 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
                     continue
                 svg.text(r.x - 6, ly, label, th["muted"], anchor="end")
                 last_top = ly - fs / 2
+            if spec["y"].get("minor"):
+                for value in _y_minors(spec, v):
+                    y = _round(v.oy + value * v.sy) + 0.5
+                    if r.y - 0.5 <= y <= r.y + r.h + 0.5:
+                        d.append(f"M{_n(r.x - 2)} {_n(y)}H{_n(r.x)}")
         if d:
             svg.add(f'<path d="{"".join(d)}" fill="none" stroke="{th["axis"]}"/>')
 
@@ -2272,6 +2377,11 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str]
         d.append(f"M{_n(_round(x) + 0.5)} {_n(r.y + r.h)}V{_n(r.y + r.h + 4)}")
         if not period:
             label(x, text)
+    if spec["x"].get("minor"):  # minor ticks (axis(minor=)): shorter, unlabelled
+        for value in _x_minors(spec, v):
+            x = _round(v.ox + value * v.sx) + 0.5
+            if r.x - 0.5 <= x <= r.x + r.w + 0.5:
+                d.append(f"M{_n(x)} {_n(r.y + r.h)}V{_n(r.y + r.h + 2)}")
     if period:  # each label in the middle of its period, between the ticks that bound it
         mids = _x_periods(spec, v)
         for value, text in mids[::-1] if v.sx < 0 else mids:

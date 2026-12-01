@@ -434,11 +434,20 @@ function logTicks(lo: number, hi: number, count: number): Tick[] {
   return out;
 }
 
-/** Fainter gridlines between a log axis's ticks (axis units relative to `origin`): every
- * decade the ticks skip, and 2 to 9 times each when they are at least 5 px apart over the
- * axis's `pixels`. Other axes: none. */
-export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: number, major: Tick[], pixels: number): number[] {
-  if (kind !== "log" || !(hi > lo)) return [];
+/** Minor ticks closer than this (px) are left out. */
+const MINOR_GAP = 5;
+
+/** Minor ticks between the major ones (axis units relative to `origin`), at least
+ * MINOR_GAP px apart over the axis's `pixels`, none where a major one is. A log axis (unless
+ * `minor` is false): every decade the ticks skip, and 2 to 9 times each. A number or time
+ * axis with `minor` (`axis(minor=)`): each step cut into `minor` parts, or as many as suit
+ * it (true): numbers 1, 2, 2.5, 3, 4, 5 into 5, 4, 5, 3, 4, 5; a fixed time step into the
+ * next round time (a week into days, a day into 6 hours); months into months, a year into
+ * quarters. Ticks given unevenly: each gap cut alike. Other axes: none. */
+export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: number, major: Tick[], pixels: number, minor: number | boolean | null = null): number[] {
+  if (!(hi > lo)) return [];
+  if (kind === "number" || kind === "time") return minor ? stepMinors(kind, lo, hi, origin, major, pixels, minor) : [];
+  if (kind !== "log" || minor === false) return [];
   const a = lo + origin;
   const b = hi + origin;
   const taken = new Set(major.map((t) => Math.round((t.value + origin) * 1e6)));
@@ -457,6 +466,72 @@ export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: numbe
   if ((pixels / (b - a)) * Math.log10(10 / 9) >= 5) return fine;
   const decades = pick([1]);
   return (pixels / (b - a)) >= 5 ? decades : [];
+}
+
+/** How many parts a number step cuts into by itself: by its first digit (1: 5, 2: 4, 2.5:
+ * 5, 3: 3, 4: 4, 5: 5; others: 2). */
+export function numberParts(step: number): number {
+  const f = step / Math.pow(10, Math.floor(Math.log10(step) + 1e-9));
+  const parts: [number, number][] = [[1, 5], [2, 4], [2.5, 5], [3, 3], [4, 4], [5, 5], [10, 5]];
+  for (const [q, n] of parts) if (Math.abs(f - q) < 1e-6) return n;
+  return 2;
+}
+
+/** How many parts a fixed time step (ms) cuts into by itself: the fewest (3 to 12) that
+ * make a round step (FIXED), else halves, else none. */
+function fixedParts(step: number): number {
+  for (let n = 3; n <= 12; n++) if (FIXED.includes(step / n)) return n;
+  return Number.isInteger(step / 2) && step >= 2 ? 2 : 0;
+}
+
+/** A number or time axis's minor ticks (minorTicks). */
+function stepMinors(kind: AxisKind, lo: number, hi: number, origin: number, major: Tick[], pixels: number, minor: number | true): number[] {
+  if (major.length < 2) return [];
+  const vals = major.map((t) => t.value);
+  const perPx = pixels / (hi - lo);
+  const out: number[] = [];
+  const between = (a: number, step: number, n: number, from: number, to: number): void => {
+    const sub = step / n;
+    if (!(n >= 2) || sub * perPx < MINOR_GAP) return;
+    for (let k = Math.ceil((from - a) / sub - 1e-9); a + k * sub <= to + sub * 1e-9 && out.length < 2000; k++) {
+      if (((k % n) + n) % n !== 0) out.push(a + k * sub);
+    }
+  };
+  if (kind === "time") {
+    const ts = vals.map((v) => v + origin);
+    const dates = ts.map((t) => new Date(t));
+    const gap = ts[1] - ts[0];
+    if (gap >= 28 * DAY && dates.every((d, i) => ts[i] % DAY === 0 && d.getUTCDate() === 1)) {
+      // months: cut into whole months
+      const index = dates.map((d) => d.getUTCFullYear() * 12 + d.getUTCMonth());
+      const months = index[1] - index[0];
+      const n = minor === true ? (months % 12 === 0 ? (months === 12 ? 4 : numberParts(months / 12)) : months > 1 ? months : 0) : minor;
+      if (!(n >= 2) || months % n !== 0) return [];
+      const sub = months / n;
+      if (sub * 28 * DAY * perPx < MINOR_GAP) return [];
+      const first = new Date(lo + origin);
+      for (let m = first.getUTCFullYear() * 12 + first.getUTCMonth(); out.length < 2000; m++) {
+        const t = Date.UTC(Math.floor(m / 12), ((m % 12) + 12) % 12, 1);
+        if (t > hi + origin) break;
+        const k = m - index[0];
+        if (t >= lo + origin && ((k % sub) + sub) % sub === 0 && ((k % months) + months) % months !== 0) out.push(t - origin);
+      }
+      return out;
+    }
+    between(vals[0], gap, minor === true ? fixedParts(gap) : minor, lo, hi);
+    return out;
+  }
+  const gaps = vals.slice(1).map((v, i) => v - vals[i]);
+  const even = gaps.every((g) => Math.abs(g - gaps[0]) <= 1e-9 * Math.abs(gaps[0]));
+  if (even) {
+    between(vals[0], gaps[0], minor === true ? numberParts(gaps[0]) : minor, lo, hi);
+  } else {
+    // ticks given unevenly: each gap cut alike
+    gaps.forEach((g, i) => {
+      if (g > 0) between(vals[i], g, minor === true ? numberParts(g) : minor, vals[i], vals[i + 1]);
+    });
+  }
+  return out;
 }
 
 function bandTicks(lo: number, hi: number, levels: string[], count: number): Tick[] {

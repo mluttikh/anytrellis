@@ -148,6 +148,10 @@ await open("periods");
 lay = await shown();
 sameAsPython("periods", lay);
 await page.screenshot({ path: join(out, `layout-periods-${tag}.png`) });
+await open("minor");
+lay = await shown();
+sameAsPython("minor", lay);
+await page.screenshot({ path: join(out, `layout-minor-${tag}.png`) });
 
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
