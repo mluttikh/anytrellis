@@ -345,3 +345,25 @@ def test_an_order_of_its_own_stays_after_another() -> None:
                                                                        of="mpg")  # fmt: skip
     assert options(m, "order")[0] == "median"
     assert "given" not in [o[0] for o in options(m, "order")[1]]
+
+
+def test_tick_density_is_spacing() -> None:
+    t = Trellis(CARS, wrap="origin").points(x="weight", y="mpg")
+    by = {s["name"]: s for sec in t._scene()[0]["settings"] for s in sec["settings"]}
+    assert by["x_spacing"]["options"] == [[160, "Fewer"], [None, "Auto"], [48, "More"]]
+    assert by["y_spacing"]["options"] == [[72, "Fewer"], [None, "Auto"], [22, "More"]]
+    t._apply_settings({"y_spacing": 22})
+    assert t._scene()[0]["y"]["spacing"] == 22
+    assert t.code().endswith('    .axis("y", spacing=22)\n)')
+    with pytest.raises(ValueError, match="at least 8 px"):
+        t._apply_settings({"y_spacing": None, "x_spacing": 3})
+    assert t._axis_given("y") == {"spacing": 22}  # refused: all or none
+    t._apply_settings({"y_spacing": None})
+    assert t._axis_given("y") == {}
+    t.axis("x", spacing=55)  # its own: a choice
+    by = {s["name"]: s for sec in t._scene()[0]["settings"] for s in sec["settings"]}
+    assert [55, "55 px apart"] in by["x_spacing"]["options"]
+    bars = Trellis(CARS).bars(x="origin", y="mpg", stat="mean")
+    by = {s["name"]: s for sec in bars._scene()[0]["settings"] for s in sec["settings"]}
+    assert "x_spacing" not in by  # categories: as many as fit
+    assert "y_spacing" in by
