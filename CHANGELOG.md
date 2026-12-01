@@ -6,6 +6,13 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tooltip formats**: `tooltip=` takes a dict of column to format, a d3-format string
+  for numbers or a strftime string for times (`tooltip={"country": None, "pop": ".3s"}`),
+  on hover, in a summary's tooltips and from a database page alike. A list works as
+  before.
+
 ## [0.9.0] - 2026-12-01
 
 ### Added
