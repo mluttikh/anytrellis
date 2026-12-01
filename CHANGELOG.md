@@ -8,6 +8,11 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Where axes go**: `axis(panels=)` chooses which panels draw an axis: `"outer"` (as
+  before), `"ticks"` (ticks alone on the inner edges too), `"all"` or `"alternate"`
+  (columns' x axes in turn under and over the panels, rows' y axes left and right);
+  `axis(side=)` puts x under, over or both, and y left, right or both. In the notebook,
+  an opened panel, the saved page and the image alike.
 - **Minor ticks**: `axis(minor=True)` puts short, unlabelled ticks between a number or
   time axis's ticks, with fainter gridlines, as many as suit the step (a week into days,
   a year into quarters); `minor=4` cuts each step into quarters; `minor=False` turns off a

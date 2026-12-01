@@ -1357,8 +1357,8 @@ export class TrellisView {
     const boxes = this.lay?.panels ?? [];
     const inside = (r: { x: number; y: number; w: number; h: number } | null): boolean => r !== null && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     for (let i = 0; i < boxes.length && i < this.views.length; i++) {
-      if (inside(boxes[i].xAxis)) return { view: i, axis: "x" };
-      if (inside(boxes[i].yAxis)) return { view: i, axis: "y" };
+      if (inside(boxes[i].xAxis) || inside(boxes[i].xAxisTop)) return { view: i, axis: "x" };
+      if (inside(boxes[i].yAxis) || inside(boxes[i].yAxisRight)) return { view: i, axis: "y" };
     }
     return null;
   }

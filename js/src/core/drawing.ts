@@ -5,7 +5,7 @@
 // runs (the text colour at low opacity: Bartram & Stone), which axes draw a line, strips
 // filled or as titles, and where the axis titles sit.
 
-import { ANGLE_MAX, type Layout, type PanelBox, type Rect, STRIP_PAD, type Strip, type XLabels, wrapLabel } from "./layout";
+import { ANGLE_MAX, type Layout, type PanelBox, type Rect, type Side, STRIP_PAD, type Strip, type XLabels, wrapLabel } from "./layout";
 import { type Look, lookOf } from "./look";
 import { type EndLabel, repel } from "./labels";
 import type { PanelMap, TextData } from "./scene";
@@ -222,9 +222,9 @@ function drawReadout(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: L
   const here = views[at];
   const fs = theme.fontSize;
   const h = Math.round(fs + 6);
-  const label = (text: string, x: number, y: number, align: "center" | "right"): void => {
+  const label = (text: string, x: number, y: number, align: "center" | "right" | "left"): void => {
     const w = Math.ceil(ctx.measureText(text).width) + 8;
-    const left = Math.max(1, align === "center" ? x - w / 2 : x - w); // inside the plot
+    const left = Math.max(1, Math.min(layout.width - w - 1, align === "center" ? x - w / 2 : align === "right" ? x - w : x)); // inside the plot
     ctx.fillStyle = theme.text;
     ctx.beginPath();
     ctx.roundRect?.(left, y - h / 2, w, h, 3);
@@ -240,18 +240,20 @@ function drawReadout(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: L
     const r = v.rect;
     const p = spec.panels[v.panel];
     const hp = spec.panels[here.panel];
-    if (readout.x !== null && box.showX && Math.abs(r.x - here.rect.x) < 1 && p.xg === hp.xg) {
+    if (readout.x !== null && (box.showX || box.showXTop) && Math.abs(r.x - here.rect.x) < 1 && p.xg === hp.xg) {
       const px = v.map.ox + readout.x * v.map.sx;
       if (px >= r.x - 0.5 && px <= r.x + r.w + 0.5) {
         const text = formatValue(spec.x.kind, readout.x, spec.x.origin, v.x[1] - v.x[0], spec.x.levels, spec.x.format);
-        label(text, px, r.y + r.h + 4 + h / 2, "center");
+        if (box.showX) label(text, px, r.y + r.h + 4 + h / 2, "center");
+        if (box.showXTop) label(text, px, r.y - 4 - h / 2, "center");
       }
     }
-    if (readout.y !== null && box.showY && Math.abs(r.y - here.rect.y) < 1 && p.yg === hp.yg) {
+    if (readout.y !== null && (box.showY || box.showYRight) && Math.abs(r.y - here.rect.y) < 1 && p.yg === hp.yg) {
       const py = v.map.oy + readout.y * v.map.sy;
       if (py >= r.y - 0.5 && py <= r.y + r.h + 0.5) {
         const text = formatValue(spec.y.kind, readout.y, spec.y.origin, v.y[1] - v.y[0], spec.y.levels, spec.y.format);
-        label(text, r.x - 2, py, "right");
+        if (box.showY) label(text, r.x - 2, py, "right");
+        if (box.showYRight) label(text, r.x + r.w + 2, py, "left");
       }
     }
   });
@@ -313,106 +315,14 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
   ctx.strokeStyle = theme.axis;
   layout.panels.forEach((box, i) => {
     const v = views[i];
-    const r = v.rect;
-    if (box.showX) {
-      const end = labelEnd(layout, box);
-      ctx.textAlign = "center";
-      ctx.beginPath();
-      if (lineX) {
-        ctx.moveTo(r.x, r.y + r.h + 0.5);
-        ctx.lineTo(r.x + r.w, r.y + r.h + 0.5);
-      }
-      let lastRight = -Infinity;
-      const per = v.rect.w / Math.max(1, v.x[1] - v.x[0]); // a band's width
-      const a = angleOf(spec);
-      const label = (x: number, text: string): void => {
-        if (!text || layout.xLabels === "none") return;
-        if (layout.xLabels === "wrap") {
-          // centred in its band, on a second line when it needs one
-          const one = ctx.measureText(text).width + 4 <= per;
-          (one ? [text] : wrapLabel(text)).forEach((line, k) => {
-            ctx.fillText(fit(ctx, line, per - 4), x, r.y + r.h + 4 + fs * (0.75 + 1.2 * k));
-          });
-          return;
-        }
-        if (layout.xLabels === "angle") {
-          // ending at its tick, running down to the left; cut not to leave the plot
-          ctx.save();
-          ctx.translate(x, r.y + r.h + 4 + fs * 0.5);
-          ctx.rotate(-a);
-          ctx.textAlign = "right";
-          ctx.fillText(fit(ctx, text, Math.min(ANGLE_MAX, (x - 2) / Math.cos(a))), 0, 0);
-          ctx.restore();
-          return;
-        }
-        const w = ctx.measureText(text).width;
-        // next to a panel's axis: not up to its first label ("AprMar")
-        if (x + w / 2 > end) return;
-        const lx = Math.min(Math.max(x, r.x + w / 2), r.x + r.w - w / 2 + 6);
-        if (lx - w / 2 < lastRight + 6) return;
-        ctx.fillText(text, lx, r.y + r.h + 4 + fs * 0.75);
-        lastRight = lx + w / 2;
-      };
-      // left to right (a reversed x: its ticks from high to low), each label after the last
-      const xs = xTicks(spec, v, layout.xLabels, fs);
-      if (v.map.sx < 0) xs.reverse();
-      const period = !!spec.x.period;
-      for (const t of xs) {
-        const x = v.map.ox + t.value * v.map.sx;
-        if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
-        ctx.moveTo(Math.round(x) + 0.5, r.y + r.h);
-        ctx.lineTo(Math.round(x) + 0.5, r.y + r.h + 4);
-        if (!period) label(x, t.label);
-      }
-      if (spec.x.minor) {
-        // minor ticks (axis(minor=)): shorter, unlabelled
-        for (const value of xMinors(spec, v)) {
-          const x = Math.round(v.map.ox + value * v.map.sx) + 0.5;
-          if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
-          ctx.moveTo(x, r.y + r.h);
-          ctx.lineTo(x, r.y + r.h + 2);
-        }
-      }
-      if (period) {
-        // each label in the middle of its period, between the ticks that bound it
-        const mids = xPeriods(spec, v);
-        if (v.map.sx < 0) mids.reverse();
-        for (const t of mids) label(v.map.ox + t.value * v.map.sx, t.label);
-      }
-      ctx.stroke();
+    // an axis on each edge that draws one, ticks alone on those that draw them
+    for (const edge of ["bottom", "top"] as const) {
+      if (edge === "bottom" ? box.showX : box.showXTop) drawXAxis(ctx, spec, layout, box, v, edge, fs, lineX);
     }
-    if (box.showY) {
-      ctx.textAlign = "right";
-      ctx.beginPath();
-      if (lineY) {
-        ctx.moveTo(r.x - 0.5, r.y);
-        ctx.lineTo(r.x - 0.5, r.y + r.h);
-      }
-      let lastTop = Infinity;
-      // bottom to top (a reversed y: its ticks from high to low)
-      const ys = yTicks(spec, v);
-      if (v.map.sy > 0) ys.reverse();
-      for (const t of ys) {
-        const y = v.map.oy + t.value * v.map.sy;
-        if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
-        ctx.moveTo(r.x - 4, Math.round(y) + 0.5);
-        ctx.lineTo(r.x, Math.round(y) + 0.5);
-        if (!t.label || spec.y.labels === "none") continue;
-        const ly = Math.min(Math.max(y, r.y + fs / 2), r.y + r.h - fs / 2);
-        if (ly + fs / 2 > lastTop - 2) continue;
-        ctx.fillText(t.label, r.x - 6, ly);
-        lastTop = ly - fs / 2;
-      }
-      if (spec.y.minor) {
-        for (const value of yMinors(spec, v)) {
-          const y = Math.round(v.map.oy + value * v.map.sy) + 0.5;
-          if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
-          ctx.moveTo(r.x - 2, y);
-          ctx.lineTo(r.x, y);
-        }
-      }
-      ctx.stroke();
+    for (const edge of ["left", "right"] as const) {
+      if (edge === "left" ? box.showY : box.showYRight) drawYAxis(ctx, spec, v, edge, fs, lineY);
     }
+    if (box.tickEdges.length) drawTickEdges(ctx, spec, layout, v, box.tickEdges, fs);
   });
 
   // strips
@@ -508,9 +418,10 @@ const LABEL_ROOM = 4;
 /** How far right `box`'s x labels may reach: not up to the first label of an x axis right of
  * it ("AprMar"), nor into the y labels or the strip of the panel below and right of it (a
  * grid's empty cell below `box`, drawn into from both sides: "10" over "4"). */
-export function labelEnd(layout: Layout, box: PanelBox): number {
+export function labelEnd(layout: Layout, box: PanelBox, edge: "bottom" | "top" = "bottom"): number {
   const r = box.rect;
-  let end = crowdedRight(layout, box) ? r.x + r.w - LABEL_ROOM : Infinity;
+  let end = crowdedRight(layout, box, edge) ? r.x + r.w - LABEL_ROOM : Infinity;
+  if (edge === "top") return end; // over it: the strips are above, the y labels beside
   for (const b of layout.panels) {
     if (b.rect.x <= r.x + r.w) continue;
     const near = (y: number): boolean => y >= r.y + r.h && y < r.y + r.h + layout.xAxisHeight;
@@ -524,9 +435,156 @@ export function labelEnd(layout: Layout, box: PanelBox): number {
 
 /** Whether the panel right of `box` (across the gap between panels) draws an x axis too, at
  * the same height: its first label starts where `box`'s last would end. */
-export function crowdedRight(layout: Layout, box: PanelBox): boolean {
+export function crowdedRight(layout: Layout, box: PanelBox, edge: "bottom" | "top" = "bottom"): boolean {
   const r = box.rect;
-  return layout.panels.some((b) => b !== box && b.showX && Math.abs(b.rect.y + b.rect.h - (r.y + r.h)) < 1 && b.rect.x > r.x && b.rect.x - (r.x + r.w) <= 8);
+  const level = (b: PanelBox): boolean => (edge === "top" ? b.showXTop && Math.abs(b.rect.y - r.y) < 1 : b.showX && Math.abs(b.rect.y + b.rect.h - (r.y + r.h)) < 1);
+  return layout.panels.some((b) => b !== box && level(b) && b.rect.x > r.x && b.rect.x - (r.x + r.w) <= 8);
+}
+
+/** A panel's x axis under it (bottom) or over it (top): its line (the look's), ticks, minor
+ * ticks and labels, set as the layout says (flat, on two lines, angled or none), in the
+ * middle of their periods with `period`. Over it, labels mirror those under it: lines
+ * stacked up, angled ones starting at their tick and running up to the right. */
+function drawXAxis(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: Layout, box: PanelBox, v: PanelView, edge: "bottom" | "top", fs: number, line: boolean): void {
+  const r = v.rect;
+  const top = edge === "top";
+  const ey = top ? r.y : r.y + r.h; // the edge
+  const out = top ? -1 : 1; // away from the panel
+  const end = labelEnd(layout, box, edge);
+  ctx.textAlign = "center";
+  ctx.beginPath();
+  if (line) {
+    ctx.moveTo(r.x, ey + out * 0.5);
+    ctx.lineTo(r.x + r.w, ey + out * 0.5);
+  }
+  let lastRight = -Infinity;
+  const per = v.rect.w / Math.max(1, v.x[1] - v.x[0]); // a band's width
+  const a = angleOf(spec);
+  // a label's middle, line k of n from the edge
+  const at = (k: number, n: number): number => (top ? ey - 4 - fs * (0.75 + 1.2 * (n - 1 - k)) : ey + 4 + fs * (0.75 + 1.2 * k));
+  const label = (x: number, text: string): void => {
+    if (!text || layout.xLabels === "none") return;
+    if (layout.xLabels === "wrap") {
+      // centred in its band, on a second line when it needs one
+      const one = ctx.measureText(text).width + 4 <= per;
+      const lines = one ? [text] : wrapLabel(text);
+      lines.forEach((l, k) => ctx.fillText(fit(ctx, l, per - 4), x, at(k, lines.length)));
+      return;
+    }
+    if (layout.xLabels === "angle") {
+      // under: ending at its tick, running down to the left; over: starting at it, running
+      // up to the right; cut not to leave the plot
+      ctx.save();
+      ctx.translate(x, ey + out * (4 + fs * 0.5));
+      ctx.rotate(-a);
+      ctx.textAlign = top ? "left" : "right";
+      const room = top ? layout.width - x - 2 : x - 2;
+      ctx.fillText(fit(ctx, text, Math.min(ANGLE_MAX, room / Math.cos(a))), 0, 0);
+      ctx.restore();
+      return;
+    }
+    const w = ctx.measureText(text).width;
+    // next to a panel's axis: not up to its first label ("AprMar")
+    if (x + w / 2 > end) return;
+    const lx = Math.min(Math.max(x, r.x + w / 2), r.x + r.w - w / 2 + 6);
+    if (lx - w / 2 < lastRight + 6) return;
+    ctx.fillText(text, lx, at(0, 1));
+    lastRight = lx + w / 2;
+  };
+  // left to right (a reversed x: its ticks from high to low), each label after the last
+  const xs = xTicks(spec, v, layout.xLabels, fs);
+  if (v.map.sx < 0) xs.reverse();
+  const period = !!spec.x.period;
+  for (const t of xs) {
+    const x = v.map.ox + t.value * v.map.sx;
+    if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
+    ctx.moveTo(Math.round(x) + 0.5, ey);
+    ctx.lineTo(Math.round(x) + 0.5, ey + out * 4);
+    if (!period) label(x, t.label);
+  }
+  if (spec.x.minor) {
+    // minor ticks (axis(minor=)): shorter, unlabelled
+    for (const value of xMinors(spec, v)) {
+      const x = Math.round(v.map.ox + value * v.map.sx) + 0.5;
+      if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
+      ctx.moveTo(x, ey);
+      ctx.lineTo(x, ey + out * 2);
+    }
+  }
+  if (period) {
+    // each label in the middle of its period, between the ticks that bound it
+    const mids = xPeriods(spec, v);
+    if (v.map.sx < 0) mids.reverse();
+    for (const t of mids) label(v.map.ox + t.value * v.map.sx, t.label);
+  }
+  ctx.stroke();
+}
+
+/** A panel's y axis left of it or right of it: its line (the look's), ticks, minor ticks and
+ * labels, bottom to top, each clear of the last. */
+function drawYAxis(ctx: CanvasRenderingContext2D, spec: TrellisSpec, v: PanelView, edge: "left" | "right", fs: number, line: boolean): void {
+  const r = v.rect;
+  const right = edge === "right";
+  const ex = right ? r.x + r.w : r.x; // the edge
+  const out = right ? 1 : -1; // away from the panel
+  ctx.textAlign = right ? "left" : "right";
+  ctx.beginPath();
+  if (line) {
+    ctx.moveTo(ex + out * 0.5, r.y);
+    ctx.lineTo(ex + out * 0.5, r.y + r.h);
+  }
+  let lastTop = Infinity;
+  // bottom to top (a reversed y: its ticks from high to low)
+  const ys = yTicks(spec, v);
+  if (v.map.sy > 0) ys.reverse();
+  for (const t of ys) {
+    const y = v.map.oy + t.value * v.map.sy;
+    if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
+    ctx.moveTo(ex + out * 4, Math.round(y) + 0.5);
+    ctx.lineTo(ex, Math.round(y) + 0.5);
+    if (!t.label || spec.y.labels === "none") continue;
+    const ly = Math.min(Math.max(y, r.y + fs / 2), r.y + r.h - fs / 2);
+    if (ly + fs / 2 > lastTop - 2) continue;
+    ctx.fillText(t.label, ex + out * 6, ly);
+    lastTop = ly - fs / 2;
+  }
+  if (spec.y.minor) {
+    for (const value of yMinors(spec, v)) {
+      const y = Math.round(v.map.oy + value * v.map.sy) + 0.5;
+      if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
+      ctx.moveTo(ex + out * 2, y);
+      ctx.lineTo(ex, y);
+    }
+  }
+  ctx.stroke();
+}
+
+/** Ticks alone, no labels, on a panel's inner edges (`axis(panels="ticks")`): into the gap. */
+function drawTickEdges(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: Layout, v: PanelView, edges: Side[], fs: number): void {
+  const r = v.rect;
+  ctx.beginPath();
+  for (const edge of edges) {
+    if (edge === "bottom" || edge === "top") {
+      const ey = edge === "top" ? r.y : r.y + r.h;
+      const out = edge === "top" ? -1 : 1;
+      for (const t of xTicks(spec, v, layout.xLabels, fs)) {
+        const x = v.map.ox + t.value * v.map.sx;
+        if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
+        ctx.moveTo(Math.round(x) + 0.5, ey);
+        ctx.lineTo(Math.round(x) + 0.5, ey + out * 4);
+      }
+    } else {
+      const ex = edge === "right" ? r.x + r.w : r.x;
+      const out = edge === "right" ? 1 : -1;
+      for (const t of yTicks(spec, v)) {
+        const y = v.map.oy + t.value * v.map.sy;
+        if (y < r.y - 0.5 || y > r.y + r.h + 0.5) continue;
+        ctx.moveTo(ex + out * 4, Math.round(y) + 0.5);
+        ctx.lineTo(ex, Math.round(y) + 0.5);
+      }
+    }
+  }
+  ctx.stroke();
 }
 
 /** Text with a halo of the panel's colour round it, so it reads over the marks. */
