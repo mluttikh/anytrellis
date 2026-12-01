@@ -197,7 +197,12 @@ def spacing_of(ax: dict[str, Any], along: str) -> float:
 
 def tick_options(ax: dict[str, Any], pixels: float) -> dict[str, Any]:
     """The tick options of an axis drawn ``pixels`` long (ticks.ts: tickOptions)."""
-    return {"pixels": pixels, "every": ax.get("every"), "given": ax.get("ticks")}
+    return {
+        "pixels": pixels,
+        "every": ax.get("every"),
+        "given": ax.get("ticks"),
+        "nth": ax.get("nth"),
+    }
 
 
 def y_tick_count(kind: str, lo: float, hi: float, h: float, spacing: float = 36) -> int:
@@ -210,7 +215,8 @@ def y_tick_count(kind: str, lo: float, hi: float, h: float, spacing: float = 36)
 
 def ticks(kind: str, lo: float, hi: float, origin: float, count: int,
           levels: list[str] | None = None, format: str | None = None, *, pixels: float = 0.0,
-          every: Any = None, given: list[Any] | None = None) -> list[Tick]:  # fmt: skip
+          every: Any = None, given: list[Any] | None = None,
+          nth: int | None = None) -> list[Tick]:  # fmt: skip
     """Ticks over [lo, hi] (axis units relative to ``origin``), dividing it into about
     ``count`` steps, labelled by ``format`` when one is given (formats.py); a step or ticks
     of the axis's own, and its length (``pixels``) for MIN_GAP (ticks.ts: ticks)."""
@@ -223,7 +229,49 @@ def ticks(kind: str, lo: float, hi: float, origin: float, count: int,
         return [(v, f(inverse(kind, v + origin) if kind in TRANSFORMS else v + origin))
                 for v, _ in out]  # fmt: skip
 
-    return auto() if given is None else _given_ticks(given, lo, hi, pixels, auto)
+    out = auto() if given is None else _given_ticks(given, lo, hi, pixels, auto)
+    n = nth or 1
+    if n <= 1:
+        return out
+    at = list(range(len(out))) if given is not None else _ordinals(kind, out, origin)
+    return [t if _floor_mod(k, n) == 0 else (t[0], "") for t, k in zip(out, at, strict=True)]
+
+
+def _ordinals(kind: str, ts: list[Tick], origin: float) -> list[int]:
+    """Each tick's place on its step's grid, from a fixed point (ticks.ts: ordinals)."""
+    if len(ts) < 2:
+        return [0] * len(ts)
+    step = ts[1][0] - ts[0][0]
+    if kind == "band":
+        return [int(_js_round(v)) for v, _ in ts]
+    if kind == "number":
+        return [int(_js_round(v / step)) for v, _ in ts]
+    if kind == "time":
+        dates = [_date(v + origin) for v, _ in ts]
+        if step >= 28 * DAY and all((v + origin) % DAY == 0 and d.day == 1
+                                    for (v, _), d in zip(ts, dates, strict=True)):  # fmt: skip
+            months = [d.year * 12 + d.month - 1 for d in dates]
+            return [int(_js_round(m / (months[1] - months[0]))) for m in months]
+        return [int(_js_round((v + origin) / step)) for v, _ in ts]
+    return list(range(len(ts)))
+
+
+def period_ticks(kind: str, lo: float, hi: float, origin: float, count: int,
+                 levels: list[str] | None = None, format: str | None = None, *,
+                 pixels: float = 0.0, **opts: Any) -> list[Tick]:  # fmt: skip
+    """A time axis's labels in the middle of their periods (ticks.ts: periodTicks)."""
+    span = hi - lo
+    if not span > 0:
+        return []
+    wide = ticks(kind, lo - span, hi + span, origin, count * 3, levels, format,
+                 pixels=pixels * 3, **opts)  # fmt: skip
+    out: list[Tick] = []
+    labelled = [k for k, (_, label) in enumerate(wide) if label]
+    for i, j in itertools.pairwise(labelled):  # to the next labelled tick
+        mid = (wide[i][0] + wide[j][0]) / 2
+        if lo <= mid <= hi:
+            out.append((mid, wide[i][1]))
+    return out
 
 
 def _given_ticks(given: list[Any], lo: float, hi: float, pixels: float,
@@ -737,6 +785,8 @@ def _y_labels_width(spec: dict[str, Any], domain: list[float], h: float | None,
     y = spec["y"]
     if not y.get("show", True):
         return 0.0
+    if y.get("labels") == "none":
+        return TICK + 4
     count = (1000 if y["kind"] == "band" else 5 if h is None
              else y_tick_count(y["kind"], domain[0], domain[1], h, spacing_of(y, "y")))  # fmt: skip
     labels = ticks(y["kind"], domain[0], domain[1], y["origin"], count, y["levels"],
@@ -785,6 +835,15 @@ def x_label_mode(spec: dict[str, Any], panel_w: float, fs: float = FONT_SIZE) ->
     lines when each fits, else at 45 degrees (layout.ts: xLabelMode)."""
     flat = fs + TICK + 6
     levels = spec["x"]["levels"] if spec["x"]["kind"] == "band" else None
+    want = spec["x"].get("labels")
+    if want == "none":
+        return "none", TICK + 4
+    if want == "flat":
+        return "flat", flat
+    if want == "wrap":
+        return "wrap", flat + _round(fs * 1.2)
+    if want == "angle":
+        return _angled(levels or x_label_texts(spec, panel_w), spec, fs)
     if not levels:
         return "flat", flat
     per = panel_w / len(levels)
@@ -796,8 +855,33 @@ def x_label_mode(spec: dict[str, Any], panel_w: float, fs: float = FONT_SIZE) ->
 
     if all(fits(lv) or all(fits(t) for t in wrap_label(lv)) for lv in levels):
         return "wrap", flat + _round(fs * 1.2)
-    widest = min(ANGLE_MAX, max(text_width(lv, fs) for lv in levels))
-    return "angle", math.ceil((widest + fs) * SQRT1_2) + TICK + 6
+    return _angled(levels, spec, fs)
+
+
+def _angled(texts: list[str], spec: dict[str, Any], fs: float) -> tuple[str, float]:
+    """An axis of labels at its angle (layout.ts: angled)."""
+    a = angle_of(spec)
+    widest = min(ANGLE_MAX, max([0.0, *(text_width(t, fs) for t in texts)]))
+    return "angle", math.ceil(widest * math.sin(a) + fs * math.cos(a)) + TICK + 6
+
+
+def angle_of(spec: dict[str, Any]) -> float:
+    """Angled x labels' angle, in radians (``axis(angle=)``; 45 degrees)."""
+    return (spec["x"].get("angle") or 45) * math.pi / 180
+
+
+def x_label_texts(spec: dict[str, Any], panel_w: float) -> list[str]:
+    """The labels a number or time x axis shows over its panels' ranges (the first 50)
+    (layout.ts: xLabelTexts)."""
+    ax = spec["x"]
+    out: dict[str, None] = {}
+    count = max(3, math.floor(panel_w / spacing_of(ax, "x")))
+    placed = period_ticks if ax.get("period") else ticks
+    for p in spec["panels"][:50]:
+        shown = placed(ax["kind"], p["x"][0], p["x"][1], ax["origin"], count, ax["levels"],
+                       ax.get("format"), **tick_options(ax, panel_w))  # fmt: skip
+        out.update(dict.fromkeys(label for _, label in shown))
+    return list(out)
 
 
 def _y_title_room(spec: dict[str, Any], fs: float) -> tuple[float, float]:
@@ -1442,10 +1526,19 @@ def _x_ticks(spec: dict[str, Any], v: _View, mode: str = "flat",
         longest = max(len(s) for s in ax["levels"])
         shown = max(1.0, v.x[1] - v.x[0])
         per = v.rect.w / shown
-        room = 0 if mode == "wrap" else fs * 1.5 if mode == "angle" else longest * 0.6 * fs + 10
+        room = (0 if mode in ("wrap", "none") else fs * 1.5 * SQRT1_2 / math.sin(angle_of(spec))
+                if mode == "angle" else longest * 0.6 * fs + 10)  # fmt: skip
         count = math.floor(shown / max(1, math.ceil(room / per)))
     return ticks(ax["kind"], v.x[0], v.x[1], ax["origin"], max(2, count), ax["levels"],
                  ax.get("format"), **tick_options(ax, v.rect.w))  # fmt: skip
+
+
+def _x_periods(spec: dict[str, Any], v: _View) -> list[Tick]:
+    """An x axis's labels in the middle of their periods (drawing.ts: xPeriods)."""
+    ax = spec["x"]
+    count = max(3, math.floor(v.rect.w / spacing_of(ax, "x")))
+    return period_ticks(ax["kind"], v.x[0], v.x[1], ax["origin"], count, ax["levels"],
+                        ax.get("format"), **tick_options(ax, v.rect.w))  # fmt: skip
 
 
 def _y_ticks(spec: dict[str, Any], v: _View) -> list[Tick]:
@@ -1981,38 +2074,10 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
             end = _label_end(lay, box)
             if line_x:
                 d.append(f"M{_n(r.x)} {_n(r.y + r.h + 0.5)}H{_n(r.x + r.w)}")
-            last_right = -math.inf
             per = r.w / max(1.0, v.x[1] - v.x[0])  # a band's width
-            # left to right (a reversed x: its ticks from high to low), each after the last
-            xs = _x_ticks(spec, v, lay.x_labels, fs)
-            for value, label in xs[::-1] if v.sx < 0 else xs:
-                x = v.ox + value * v.sx
-                if x < r.x - 0.5 or x > r.x + r.w + 0.5:
-                    continue
-                tx = _round(x) + 0.5
-                d.append(f"M{_n(tx)} {_n(r.y + r.h)}V{_n(r.y + r.h + 4)}")
-                if lay.x_labels == "wrap":  # centred in its band, on two lines when it needs
-                    lines = [label] if text_width(label, fs) + 4 <= per else wrap_label(label)
-                    for k, line in enumerate(lines):
-                        svg.text(x, r.y + r.h + 4 + fs * (0.75 + 1.2 * k), fit(line, per - 4, fs),
-                                 th["muted"], anchor="middle")  # fmt: skip
-                    continue
-                if lay.x_labels == "angle":  # ending at its tick, cut not to leave the plot
-                    svg.open(f'transform="translate({_n(x)} {_n(r.y + r.h + 4 + fs * 0.5)}) '
-                             'rotate(-45)"')  # fmt: skip
-                    svg.text(0, 0, fit(label, min(ANGLE_MAX, (x - 2) / SQRT1_2), fs), th["muted"],
-                             anchor="end")  # fmt: skip
-                    svg.close()
-                    continue
-                w = text_width(label, fs)
-                if x + w / 2 > end:
-                    continue  # next to a panel's axis: not up to its labels
-                lx = min(max(x, r.x + w / 2), r.x + r.w - w / 2 + 6)
-                if lx - w / 2 < last_right + 6:
-                    continue
-                svg.text(lx, r.y + r.h + 4 + fs * 0.75, label, th["muted"], anchor="middle")
-                last_right = lx + w / 2
+            _x_axis(svg, spec, lay, v, d, end, per, fs, th["muted"])
         if box.show_y:
+            no_labels = spec["y"].get("labels") == "none"
             if line_y:
                 d.append(f"M{_n(r.x - 0.5)} {_n(r.y)}V{_n(r.y + r.h)}")
             last_top = math.inf
@@ -2023,6 +2088,8 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
                     continue
                 ty = _round(y) + 0.5
                 d.append(f"M{_n(r.x - 4)} {_n(ty)}H{_n(r.x)}")
+                if not label or no_labels:
+                    continue
                 ly = min(max(y, r.y + fs / 2), r.y + r.h - fs / 2)
                 if ly + fs / 2 > last_top - 2:
                     continue
@@ -2157,6 +2224,58 @@ def _flat_strip(svg: _Svg, th: dict[str, str], look: dict[str, Any], s: Strip,
 
 LABEL_ROOM = 4
 """Room (px) an x label leaves at its panel's right edge when another panel's x axis follows."""
+
+
+def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str], end: float,
+            per: float, fs: float, muted: str) -> None:  # fmt: skip
+    """A panel's x ticks (into ``d``) and their labels, as the layout sets them: flat, on two
+    lines, angled or none; in the middle of their periods with ``period``
+    (drawing.ts: drawFront)."""
+    r = v.rect
+    mode = lay.x_labels
+    a = angle_of(spec)
+    last_right = -math.inf
+
+    def label(x: float, text: str) -> None:
+        nonlocal last_right
+        if not text or mode == "none":
+            return
+        if mode == "wrap":  # centred in its band, on two lines when it needs
+            lines = [text] if text_width(text, fs) + 4 <= per else wrap_label(text)
+            for k, line in enumerate(lines):
+                svg.text(x, r.y + r.h + 4 + fs * (0.75 + 1.2 * k), fit(line, per - 4, fs), muted,
+                         anchor="middle")  # fmt: skip
+            return
+        if mode == "angle":  # ending at its tick, cut not to leave the plot
+            svg.open(f'transform="translate({_n(x)} {_n(r.y + r.h + 4 + fs * 0.5)}) '
+                     f'rotate({_n(-(spec["x"].get("angle") or 45))})"')  # fmt: skip
+            svg.text(0, 0, fit(text, min(ANGLE_MAX, (x - 2) / math.cos(a)), fs), muted,
+                     anchor="end")  # fmt: skip
+            svg.close()
+            return
+        w = text_width(text, fs)
+        if x + w / 2 > end:
+            return  # next to a panel's axis: not up to its labels
+        lx = min(max(x, r.x + w / 2), r.x + r.w - w / 2 + 6)
+        if lx - w / 2 < last_right + 6:
+            return
+        svg.text(lx, r.y + r.h + 4 + fs * 0.75, text, muted, anchor="middle")
+        last_right = lx + w / 2
+
+    # left to right (a reversed x: its ticks from high to low), each after the last
+    xs = _x_ticks(spec, v, mode, fs)
+    period = bool(spec["x"].get("period"))
+    for value, text in xs[::-1] if v.sx < 0 else xs:
+        x = v.ox + value * v.sx
+        if x < r.x - 0.5 or x > r.x + r.w + 0.5:
+            continue
+        d.append(f"M{_n(_round(x) + 0.5)} {_n(r.y + r.h)}V{_n(r.y + r.h + 4)}")
+        if not period:
+            label(x, text)
+    if period:  # each label in the middle of its period, between the ticks that bound it
+        mids = _x_periods(spec, v)
+        for value, text in mids[::-1] if v.sx < 0 else mids:
+            label(v.ox + value * v.sx, text)
 
 
 def _label_end(lay: Layout, box: PanelBox) -> float:

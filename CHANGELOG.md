@@ -8,6 +8,12 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Fit the labels**: `axis(labels=)` sets how an axis's labels are set: `"flat"`,
+  `"wrap"` (categories on two lines), `"angle"`, `"none"` (the ticks alone) or `"every
+  n"` (every nth tick labelled, the same ones as you pan); `axis(angle=)` angles them, up
+  to 90 degrees; `axis(period=True)` puts a time axis's labels in the middle of their
+  months, days or years. In the notebook, the saved page and the image alike.
+
 - **Choose the ticks**: `axis(spacing=)` (px between ticks, kept as panels resize and
   zoom), `axis(every=)` (a step in the axis's values, or a time step: `"1 month"`,
   `"2 weeks"`, a `timedelta`) and `axis(ticks=)` (the ticks themselves, or `{value:

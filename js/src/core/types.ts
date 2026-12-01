@@ -43,6 +43,14 @@ export interface AxisSpec {
   every?: number | TimeEvery;
   /** Ticks given (`axis(ticks=)`): each in axis units relative to the origin, and its label. */
   ticks?: [number, string][];
+  /** How its labels are set (`axis(labels=)`); absent: as they fit (flat, wrap, angle). */
+  labels?: "flat" | "wrap" | "angle" | "none";
+  /** Every nth tick labelled (`axis(labels="every n")`). */
+  nth?: number;
+  /** Angled labels' angle, degrees (`axis(angle=)`); absent: 45. */
+  angle?: number;
+  /** A time axis's labels in the middle of their periods (`axis(period=True)`). */
+  period?: boolean;
 }
 
 /** A time axis's step: fixed ms, or calendar months or years. */

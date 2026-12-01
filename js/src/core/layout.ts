@@ -17,7 +17,7 @@
 
 import { lookOf } from "./look";
 import { pageList } from "./pages";
-import { spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
+import { periodTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
 import type { TrellisSpec } from "./types";
 
 export interface Rect {
@@ -147,9 +147,10 @@ const ROW_LABEL_MAX = 120;
 export const BOLD = 1.06;
 
 /** How x labels are set: side by side (`flat`, thinned when they don't fit), on two lines
- * (`wrap`), or at 45 degrees (`angle`). Categories too long to sit side by side take the
- * first of wrap and angle that shows every one of them. */
-export type XLabels = "flat" | "wrap" | "angle";
+ * (`wrap`), at an angle (`angle`, 45 degrees unless `axis(angle=)` says), or not at all
+ * (`none`: the ticks alone). Categories too long to sit side by side take the first of wrap
+ * and angle that shows every one of them, unless `axis(labels=)` says which. */
+export type XLabels = "flat" | "wrap" | "angle" | "none";
 
 /** The longest an angled label gets (px); a longer one is cut. */
 export const ANGLE_MAX = 90;
@@ -170,14 +171,39 @@ export function xLabelMode(spec: TrellisSpec, panelW: number, opts: Pick<LayoutO
   const fs = opts.fontSize;
   const flat = fs + TICK + 6;
   const levels = spec.x.kind === "band" ? spec.x.levels : null;
+  const want = spec.x.labels;
+  if (want === "none") return { mode: "none", height: TICK + 4 };
+  if (want === "flat") return { mode: "flat", height: flat };
+  if (want === "wrap") return { mode: "wrap", height: flat + Math.round(fs * 1.2) };
+  if (want === "angle") return angled(levels?.length ? levels : xLabelTexts(spec, panelW), spec, opts);
   if (!levels?.length) return { mode: "flat", height: flat };
   const per = panelW / levels.length;
   const longest = Math.max(...levels.map((l) => l.length));
   if (longest * 0.6 * fs + 10 <= per) return { mode: "flat", height: flat };
   const fits = (t: string): boolean => opts.measure(t) + 4 <= per;
   if (levels.every((l) => fits(l) || wrapLabel(l).every(fits))) return { mode: "wrap", height: flat + Math.round(fs * 1.2) };
-  const widest = Math.min(ANGLE_MAX, Math.max(...levels.map((l) => opts.measure(l))));
-  return { mode: "angle", height: Math.ceil((widest + fs) * Math.SQRT1_2) + TICK + 6 };
+  return angled(levels, spec, opts);
+}
+
+/** An axis of labels at its angle: as high as the widest of `texts` (cut at ANGLE_MAX) set
+ * at that angle. */
+function angled(texts: string[], spec: TrellisSpec, opts: Pick<LayoutOptions, "fontSize" | "measure">): { mode: XLabels; height: number } {
+  const a = ((spec.x.angle ?? 45) * Math.PI) / 180;
+  const widest = Math.min(ANGLE_MAX, Math.max(0, ...texts.map((l) => opts.measure(l))));
+  return { mode: "angle", height: Math.ceil(widest * Math.sin(a) + opts.fontSize * Math.cos(a)) + TICK + 6 };
+}
+
+/** The labels a number or time x axis shows over its panels' ranges (the first 50), as a
+ * panel `panelW` px wide ticks them. */
+export function xLabelTexts(spec: TrellisSpec, panelW: number): string[] {
+  const out = new Set<string>();
+  const count = Math.max(3, Math.floor(panelW / spacingOf(spec.x, "x")));
+  const opts = tickOptions(spec.x, panelW);
+  for (const p of spec.panels.slice(0, 50)) {
+    const placed = spec.x.period ? periodTicks : ticks;
+    for (const t of placed(spec.x.kind, p.x[0], p.x[1], spec.x.origin, count, spec.x.levels, spec.x.format, opts)) out.add(t.label);
+  }
+  return [...out];
 }
 
 /** The width of the column left of the plot holding the y title on its side, or the height
@@ -504,6 +530,7 @@ export function nest(keys: string[][], depth: number): [number, number, number][
  * draws (null: about 5); bands: every label measured. */
 function yLabelsWidth(spec: TrellisSpec, domain: [number, number], opts: LayoutOptions, h: number | null): number {
   if (spec.y.show === false) return 0;
+  if (spec.y.labels === "none") return TICK + 4;
   const count = spec.y.kind === "band" ? 1000 : h === null ? 5 : yTickCount(spec.y.kind, domain[0], domain[1], h, spacingOf(spec.y, "y"));
   const labels = ticks(spec.y.kind, domain[0], domain[1], spec.y.origin, count, spec.y.levels, spec.y.format, tickOptions(spec.y, h ?? 0));
   return Math.ceil(Math.max(0, ...labels.map((t) => opts.measure(t.label)))) + TICK + 4;
