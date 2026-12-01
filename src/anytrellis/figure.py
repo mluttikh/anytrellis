@@ -803,6 +803,48 @@ class PanelBox:
     """Pinned first on every page: a pin at its strip's left."""
     y_axis_x: float | None = None
     """Where its y axis's labels may start (left), or None: it draws none."""
+    show_x_top: bool = False
+    """An x axis over it, between its strip and it (``axis(side=)``)."""
+    show_y_right: bool = False
+    """A y axis right of it."""
+    tick_edges: tuple[str, ...] = ()
+    """Edges with the axis's ticks alone (``axis(panels="ticks")``), into the gap."""
+
+
+SIDES = ("bottom", "top", "left", "right")
+
+
+def axis_on(spec: dict[str, Any], axis: str, k: int, side: str) -> bool:
+    """Whether column (x) or row (y) ``k``'s axis goes on ``side`` (layout.ts: axisOn)."""
+    ax = spec[axis]
+    first = ax.get("side") or ("bottom" if axis == "x" else "left")
+    if ax.get("panels") == "alternate":
+        return (k % 2 == 0) == (side == first)
+    return first in (side, "both")
+
+
+def panel_edges(spec: dict[str, Any], panels: list[dict[str, Any]],
+                at: dict[tuple[int, int], int]) -> list[dict[str, str | None]]:  # fmt: skip
+    """Each panel's edges: ``"axis"``, ``"ticks"`` or None (layout.ts: panelEdges)."""
+    out = []
+    for p in panels:
+
+        def edge(axis: str, side: str, dr: int, dc: int, p: dict[str, Any] = p) -> str | None:
+            if not spec[axis].get("show", True) or not axis_on(
+                spec, axis, p["col"] if axis == "x" else p["row"], side
+            ):
+                return None
+            n = at.get((p["row"] + dr, p["col"] + dc))
+            g = "xg" if axis == "x" else "yg"
+            mode = spec[axis].get("panels") or "outer"
+            if n is None or panels[n][g] != p[g] or mode == "all":
+                return "axis"
+            return "ticks" if mode == "ticks" else None
+
+        out.append({"bottom": edge("x", "bottom", 1, 0), "top": edge("x", "top", -1, 0),
+                    "left": edge("y", "left", 0, -1),
+                    "right": edge("y", "right", 0, 1)})  # fmt: skip
+    return out
 
 
 @dataclass(frozen=True)
@@ -1049,37 +1091,44 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     cols = max(1, pages["cols"] if pages else grid["cols"])
     at = {(p["row"], p["col"]): i for i, p in enumerate(panels)}
 
-    show_x = []
-    show_y = []
-    for p in panels:
-        below = at.get((p["row"] + 1, p["col"]))
-        show_x.append(spec["x"].get("show", True)
-                      and (below is None or panels[below]["xg"] != p["xg"]))  # fmt: skip
-        left_cell = at.get((p["row"], p["col"] - 1))
-        show_y.append(spec["y"].get("show", True)
-                      and (left_cell is None or panels[left_cell]["yg"] != p["yg"]))  # fmt: skip
+    edges = panel_edges(spec, panels, at)
+    show_x = [e["bottom"] == "axis" for e in edges]
+    show_y = [e["left"] == "axis" for e in edges]
+    show_top = [e["top"] == "axis" for e in edges]
+    show_right = [e["right"] == "axis" for e in edges]
 
     y_label = [_y_labels_width(spec, p["y"], None, fs) if show_y[i] else 0.0
                for i, p in enumerate(panels)]  # fmt: skip
+    y_right_label = [_y_labels_width(spec, p["y"], None, fs) if show_right[i] else 0.0
+                     for i, p in enumerate(panels)]  # fmt: skip
     y_axis = [0.0] * cols
+    y_right = [0.0] * cols
 
     def gutters() -> None:
         for c in range(cols):
-            y_axis[c] = 0.0
+            y_axis[c] = y_right[c] = 0.0
         for i, p in enumerate(panels):
-            if not show_y[i] or (p["col"] > 0 and (p["row"], p["col"] - 1) not in at):
-                continue
-            y_axis[p["col"]] = max(y_axis[p["col"]], y_label[i])
+            c = p["col"]
+            if show_y[i] and not (c > 0 and (p["row"], c - 1) not in at):
+                y_axis[c] = max(y_axis[c], y_label[i])
+            if show_right[i] and not (c < cols - 1 and (p["row"], c + 1) not in at):
+                y_right[c] = max(y_right[c], y_right_label[i])
 
     gutters()
     x_axis_h = fs + TICK + 6
     x_labels = "flat"
     row_has_x = [False] * rows
+    row_has_top = [False] * rows
     for i, p in enumerate(panels):
         if show_x[i] and (p["row"] == rows - 1 or (p["row"] + 1, p["col"]) in at):
             row_has_x[p["row"]] = True
-    if pages:
-        row_has_x[rows - 1] = True  # a short last page keeps the full pages' height
+        if show_top[i]:
+            row_has_top[p["row"]] = True
+    if pages:  # a short last page keeps the full pages' height
+        if any(axis_on(spec, "x", c, "bottom") for c in range(cols)):
+            row_has_x[rows - 1] = True
+        if spec["x"].get("show", True) and any(axis_on(spec, "x", c, "top") for c in range(cols)):
+            row_has_top[0] = True
 
     strip_h = _round(fs * 1.5 + 4)
     nested = grid.get("strips") != "joined"
@@ -1116,22 +1165,27 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     left_most = 4 + y_title_w
     left = left_most
     gap_right = GAP if right_strip else 0
-    right = max(10, frame.right - right_strip - gap_right) if frame else 10
+    right = 10
     top = max(6 + y_title_h, frame.top - top_strip - wrap_strip if frame else 0)
     bottom = 4 + x_title_h
-    axis_rows = sum(x_axis_h for r in row_has_x if r)
+
+    def axis_rows_of(h: float) -> float:
+        return sum((h if row_has_x[r] else 0) + (h if row_has_top[r] else 0) for r in range(rows))
+
+    axis_rows = axis_rows_of(x_axis_h)
 
     def line_up() -> None:
-        nonlocal left
+        nonlocal left, right
         if frame:
             left = max(left_most, frame.left - y_axis[0])
+            right = max(10, frame.right - right_strip - gap_right - y_right[cols - 1])
 
     line_up()
 
     shape = panel_shape(spec)
 
     def free_width() -> float:  # the width the panels share
-        return (width - left - right - sum(y_axis) - (cols - 1) * GAP - right_strip
+        return (width - left - right - sum(y_axis) - sum(y_right) - (cols - 1) * GAP - right_strip
                 - (GAP if right_strip else 0))  # fmt: skip
 
     def panel_size() -> tuple[float, float]:
@@ -1174,6 +1228,9 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     for i, p in enumerate(panels):
         if show_y[i]:
             y_label[i] = max(y_label[i], _y_labels_width(spec, p["y"], row_h[p["row"]], fs))
+        if show_right[i]:
+            y_right_label[i] = max(y_right_label[i],
+                                   _y_labels_width(spec, p["y"], row_h[p["row"]], fs))  # fmt: skip
     gutters()
     line_up()
     pw, ph = panel_size()
@@ -1184,7 +1241,7 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     bands_w = pw * cols * len(levels) / sum(col_span) if space.get("x") and levels else pw
     x_labels, x_axis_h = x_label_mode(spec, bands_w, fs)
     if x_labels != "flat":
-        axis_rows = sum(x_axis_h for r in row_has_x if r)
+        axis_rows = axis_rows_of(x_axis_h)
         pw, ph = panel_size()
         col_w, row_h = sizes(pw, ph)
     if frame and not shape:  # the pixels the widths rounded off: the right edge lined up
@@ -1198,28 +1255,35 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
     for c in range(cols):
         x += y_axis[c]
         col_x.append(x)
-        x += col_w[c] + GAP
+        x += col_w[c] + y_right[c] + GAP
     row_y: list[float] = []
     y = float(top + top_strip)
     for r in range(rows):
-        y += wrap_strip
+        y += wrap_strip + (x_axis_h if row_has_top[r] else 0)
         row_y.append(y)
         y += row_h[r] + (x_axis_h if row_has_x[r] else 0) + GAP
     plot_bottom = y - GAP
-    plot_right = col_x[cols - 1] + col_w[cols - 1]
+    plot_right = col_x[cols - 1] + col_w[cols - 1] + y_right[cols - 1]
+
+    def top_of(r: int) -> float:  # a row's top axes: between its strips and its panels
+        return x_axis_h if row_has_top[r] else 0
 
     boxes = []
     for i, p in enumerate(panels):
         pw, ph = col_w[p["col"]], row_h[p["row"]]
         rect = Rect(col_x[p["col"]], row_y[p["row"]], pw, ph)
         # a wrap's own strip: its innermost level's (the outer levels': strips over it)
-        strip = Rect(rect.x, rect.y - strip_h, pw, strip_h - 1) if wrap_strip else None
+        strip = Rect(rect.x, rect.y - top_of(p["row"]) - strip_h, pw, strip_h - 1) \
+            if wrap_strip else None  # fmt: skip
         index = shown[i] if shown is not None else i
         label = p.get("strip", p["label"]) if own \
             else p["keys"][-1] if wrap_depth > 1 else p["label"]  # fmt: skip
         y_axis_x = rect.x - y_label[i] if show_y[i] else None
         boxes.append(PanelBox(index, rect, show_x[i], show_y[i], strip, label,
-                              y_axis_x=y_axis_x))  # fmt: skip
+                              y_axis_x=y_axis_x, show_x_top=show_top[i],
+                              show_y_right=show_right[i],
+                              tick_edges=tuple(e for e in SIDES
+                                               if edges[i][e] == "ticks")))  # fmt: skip
     strips = []
     if col_depth == 1:
         for c, label in enumerate(grid["col_labels"]):
@@ -1258,7 +1322,8 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
                 for k, a, b in nest(keys, wrap_depth - 1):
                     x0 = col_x[run[a]["col"]]
                     x1 = col_x[run[b]["col"]] + col_w[run[b]["col"]]
-                    strips.append(Strip(Rect(x0, row_y[r] - wrap_strip + k * strip_h, x1 - x0,
+                    sy = row_y[r] - top_of(r) - wrap_strip + k * strip_h
+                    strips.append(Strip(Rect(x0, sy, x1 - x0,
                                              strip_h - 1), keys[a][k], False,
                                         span=b > a))  # fmt: skip
 
@@ -1269,7 +1334,7 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
         if 0 < used < cols:
             sx = col_x[used] - y_axis[used] + 8
             sy = (row_y[last - 1] + row_h[last - 1] + x_axis_h + GAP if last > 0
-                  else row_y[last] - wrap_strip)  # fmt: skip
+                  else row_y[last] - top_of(last) - wrap_strip)  # fmt: skip
             sb = row_y[last] + row_h[last]
             if plot_right - sx >= 60 and sb - sy >= 30:
                 spare = Rect(sx, sy, plot_right - sx, sb - sy)
@@ -1331,17 +1396,36 @@ def _focus_layout(spec: dict[str, Any], width: float, height: float | None,
         spec, width - left - right - _y_labels_width(spec, p["y"], None, fs), fs
     )
     x_axis_h = x_axis_h if spec["x"].get("show", True) else 0
-    most = max(MIN_PANEL, math.floor(total - top - strip_h - x_axis_h - bottom - 2))
+
+    def shown(axis: str, side: str) -> bool:  # its axes on the sides given (alternate: the first's)
+        return bool(spec[axis].get("show", True)) and axis_on(spec, axis, 0, side)
+
+    xb, xt, yl, yr = (
+        shown("x", "bottom"),
+        shown("x", "top"),
+        shown("y", "left"),
+        shown("y", "right"),
+    )
+    top_h = x_axis_h if xt else 0
+    bottom_h = 0 if xt and not xb else x_axis_h
+
+    def left_w(h: float | None) -> float:
+        return 0.0 if yr and not yl else _y_labels_width(spec, p["y"], h, fs)
+
+    def right_w(h: float | None) -> float:
+        return _y_labels_width(spec, p["y"], h, fs) if yr else 0.0
+
+    most = max(MIN_PANEL, math.floor(total - top - strip_h - top_h - bottom_h - bottom - 2))
     h = most
-    yw = _y_labels_width(spec, p["y"], h, fs)
-    w = max(MIN_PANEL, width - left - yw - right)
+    yw, yrw = left_w(h), right_w(h)
+    w = max(MIN_PANEL, width - left - yw - yrw - right)
     shift = 0
     shape = panel_shape(spec)
     if shape:
         # the panel's shape, as large as fits the height given: on the whole width, or
         # narrower and centred
         def fit(yw: float) -> tuple[float, float, int]:
-            room = max(MIN_PANEL, width - left - yw - right)
+            room = max(MIN_PANEL, width - left - yw - yrw - right)
             if room * shape <= most:
                 w, h = room, max(MIN_PANEL, math.floor(room * shape))
             else:
@@ -1349,14 +1433,14 @@ def _focus_layout(spec: dict[str, Any], width: float, height: float | None,
             return w, h, max(0, math.floor((room - w) / 2))
 
         w, h, shift = fit(yw)
-        yw = _y_labels_width(spec, p["y"], h, fs)  # the ticks the panel's height draws
+        yw, yrw = left_w(h), right_w(h)  # the ticks the panel's height draws
         w, h, shift = fit(yw)
-    rect = Rect(left + shift + yw, top + strip_h, w, h)
-    plot_bottom = rect.y + h + x_axis_h
+    rect = Rect(left + shift + yw, top + strip_h + top_h, w, h)
+    plot_bottom = rect.y + h + bottom_h
     x_end = rect.x + w if look_of(spec)["x_title"] == "end" else rect.x + w / 2
-    box = PanelBox(index, rect, spec["x"].get("show", True), spec["y"].get("show", True),
-                   Rect(rect.x, top, w, strip_h - 1),
-                   p.get("strip", panel_name(spec, index)), y_axis_x=rect.x - yw)  # fmt: skip
+    box = PanelBox(index, rect, xb, yl, Rect(rect.x, top, w, strip_h - 1),
+                   p.get("strip", panel_name(spec, index)), y_axis_x=rect.x - yw,
+                   show_x_top=xt, show_y_right=yr)  # fmt: skip
     return Layout(
         width=width,
         height=math.ceil(plot_bottom + bottom + 2),
@@ -2168,38 +2252,16 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
     line_x = look["axis_lines"] in ("x", "both")
     line_y = look["axis_lines"] in ("y", "both")
     for box, v in zip(lay.panels, views, strict=True):
-        r = v.rect
         d: list[str] = []
-        if box.show_x:
-            end = _label_end(lay, box)
-            if line_x:
-                d.append(f"M{_n(r.x)} {_n(r.y + r.h + 0.5)}H{_n(r.x + r.w)}")
-            per = r.w / max(1.0, v.x[1] - v.x[0])  # a band's width
-            _x_axis(svg, spec, lay, v, d, end, per, fs, th["muted"])
-        if box.show_y:
-            no_labels = spec["y"].get("labels") == "none"
-            if line_y:
-                d.append(f"M{_n(r.x - 0.5)} {_n(r.y)}V{_n(r.y + r.h)}")
-            last_top = math.inf
-            ys = _y_ticks(spec, v)  # bottom to top (a reversed y: from high to low)
-            for value, label in ys[::-1] if v.sy > 0 else ys:
-                y = v.oy + value * v.sy
-                if y < r.y - 0.5 or y > r.y + r.h + 0.5:
-                    continue
-                ty = _round(y) + 0.5
-                d.append(f"M{_n(r.x - 4)} {_n(ty)}H{_n(r.x)}")
-                if not label or no_labels:
-                    continue
-                ly = min(max(y, r.y + fs / 2), r.y + r.h - fs / 2)
-                if ly + fs / 2 > last_top - 2:
-                    continue
-                svg.text(r.x - 6, ly, label, th["muted"], anchor="end")
-                last_top = ly - fs / 2
-            if spec["y"].get("minor"):
-                for value in _y_minors(spec, v):
-                    y = _round(v.oy + value * v.sy) + 0.5
-                    if r.y - 0.5 <= y <= r.y + r.h + 0.5:
-                        d.append(f"M{_n(r.x - 2)} {_n(y)}H{_n(r.x)}")
+        # an axis on each edge that draws one, ticks alone on those that draw them
+        for edge in ("bottom", "top"):
+            if box.show_x if edge == "bottom" else box.show_x_top:
+                _x_axis(svg, spec, lay, box, v, d, edge, fs, th["muted"], line_x)
+        for edge in ("left", "right"):
+            if box.show_y if edge == "left" else box.show_y_right:
+                _y_axis(svg, spec, v, d, edge, fs, th["muted"], line_y)
+        if box.tick_edges:
+            _tick_edges(spec, lay, v, d, box.tick_edges, fs)
         if d:
             svg.add(f'<path d="{"".join(d)}" fill="none" stroke="{th["axis"]}"/>')
 
@@ -2331,15 +2393,25 @@ LABEL_ROOM = 4
 """Room (px) an x label leaves at its panel's right edge when another panel's x axis follows."""
 
 
-def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str], end: float,
-            per: float, fs: float, muted: str) -> None:  # fmt: skip
-    """A panel's x ticks (into ``d``) and their labels, as the layout sets them: flat, on two
-    lines, angled or none; in the middle of their periods with ``period``
-    (drawing.ts: drawFront)."""
+def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, box: PanelBox, v: _View, d: list[str],
+            edge: str, fs: float, muted: str, line: bool) -> None:  # fmt: skip
+    """A panel's x axis under it (bottom) or over it (top): its line, ticks (into ``d``) and
+    labels, as the layout sets them: flat, on two lines, angled or none; in the middle of
+    their periods with ``period`` (drawing.ts: drawXAxis)."""
     r = v.rect
+    top = edge == "top"
+    ey = r.y if top else r.y + r.h  # the edge
+    out = -1 if top else 1  # away from the panel
+    end = _label_end(lay, box, edge)
+    if line:
+        d.append(f"M{_n(r.x)} {_n(ey + out * 0.5)}H{_n(r.x + r.w)}")
+    per = r.w / max(1.0, v.x[1] - v.x[0])  # a band's width
     mode = lay.x_labels
     a = angle_of(spec)
     last_right = -math.inf
+
+    def at(k: int, n: int) -> float:  # a label's middle, line k of n from the edge
+        return ey - 4 - fs * (0.75 + 1.2 * (n - 1 - k)) if top else ey + 4 + fs * (0.75 + 1.2 * k)
 
     def label(x: float, text: str) -> None:
         nonlocal last_right
@@ -2348,14 +2420,14 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str]
         if mode == "wrap":  # centred in its band, on two lines when it needs
             lines = [text] if text_width(text, fs) + 4 <= per else wrap_label(text)
             for k, line in enumerate(lines):
-                svg.text(x, r.y + r.h + 4 + fs * (0.75 + 1.2 * k), fit(line, per - 4, fs), muted,
-                         anchor="middle")  # fmt: skip
+                svg.text(x, at(k, len(lines)), fit(line, per - 4, fs), muted, anchor="middle")
             return
-        if mode == "angle":  # ending at its tick, cut not to leave the plot
-            svg.open(f'transform="translate({_n(x)} {_n(r.y + r.h + 4 + fs * 0.5)}) '
+        if mode == "angle":  # under: ending at its tick; over: starting at it; in the plot
+            svg.open(f'transform="translate({_n(x)} {_n(ey + out * (4 + fs * 0.5))}) '
                      f'rotate({_n(-(spec["x"].get("angle") or 45))})"')  # fmt: skip
-            svg.text(0, 0, fit(text, min(ANGLE_MAX, (x - 2) / math.cos(a)), fs), muted,
-                     anchor="end")  # fmt: skip
+            room = lay.width - x - 2 if top else x - 2
+            svg.text(0, 0, fit(text, min(ANGLE_MAX, room / math.cos(a)), fs), muted,
+                     anchor="start" if top else "end")  # fmt: skip
             svg.close()
             return
         w = text_width(text, fs)
@@ -2364,7 +2436,7 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str]
         lx = min(max(x, r.x + w / 2), r.x + r.w - w / 2 + 6)
         if lx - w / 2 < last_right + 6:
             return
-        svg.text(lx, r.y + r.h + 4 + fs * 0.75, text, muted, anchor="middle")
+        svg.text(lx, at(0, 1), text, muted, anchor="middle")
         last_right = lx + w / 2
 
     # left to right (a reversed x: its ticks from high to low), each after the last
@@ -2374,26 +2446,81 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, v: _View, d: list[str]
         x = v.ox + value * v.sx
         if x < r.x - 0.5 or x > r.x + r.w + 0.5:
             continue
-        d.append(f"M{_n(_round(x) + 0.5)} {_n(r.y + r.h)}V{_n(r.y + r.h + 4)}")
+        d.append(f"M{_n(_round(x) + 0.5)} {_n(ey)}V{_n(ey + out * 4)}")
         if not period:
             label(x, text)
     if spec["x"].get("minor"):  # minor ticks (axis(minor=)): shorter, unlabelled
         for value in _x_minors(spec, v):
             x = _round(v.ox + value * v.sx) + 0.5
             if r.x - 0.5 <= x <= r.x + r.w + 0.5:
-                d.append(f"M{_n(x)} {_n(r.y + r.h)}V{_n(r.y + r.h + 2)}")
+                d.append(f"M{_n(x)} {_n(ey)}V{_n(ey + out * 2)}")
     if period:  # each label in the middle of its period, between the ticks that bound it
         mids = _x_periods(spec, v)
         for value, text in mids[::-1] if v.sx < 0 else mids:
             label(v.ox + value * v.sx, text)
 
 
-def _label_end(lay: Layout, box: PanelBox) -> float:
+def _y_axis(svg: _Svg, spec: dict[str, Any], v: _View, d: list[str], edge: str, fs: float,
+            muted: str, line: bool) -> None:  # fmt: skip
+    """A panel's y axis left or right of it: its line, ticks, minor ticks and labels, bottom
+    to top, each clear of the last (drawing.ts: drawYAxis)."""
+    r = v.rect
+    right = edge == "right"
+    ex = r.x + r.w if right else r.x  # the edge
+    out = 1 if right else -1  # away from the panel
+    no_labels = spec["y"].get("labels") == "none"
+    if line:
+        d.append(f"M{_n(ex + out * 0.5)} {_n(r.y)}V{_n(r.y + r.h)}")
+    last_top = math.inf
+    ys = _y_ticks(spec, v)  # bottom to top (a reversed y: from high to low)
+    for value, label in ys[::-1] if v.sy > 0 else ys:
+        y = v.oy + value * v.sy
+        if y < r.y - 0.5 or y > r.y + r.h + 0.5:
+            continue
+        ty = _round(y) + 0.5
+        d.append(f"M{_n(ex + out * 4)} {_n(ty)}H{_n(ex)}")
+        if not label or no_labels:
+            continue
+        ly = min(max(y, r.y + fs / 2), r.y + r.h - fs / 2)
+        if ly + fs / 2 > last_top - 2:
+            continue
+        svg.text(ex + out * 6, ly, label, muted, anchor="start" if right else "end")
+        last_top = ly - fs / 2
+    if spec["y"].get("minor"):
+        for value in _y_minors(spec, v):
+            y = _round(v.oy + value * v.sy) + 0.5
+            if r.y - 0.5 <= y <= r.y + r.h + 0.5:
+                d.append(f"M{_n(ex + out * 2)} {_n(y)}H{_n(ex)}")
+
+
+def _tick_edges(spec: dict[str, Any], lay: Layout, v: _View, d: list[str],
+                edges: tuple[str, ...], fs: float) -> None:  # fmt: skip
+    """Ticks alone on a panel's inner edges (``axis(panels="ticks")``), into the gap
+    (drawing.ts: drawTickEdges)."""
+    r = v.rect
+    for edge in edges:
+        if edge in ("bottom", "top"):
+            ey, out = (r.y, -1) if edge == "top" else (r.y + r.h, 1)
+            for value, _ in _x_ticks(spec, v, lay.x_labels, fs):
+                x = v.ox + value * v.sx
+                if r.x - 0.5 <= x <= r.x + r.w + 0.5:
+                    d.append(f"M{_n(_round(x) + 0.5)} {_n(ey)}V{_n(ey + out * 4)}")
+        else:
+            ex, out = (r.x + r.w, 1) if edge == "right" else (r.x, -1)
+            for value, _ in _y_ticks(spec, v):
+                y = v.oy + value * v.sy
+                if r.y - 0.5 <= y <= r.y + r.h + 0.5:
+                    d.append(f"M{_n(ex + out * 4)} {_n(_round(y) + 0.5)}H{_n(ex)}")
+
+
+def _label_end(lay: Layout, box: PanelBox, edge: str = "bottom") -> float:
     """How far right ``box``'s x labels may reach: not up to the first label of an x axis
     right of it, nor into the y labels or the strip of the panel below and right of it (a
     grid's empty cell below ``box``, drawn into from both sides) (drawing.ts: labelEnd)."""
     r = box.rect
-    end = r.x + r.w - LABEL_ROOM if _crowded_right(lay, box) else math.inf
+    end = r.x + r.w - LABEL_ROOM if _crowded_right(lay, box, edge) else math.inf
+    if edge == "top":
+        return end  # over it: the strips are above, the y labels beside
     for b in lay.panels:
         if b.rect.x <= r.x + r.w:
             continue
@@ -2409,13 +2536,18 @@ def _label_end(lay: Layout, box: PanelBox) -> float:
     return end
 
 
-def _crowded_right(lay: Layout, box: PanelBox) -> bool:
+def _crowded_right(lay: Layout, box: PanelBox, edge: str = "bottom") -> bool:
     """Whether the panel right of ``box`` (across the gap) draws an x axis at the same
     height (drawing.ts: crowdedRight)."""
     r = box.rect
+
+    def level(b: PanelBox) -> bool:
+        if edge == "top":
+            return b.show_x_top and abs(b.rect.y - r.y) < 1
+        return b.show_x and abs(b.rect.y + b.rect.h - (r.y + r.h)) < 1
+
     return any(
-        b is not box and b.show_x and abs(b.rect.y + b.rect.h - (r.y + r.h)) < 1
-        and b.rect.x > r.x and b.rect.x - (r.x + r.w) <= 8
+        b is not box and level(b) and b.rect.x > r.x and b.rect.x - (r.x + r.w) <= 8
         for b in lay.panels
     )  # fmt: skip
 
