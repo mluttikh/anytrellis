@@ -8,6 +8,12 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Tick density in the settings panel**: "x ticks" and "y ticks" (fewer, auto, more), the
+  code `axis(spacing=)`.
+- **Plots sharing an axis in a figure read it alike**: an `axis()` setting that changes
+  how an axis reads (format, spacing, every, ticks, minor, labels with angle, period), one
+  plot of `concat(share_x=, share_y=)` gives, the others sharing that axis take unless
+  they give their own.
 - **Where axes go**: `axis(panels=)` chooses which panels draw an axis: `"outer"` (as
   before), `"ticks"` (ticks alone on the inner edges too), `"all"` or `"alternate"`
   (columns' x axes in turn under and over the panels, rows' y axes left and right);

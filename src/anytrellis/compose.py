@@ -25,7 +25,9 @@ shown once. In the browser a click on it chooses its entries in every plot that 
 each plot's own over all its panels (``axis(limits=)`` included), and every panel of those
 plots takes it, whatever their own ``axis(share=)``. Python works it out and sends it in each
 plot's spec (``Shared``), so a notebook, a page and an image agree; a plot changed later
-gives its peers the new range.
+gives its peers the new range. The plots sharing an axis read it alike too: an ``axis()``
+setting that changes how it reads (format, spacing, every, ticks, minor, labels and angle,
+period) one plot gives, those that don't give their own take (the first in the figure's).
 """
 
 from __future__ import annotations
@@ -105,7 +107,8 @@ class Shared:
         return (min(own.lo for own in owns), max(own.hi for own in owns))
 
     def apply(self) -> None:
-        """Give each plot the range (built again where it changed)."""
+        """Give each plot the range and the axis's settings (``Trellis._axis_look``), built
+        again where either changed."""
         if self._busy:  # a plot built again, telling the group: it has the range already
             return
         self._busy = True
@@ -114,8 +117,12 @@ class Shared:
             target = self.range(plots) if len(plots) > 1 else None
             key = None if target is None else self.key
             for plot in plots:
-                if plot._joined.get(self.axis) == target and plot._join_keys.get(self.axis) == key:
+                look = plot._axis_look(self.axis)
+                same_look = plot._looked.get(self.axis, {}) == look
+                if (same_look and plot._joined.get(self.axis) == target
+                        and plot._join_keys.get(self.axis) == key):  # fmt: skip
                     continue
+                plot._looked[self.axis] = look
                 if target is None or key is None:
                     plot._joined.pop(self.axis, None)
                     plot._join_keys.pop(self.axis, None)
@@ -319,10 +326,12 @@ class Concat:
                 group = group_of.get(id(plot))
                 if group is not None:
                     plot._sharing[axis] = group
-                elif plot._sharing.pop(axis, None) is not None and axis in plot._joined:
-                    del plot._joined[axis]
-                    plot._join_keys.pop(axis, None)
-                    plot._changed()
+                elif plot._sharing.pop(axis, None) is not None:  # its own again
+                    borrowed = plot._looked.pop(axis, None) not in (None, plot._axis_look(axis))
+                    if axis in plot._joined or borrowed:
+                        plot._joined.pop(axis, None)
+                        plot._join_keys.pop(axis, None)
+                        plot._changed()
             for group in groups:
                 group.apply()
 

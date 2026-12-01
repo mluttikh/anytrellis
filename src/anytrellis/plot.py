@@ -515,6 +515,8 @@ class Trellis:
         """The plots it shares an axis's range with, in the figure last shown or saved."""
         self._own: dict[str, Range] = {}
         """Its range on each axis over every panel, as last built (before ``_joined``)."""
+        self._looked: dict[str, dict[str, Any]] = {}
+        """Each shared axis's settings as last given it in a figure (``_axis_look``)."""
         self._formats: dict[str, str] = {}
         self._notes: list[dict[str, Any]] = []
         """``annotate()``'s notes, as given."""
@@ -2117,25 +2119,49 @@ class Trellis:
             return given[name]
         return self._label(name)
 
+    def _look_settings(self) -> tuple[tuple[tuple[str, dict[str, Any]], ...], ...]:
+        """The axis settings that change how an axis reads, by unit (labels and their angle
+        go together): those plots sharing an axis in a figure share (``_axis_look``)."""
+        return ((("format", self._formats),), (("spacing", self._spacing),),
+                (("every", self._every),), (("ticks", self._ticks),), (("minor", self._minor),),
+                (("labels", self._labels), ("angle", self._angle)),
+                (("period", self._period),))  # fmt: skip
+
+    def _axis_look(self, axis: str) -> dict[str, Any]:
+        """How an axis reads (format, ticks, labels): its own settings, and each it doesn't
+        give from the first plot sharing the axis with it in a figure that does
+        (``concat(share_x=)``), so shared axes read alike."""
+        group = self._sharing.get(axis)
+        plots = [self, *(p for p in group.members() if p is not self)] if group else [self]
+        out: dict[str, Any] = {}
+        for k in range(len(self._look_settings())):
+            for plot in plots:
+                unit = plot._look_settings()[k]
+                if any(axis in store for _, store in unit):
+                    out.update({name: store[axis] for name, store in unit if axis in store})
+                    break
+        return out
+
     def _tick_spec(self, axis: str, kind: AxisKind, levels: list[str] | None, origin: float,
                    format: str | None) -> dict[str, Any]:  # fmt: skip
-        """An axis's ``spacing``, ``every`` and ``ticks`` as the spec holds them, checked
-        against what the axis holds."""
+        """An axis's ``spacing``, ``every``, ``ticks``, minor ticks, labels and placement as
+        the spec holds them, checked against what the axis holds."""
+        look = self._axis_look(axis)
         out: dict[str, Any] = {}
-        for key, setting in (("spacing", self._spacing), ("every", self._every)):
-            if axis in setting and kind == "band":
+        for key in ("spacing", "every"):
+            if key in look and kind == "band":
                 raise ValueError(f"axis({axis!r}, {key}=...): the {axis} axis holds categories, "
                                  "as many shown as their labels fit; choose them with "
                                  "ticks=[...]")  # fmt: skip
-        if axis in self._spacing:
-            out["spacing"] = float(self._spacing[axis])
-        if axis in self._every:
-            out["every"] = every_spec(axis, self._every[axis], kind)
-        if axis in self._ticks:
-            out["ticks"] = ticks_spec(axis, self._ticks[axis], kind, levels, origin, format)
-        out.update(minor_spec(axis, kind, self._minor.get(axis)))
-        out.update(labels_spec(axis, kind, self._labels.get(axis), self._angle.get(axis),
-                               self._period.get(axis, False)))  # fmt: skip
+        if "spacing" in look:
+            out["spacing"] = float(look["spacing"])
+        if "every" in look:
+            out["every"] = every_spec(axis, look["every"], kind)
+        if "ticks" in look:
+            out["ticks"] = ticks_spec(axis, look["ticks"], kind, levels, origin, format)
+        out.update(minor_spec(axis, kind, look.get("minor")))
+        out.update(labels_spec(axis, kind, look.get("labels"), look.get("angle"),
+                               look.get("period", False)))  # fmt: skip
         out.update(placement_spec(axis, self._panels.get(axis), self._side.get(axis)))
         return out
 
@@ -2529,6 +2555,14 @@ class Trellis:
                     ("symlog", "Symlog"),
                 ]  # fmt: skip
                 scales.append(choice(f"{axis}_scale", f"{axis} scale", self._scales[axis], options))
+            if spec[axis]["kind"] != "band" and self._shown[axis]:  # categories: as they fit
+                auto = 80 if axis == "x" else 36  # px between ticks (figure.spacing_of)
+                density: list[tuple[Any, str]] = [
+                    (auto * 2, "Fewer"), (None, "Auto"), (round(auto * 0.6), "More"),
+                ]  # fmt: skip
+                scales.append(choice(f"{axis}_spacing", f"{axis} ticks",
+                                     self._spacing.get(axis), density,
+                                     lambda v: f"{v:g} px apart"))  # fmt: skip
         data: list[dict[str, Any]] = []
         table = self._data
         if table is not None and self._recolored():
@@ -2573,6 +2607,7 @@ class Trellis:
                  self._panel_height, self._let_go, self._own_aspect, self._kept_orders,
                  {k: list(v) for k, v in self._kept.items()}, dict(self._share),
                  dict(self._scales), dict(self._reverse), dict(self._orders),
+                 dict(self._spacing),
                  [(lr, lr.color, lr.shape, lr.dash_by, lr.second)
                   for lr in self._layers])  # fmt: skip
         try:
@@ -2590,6 +2625,11 @@ class Trellis:
                     self._share[name[-1]] = share_mode(value)
                 elif name in ("x_scale", "y_scale"):
                     self._scales[name[0]], _ = _scale(value)
+                elif name in ("x_spacing", "y_spacing"):  # tick density: axis(spacing=)
+                    if value is None:
+                        self._spacing.pop(name[0], None)
+                    else:
+                        self._spacing[name[0]] = check_spacing(name[0], value)
                 elif name == "color":
                     self.color = value
                 elif name == "order":
@@ -2601,8 +2641,10 @@ class Trellis:
             (self._cols, self._direction, self._aspect_given, self._banked, self._height,
              self._panel_height,
              self._let_go, self._own_aspect, self._kept_orders, self._kept, share, scales,
-             reverse, orders, layers) = saved  # fmt: skip
+             reverse, orders, spacing, layers) = saved  # fmt: skip
             self._share, self._scales, self._reverse, self._orders = share, scales, reverse, orders
+            self._spacing.clear()
+            self._spacing.update(spacing)
             for lr, color, shape, dash_by, second in layers:
                 lr.color, lr.shape, lr.dash_by, lr.second = color, shape, dash_by, second
             self._changed()
@@ -2679,8 +2721,9 @@ class Trellis:
         return describe(self._layers, self._label, facets, rows, axes[0], axes[1])
 
     def _axis_format(self, axis: str, kind: AxisKind) -> str | None:
-        """An axis's format (``axis(format=)``), checked against what the axis holds."""
-        spec = self._formats.get(axis)
+        """An axis's format (``axis(format=)``, or a figure partner's: ``_axis_look``),
+        checked against what the axis holds."""
+        spec = self._axis_look(axis).get("format")
         if spec is None:
             return None
         if kind == "band":

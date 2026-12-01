@@ -118,6 +118,20 @@ its limits), the others take the new range. A figure inside a figure shares in i
 rows and columns, and a row of the outer figure that shares holds all of the inner
 figure's plots.
 
+Plots that share an axis read it alike too. An `axis()` setting that changes how the axis
+reads, given to one of them, the others take unless they give their own: its format,
+`spacing`, `every`, `ticks`, `minor`, `labels` with `angle`, and `period`. When several
+give one, the first in the figure's order decides. Where it goes (`panels`, `side`), its
+title and whether it is drawn stay each plot's own, and `code()` writes each plot's own
+settings alone:
+
+```python
+light = Trellis(cars.filter(pl.col("weight") < 3000)).points(x="weight", y="mpg") \
+    .axis("y", format=".1f", minor=True)
+heavy = Trellis(cars.filter(pl.col("weight") >= 3000)).points(x="weight", y="mpg")
+concat(light, heavy, share_y=True)  # both y axes: 20.0, 30.0, with minor ticks
+```
+
 Plots that share a range zoom together: zooming or panning one (the wheel, a drag, a box,
 two fingers) moves the others with it on that axis, and Reset in any of them brings them
 all back. In the notebook and in the saved page alike. Undo (u) takes back a plot's own
