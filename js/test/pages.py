@@ -307,7 +307,8 @@ def saved_links(out: Path) -> None:
 
 def layouts(out: Path) -> None:
     """Panels placed by a layout table, sized by their range, columns repeated as rows, a
-    paged wrap filled down its columns, axes hidden and ticks given (layout.mjs), each with
+    paged wrap filled down its columns, axes hidden, ticks given, labels angled or none and in
+    their periods (layout.mjs), each with
     figure.py's boxes at the widths the browser may lay it out at (``<name>.boxes.json``)."""
     import json
 
@@ -341,6 +342,10 @@ def layouts(out: Path) -> None:
         "ticks": Trellis(gapminder, wrap="region", cols=3, panel_height=120)
         .axis("y", ticks={40: "forty years", 60: "sixty", 80: "eighty years"})
         .axis("x", every=10, spacing=40).line(x="year", y="life_expect", group="country"),
+        "angled": Trellis(load("barley"), wrap="site", cols=3, panel_height=110)
+        .axis("x", angle=60).axis("y", labels="none").points(x="variety", y="yield"),
+        "periods": Trellis(weather, panel_height=160)
+        .axis("x", period=True, labels="every 2").line(x="date", y="temp_max", width=0.8),
     }  # fmt: skip
     for name, plot in plots.items():
         plot.save_html(out / f"{name}.html")

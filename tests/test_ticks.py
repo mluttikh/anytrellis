@@ -18,7 +18,7 @@ import pytest
 
 from anytrellis import Trellis
 from anytrellis.axes import time_step
-from anytrellis.figure import DAY, MIN_GAP, extended_step, figure_svg, ticks
+from anytrellis.figure import DAY, MIN_GAP, extended_step, figure_svg, period_ticks, ticks
 
 CASES = Path(__file__).parent.parent / "js" / "test" / "tick-cases.json"
 
@@ -74,14 +74,24 @@ def cases() -> list[dict[str, Any]]:
                 opts["given"] = sorted([lo + rnd.uniform(-0.5, 1.5) * span, lo + 0.3 * span,
                                         lo + rnd.uniform(0, 1) * span])  # fmt: skip
                 opts["given"] = [[v, f"t{k}"] for k, v in enumerate(opts["given"])]
+        if n % 7 == 3:
+            opts["nth"] = rnd.choice([2, 3])
+        if kind == "time" and n % 4 == 2:
+            opts["period"] = True
         origin = float(int(lo)) if kind == "time" else 0.0
         out.append({"kind": kind, "lo": lo - origin, "hi": hi - origin, "origin": origin,
                     "count": count, "pixels": pixels, **opts})  # fmt: skip
     for case in out:
-        case["want"] = [list(t) for t in ticks(
-            case["kind"], case["lo"], case["hi"], case["origin"], case["count"],
-            pixels=case["pixels"], every=case.get("every"), given=case.get("given"))]  # fmt: skip
+        case["want"] = [list(t) for t in placed(case)]
     return out
+
+
+def placed(case: dict[str, Any]) -> list[tuple[float, str]]:
+    """A case's ticks as figure.py places them (period: the labels in their periods)."""
+    place = period_ticks if case.get("period") else ticks
+    return place(case["kind"], case["lo"], case["hi"], case["origin"], case["count"],
+                 pixels=case["pixels"], every=case.get("every"), given=case.get("given"),
+                 nth=case.get("nth"))  # fmt: skip
 
 
 def test_the_browser_cases_are_figures() -> None:
@@ -92,9 +102,7 @@ def test_the_browser_cases_are_figures() -> None:
     assert len(saved) == len(cases())
     wrong = []
     for case in saved:
-        got = ticks(case["kind"], case["lo"], case["hi"], case["origin"], case["count"],
-                    pixels=case["pixels"], every=case.get("every"),
-                    given=case.get("given"))  # fmt: skip
+        got = placed(case)
         want = case["want"]
         same = len(got) == len(want) and all(
             label == w[1] and abs(v - w[0]) <= 1e-12 * max(1.0, abs(v), abs(w[0]))
