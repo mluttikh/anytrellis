@@ -606,7 +606,7 @@ class Trellis:
         width: float = 1.5,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Lines through the points of each series, sorted by x; or steps between them.
@@ -645,6 +645,7 @@ class Trellis:
                 columns), ``"include"``, ``"all"`` (every row in every panel) or
                 ``"exclude"`` (each panel shows the other panels' rows: grey context).
             tooltip: Columns shown on hover, besides x and y.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if step not in (None, *STEPS):
@@ -654,7 +655,7 @@ class Trellis:
         by = dash if isinstance(dash, str) else None
         pattern = [] if dash is None or isinstance(dash, str) else dash_units(dash, width)
         layer = Layer("line", name or self._name("line"), data, x, y, color, _names(group),
-                      facet, width=width, opacity=opacity, tooltip=list(tooltip),
+                      facet, width=width, opacity=opacity, **_tips(tooltip),
                       step=step, dash=pattern, dash_by=by, label=label)  # fmt: skip
         return self._add(layer)
 
@@ -672,7 +673,7 @@ class Trellis:
         opacity: float = 0.85,
         jitter: float = 0.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """A point per row.
@@ -705,6 +706,7 @@ class Trellis:
                 same value don't hide each other. Each row keeps its place from draw to draw.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if not 0 <= jitter <= 1:
@@ -716,7 +718,7 @@ class Trellis:
         by = size if isinstance(size, str) else None
         layer = Layer("points", name or self._name("points"), data, x, y, color, (),
                       facet, size=hi if by else float(size), opacity=opacity,
-                      tooltip=list(tooltip), jitter=float(jitter), shape=shape, size_by=by,
+                      **_tips(tooltip), jitter=float(jitter), shape=shape, size_by=by,
                       size_range=(lo, hi))  # fmt: skip
         return self._add(layer)
 
@@ -733,7 +735,7 @@ class Trellis:
         width: float = 0.8,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Bars from 0 to y at each x (categories, numbers or times); with a category y and
@@ -767,6 +769,7 @@ class Trellis:
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y (not with a summary: its bars
                 show their position, value and count).
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if stat not in BAR_STATS:
@@ -788,7 +791,7 @@ class Trellis:
                                  'bars(x=..., stat="count")')  # fmt: skip
             return self._add(Layer("bars", name or self._name("bars"), data, x, y, color, (),
                                    facet, opacity=opacity, position=position,
-                                   bar_width=width, tooltip=list(tooltip)))  # fmt: skip
+                                   bar_width=width, **_tips(tooltip)))  # fmt: skip
         if stat == "count" and (x is None) == (y is None):
             raise ValueError('bars(stat="count") counts the rows at each position: give x '
                              "(or y, for horizontal bars), not both")  # fmt: skip
@@ -815,7 +818,7 @@ class Trellis:
         position: Position = "stack",
         opacity: float = 0.8,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Filled areas under the line of each series, down to 0.
@@ -836,13 +839,14 @@ class Trellis:
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if position not in ("stack", "fill", "identity"):
             raise ValueError(f"position must be 'stack', 'fill' or 'identity', got {position!r}")
         return self._add(Layer("area", name or self._name("area"), data, x, y, color,
                                _names(group), facet, opacity=opacity, position=position,
-                               tooltip=list(tooltip)))  # fmt: skip
+                               **_tips(tooltip)))  # fmt: skip
 
     @recorded
     def band(
@@ -856,7 +860,7 @@ class Trellis:
         group: str | Sequence[str] | None = None,
         opacity: float = 0.3,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """A band between two lines: from ``ymin`` to ``ymax`` along x (a range, an
@@ -876,11 +880,12 @@ class Trellis:
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x, ymin and ymax.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         return self._add(Layer("band", name or self._name("band"), data, x, ymin, color,
                                _names(group), facet, opacity=opacity, y2=ymax,
-                               tooltip=list(tooltip)))  # fmt: skip
+                               **_tips(tooltip)))  # fmt: skip
 
     @recorded
     def smooth(
@@ -954,7 +959,7 @@ class Trellis:
         height: float = 1.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Rectangles: tiles centred on (x, y), one step of the data wide and high (a
@@ -976,12 +981,13 @@ class Trellis:
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y (a number colour: shown).
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if not (0 < width <= 1 and 0 < height <= 1):
             raise ValueError("width and height must be in (0, 1]")
         layer = Layer("rect", name or self._name("rect"), data, x, y, color, (), facet,
-                      opacity=opacity, bar_width=width, tooltip=list(tooltip), x2=x2, y2=y2,
+                      opacity=opacity, bar_width=width, **_tips(tooltip), x2=x2, y2=y2,
                       rect_height=height)  # fmt: skip
         return self._add(layer)
 
@@ -998,7 +1004,7 @@ class Trellis:
         width: float = 1.5,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """A line segment a row, from (x, y) to (x2, y2): ranges, changes from one value to
@@ -1019,12 +1025,13 @@ class Trellis:
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if x2 is None and y2 is None:
             raise ValueError("segments(): give x2, y2 or both (where each segment ends)")
         layer = Layer("segment", name or self._name("segment"), data, x, y, color, (), facet,
-                      width=width, opacity=opacity, tooltip=list(tooltip), x2=x2,
+                      width=width, opacity=opacity, **_tips(tooltip), x2=x2,
                       y2=y2)  # fmt: skip
         return self._add(layer)
 
@@ -1337,7 +1344,7 @@ class Trellis:
         size: float = 4.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Box plots: a box per position (and colour) in each panel, from the first to the
@@ -1362,6 +1369,7 @@ class Trellis:
             opacity: 0 to 1 (the box's fill is lighter).
             facet: As for ``line``.
             tooltip: Columns shown when hovering an outlier.
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         if position not in ("dodge", "identity"):
@@ -1373,7 +1381,7 @@ class Trellis:
         args = {"width": width, "whis": whis, "outliers": outliers}
         return self._add(Layer("box", name or self._name("box"), data, x, y, color, (), facet,
                                width=linewidth, size=size, opacity=opacity,
-                               position=position, tooltip=list(tooltip),
+                               position=position, **_tips(tooltip),
                                stat_args=args))  # fmt: skip
 
     @recorded
@@ -1485,7 +1493,7 @@ class Trellis:
         size: float = 3.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Violins: the values' distribution at each position (and colour) in each panel,
@@ -1517,6 +1525,7 @@ class Trellis:
             opacity: 0 to 1 (the fill is lighter).
             facet: As for ``line``.
             tooltip: Columns shown when hovering a value (``inner="points"``).
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         from anytrellis.stats import VIOLIN_INNER, VIOLIN_SCALES
@@ -1537,7 +1546,7 @@ class Trellis:
                 "cut": cut, "gridsize": gridsize}  # fmt: skip
         return self._add(Layer("violin", name or self._name("violin"), data, x, y, color, (),
                                facet, width=linewidth, size=size, opacity=opacity,
-                               position=position, tooltip=list(tooltip),
+                               position=position, **_tips(tooltip),
                                stat_args=args))  # fmt: skip
 
     @recorded
@@ -1562,7 +1571,7 @@ class Trellis:
         size: float = 6.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
-        tooltip: Sequence[str] = (),
+        tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
     ) -> Self:
         """Error bars: an interval at each position, with caps, and its centre as a point.
@@ -1603,6 +1612,7 @@ class Trellis:
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover (bars as given).
+                A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
         from anytrellis.stats import EXTENTS
@@ -1640,7 +1650,7 @@ class Trellis:
             args["x_columns"] = (xmin, xmax)
         return self._add(Layer("errorbar", name or self._name("errorbar"), data, x, y, color,
                                (), facet, width=linewidth, size=size, opacity=opacity,
-                               position=position, tooltip=list(tooltip),
+                               position=position, **_tips(tooltip),
                                stat_args=args))  # fmt: skip
 
     @recorded
@@ -4938,6 +4948,7 @@ class Trellis:
         spec_layer = _layer_spec(layer, geom, self._npanels, buffers, self._colors, x_origin,
                                  y_origin, self._plain[id(d.user)])  # fmt: skip
         spec_layer["tooltip"] = bool(_tooltip_columns(layer, table))
+        _tip_formats(layer, table)  # a format the column can't take: refused as it's drawn
         keys = self._keys.get(id(layer))
         spec_layer["link"] = (
             None if keys is None else buffers.add(keys[geom.rows].astype(np.uint32), "uint32")
@@ -5315,7 +5326,9 @@ class Trellis:
         if geom is None or not names:
             return []
         row = int(geom.rows[instance])
-        return [[self._label(name), _text(table.raw(name)[row])] for name in names]
+        formats = _tip_formats(layer, table)
+        return [[self._label(name), _tip_text(table.raw(name)[row], formats.get(name))]
+                for name in names]  # fmt: skip
 
 
 # ---- helpers ------------------------------------------------------------------------------
@@ -6249,9 +6262,76 @@ def _inline_tips(layer: Layer, table: Table, geom: Geometry, buffers: Buffers,
     if not names or table.n * len(names) > TIP_CELLS:
         return {}
     columns = [table.raw(name) for name in names]
-    values = [[_text(col[r]) for col in columns] for r in range(table.n)]
+    formats = _tip_formats(layer, table)
+    fmts = [formats.get(name) for name in names]
+    values = [[_tip_text(col[r], f) for col, f in zip(columns, fmts, strict=True)]
+              for r in range(table.n)]  # fmt: skip
     rows = buffers.add(geom.rows.astype(np.uint32), "uint32")
     return {"tips": {"names": [label(n) for n in names], "values": values}, "tip_rows": rows}
+
+
+def _tips(tooltip: Sequence[str] | Mapping[str, str | None]) -> dict[str, Any]:
+    """A mark's ``tooltip=`` as its layer holds it: the columns, in order, and the formats
+    given (a dict: column to a d3-format or strftime string, or None for as it is)."""
+    if isinstance(tooltip, str):
+        raise TypeError(f"tooltip= is a list of columns or a dict of column to format, got "
+                        f"{tooltip!r}; for one column: tooltip=[{tooltip!r}]")  # fmt: skip
+    if isinstance(tooltip, Mapping):
+        formats: dict[str, str] = {}
+        for name, spec in tooltip.items():
+            if spec is None:
+                continue
+            if not isinstance(spec, str):
+                raise TypeError(f"tooltip={{{name!r}: ...}}: a format is a string (a "
+                                f"d3-format or strftime string) or None, got {spec!r}")  # fmt: skip
+            if _number_format_error(spec) and ("%" not in spec or _time_format_error(spec)):
+                raise ValueError(f"tooltip={{{name!r}: {spec!r}}}: neither a d3-format "
+                                 "string (',.0f', '.2s', '$.2f') nor a strftime one "
+                                 "('%b %Y')")  # fmt: skip
+            formats[name] = spec
+        return {"tooltip": list(tooltip), "tooltip_formats": formats}
+    return {"tooltip": list(tooltip)}
+
+
+def _tip_formats(layer: Layer, table: Table) -> dict[str, Callable[[float], str]]:
+    """A layer's tooltip formats, by column, checked against what each column holds."""
+    out: dict[str, Callable[[float], str]] = {}
+    for name, spec in layer.tooltip_formats.items():
+        if name not in table:
+            continue
+        kind = table.column(name).kind
+        if kind == "time":
+            if "%" not in spec or _time_format_error(spec):
+                raise ValueError(f"tooltip={{{name!r}: {spec!r}}}: {name!r} holds times; give a "
+                                 "strftime string such as '%b %Y'")  # fmt: skip
+            out[name] = time_format(spec)
+        elif kind == "number":
+            if _number_format_error(spec):
+                raise ValueError(f"tooltip={{{name!r}: {spec!r}}}: {name!r} holds numbers; give "
+                                 "a d3-format string such as ',.0f'")  # fmt: skip
+            out[name] = number_format(spec)
+        else:
+            raise ValueError(f"tooltip={{{name!r}: {spec!r}}}: {name!r} holds categories, which "
+                             f"are written as they are; give None")  # fmt: skip
+    return out
+
+
+def _tip_text(value: Any, fmt: Callable[[float], str] | None) -> str:
+    """A tooltip's value: as its format writes it (a number, or a time as ms since 1970), a
+    missing one blank; without a format, as ``_text`` writes it."""
+    if fmt is None:
+        return _text(value)
+    if value is None:
+        return ""
+    if isinstance(value, np.datetime64):
+        return (
+            "" if np.isnat(value) else fmt(float(value.astype("datetime64[ms]").astype(np.int64)))
+        )
+    if isinstance(value, bool | np.bool_):
+        return _text(value)
+    if isinstance(value, int | float | np.integer | np.floating):
+        return "" if math.isnan(float(value)) else fmt(float(value))
+    return _text(value)
 
 
 def _tooltip_columns(layer: Layer, table: Table) -> list[str]:

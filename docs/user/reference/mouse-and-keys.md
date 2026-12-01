@@ -58,7 +58,8 @@ scrolls the page, the plot says that two fingers pan and zoom.
 Hovering a mark shows a tooltip. Its first line is the panel and the position along the
 axis: x, or y for bars along y. Then a row for each value: the mark's value, with a swatch
 of its colour, its colour column, and the `tooltip=` columns. Names are as `labels=` gives
-them and values as the axis formats them (`axis(format=)`).
+them and values as the axis formats them (`axis(format=)`); a `tooltip=` column as its
+format says (`tooltip={"pop": ".3s"}`).
 
 Over lines coloured by a category column, the tooltip lists every series at the x nearest
 the pointer, from top to bottom. The series nearest the pointer is in bold, and each one
