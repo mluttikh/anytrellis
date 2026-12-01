@@ -308,7 +308,8 @@ def saved_links(out: Path) -> None:
 def layouts(out: Path) -> None:
     """Panels placed by a layout table, sized by their range, columns repeated as rows, a
     paged wrap filled down its columns, axes hidden, ticks given, labels angled or none and in
-    their periods, minor ticks (layout.mjs), each with
+    their periods, minor ticks,
+    axes on either side, alternating, ticks alone and on every panel (layout.mjs), each with
     figure.py's boxes at the widths the browser may lay it out at (``<name>.boxes.json``)."""
     import json
 
@@ -348,11 +349,18 @@ def layouts(out: Path) -> None:
         .axis("x", period=True, labels="every 2").line(x="date", y="temp_max", width=0.8),
         "minor": Trellis(weather, panel_height=160)
         .axis("both", minor=True).line(x="date", y="temp_max", width=0.8),
+        "sides": Trellis(load("cars"), wrap="cylinders", cols=3, panel_height=120)
+        .axis("x", side="both").axis("y", side="right").points(x="weight", y="mpg"),
+        "alternate": Trellis(load("barley"), wrap="site", cols=3, panel_height=110)
+        .axis("both", panels="alternate").axis("x", angle=45).points(x="variety", y="yield"),
+        "inner": Trellis(load("cars"), wrap="cylinders", cols=3, panel_height=120)
+        .axis("x", panels="ticks").axis("y", panels="all").points(x="weight", y="mpg"),
     }  # fmt: skip
     for name, plot in plots.items():
         plot.save_html(out / f"{name}.html")
         spec, _ = plot._scene()
-        boxes = {w: [[b.index, b.rect.x, b.rect.y, b.rect.w, b.rect.h]
+        boxes = {w: [[b.index, b.rect.x, b.rect.y, b.rect.w, b.rect.h,
+                      [b.show_x, b.show_x_top, b.show_y, b.show_y_right, list(b.tick_edges)]]
                      for b in layout(spec, w).panels] for w in range(900, 1001)}  # fmt: skip
         (out / f"{name}.boxes.json").write_text(json.dumps(boxes))
 

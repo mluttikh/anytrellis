@@ -76,6 +76,8 @@ export function tween(lay: Layout, from: Map<number, Rect>, t: number): Layout {
       strip: box.strip && placeBy(box.strip, last, now),
       xAxis: box.xAxis && placeBy(box.xAxis, last, now),
       yAxis: box.yAxis && placeBy(box.yAxis, last, now),
+      xAxisTop: box.xAxisTop && placeBy(box.xAxisTop, last, now),
+      yAxisRight: box.yAxisRight && placeBy(box.yAxisRight, last, now),
     };
   });
   return { ...lay, panels, strips: [] };

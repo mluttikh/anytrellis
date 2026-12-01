@@ -42,7 +42,7 @@ const shown = () => page.evaluate(() => {
     strips: v.lay.strips.map((s) => s.label),
     panels: v.lay.panels.map((b) => {
       const p = v.spec.panels[b.index];
-      return { index: b.index, label: p.label, row: p.row, col: p.col, x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h };
+      return { index: b.index, label: p.label, row: p.row, col: p.col, x: b.rect.x, y: b.rect.y, w: b.rect.w, h: b.rect.h, edges: [b.showX, b.showXTop, b.showY, b.showYRight, b.tickEdges] };
     }),
   };
 });
@@ -62,6 +62,9 @@ function sameAsPython(name, lay) {
   const share = (rows) => rows.map((r) => r[3] / rows[0][3]);
   const off = Math.max(...share(got).map((v, i) => Math.abs(v - share(want)[i])));
   check(off < 0.02, `${name}: as wide as each other as figure.py's (${(off * 100).toFixed(1)}% apart at most)`);
+  // the same axes on the same edges, and ticks alone on the same others
+  const edges = JSON.stringify(lay.panels.map((b) => b.edges));
+  check(edges === JSON.stringify(want.map((w) => w[5])), `${name}: axes on the same edges as figure.py's`);
   const rank = (rows) => rows.map((r) => rows.filter((q) => q[1] < r[1] - 2).length);
   check(JSON.stringify(rank(got)) === JSON.stringify(rank(want)), `${name}: in figure.py's order left to right`);
 }
@@ -152,6 +155,13 @@ await open("minor");
 lay = await shown();
 sameAsPython("minor", lay);
 await page.screenshot({ path: join(out, `layout-minor-${tag}.png`) });
+// ---- axis(side=, panels=): over and right of the panels, in turn, ticks alone ------------
+for (const name of ["sides", "alternate", "inner"]) {
+  await open(name);
+  lay = await shown();
+  sameAsPython(name, lay);
+  await page.screenshot({ path: join(out, `layout-${name}-${tag}.png`) });
+}
 
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();

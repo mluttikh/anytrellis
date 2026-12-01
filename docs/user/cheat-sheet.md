@@ -101,6 +101,8 @@ t.axis("x", every=5)  # a tick every 5; a time axis: every="1 month", "2 weeks"
 t.axis("y", ticks={0: "none", 50: "half"})  # these ticks, or a list: [0, 25, 50]
 t.axis("x", labels="angle", angle=60)  # also "flat", "wrap", "none", "every 2"
 t.axis("y", minor=True)  # unlabelled ticks between the ticks; minor=4: in quarters
+t.axis("x", panels="all")  # every panel's axis; also "outer", "ticks", "alternate"
+t.axis("x", side="both")  # under and over the panels; y: "left", "right", "both"
 Trellis(weather).line(x="date", y="temp_max").axis("x", period=True)  # labels mid-month
 t.as_category("cylinders")  # read numbers as categories
 t.order("origin", ["USA", "Japan", "Europe"])  # levels in this order

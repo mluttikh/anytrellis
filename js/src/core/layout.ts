@@ -31,8 +31,14 @@ export interface PanelBox {
   /** The panel's index in spec.panels. */
   index: number;
   rect: Rect;
+  /** An x axis under it, a y axis left of it (ticks and labels). */
   showX: boolean;
   showY: boolean;
+  /** An x axis over it (between its strip and it), a y axis right of it (`axis(side=)`). */
+  showXTop: boolean;
+  showYRight: boolean;
+  /** Edges with the axis's ticks alone (`axis(panels="ticks")`), into the gap. */
+  tickEdges: Side[];
   /** A strip over the panel (a wrap's, or an opened panel's), and its label. */
   strip: Rect | null;
   label: string;
@@ -44,6 +50,38 @@ export interface PanelBox {
    * and pans one axis there. */
   xAxis: Rect | null;
   yAxis: Rect | null;
+  xAxisTop: Rect | null;
+  yAxisRight: Rect | null;
+}
+
+export type Side = "bottom" | "top" | "left" | "right";
+/** A panel's edge: its axis (ticks and labels), its ticks alone, or nothing. */
+export type Edge = "axis" | "ticks" | null;
+
+/** Whether column (x) or row (y) `k`'s axis goes on `side` (`axis(side=)`; with
+ * `panels="alternate"`, the first on the side given, the next on the other, and so on). */
+export function axisOn(spec: TrellisSpec, axis: "x" | "y", k: number, side: Side): boolean {
+  const ax = spec[axis];
+  const first = ax.side ?? (axis === "x" ? "bottom" : "left");
+  if (ax.panels === "alternate") return (k % 2 === 0) === (side === first);
+  return first === side || first === "both";
+}
+
+/** Each panel's edges (`axis(panels=, side=)`): an axis where its neighbour on that side is
+ * missing or has another scale (outer, as Observable Plot and lattice draw them), on every
+ * panel (all), or there and ticks alone elsewhere (ticks). */
+export function panelEdges(spec: TrellisSpec, panels: TrellisSpec["panels"], cell: (r: number, c: number) => number | undefined): Record<Side, Edge>[] {
+  return panels.map((p) => {
+    const edge = (axis: "x" | "y", side: Side, dr: number, dc: number): Edge => {
+      if (spec[axis].show === false || !axisOn(spec, axis, axis === "x" ? p.col : p.row, side)) return null;
+      const n = cell(p.row + dr, p.col + dc);
+      const g = axis === "x" ? "xg" : "yg";
+      const mode = spec[axis].panels ?? "outer";
+      if (n === undefined || panels[n][g] !== p[g] || mode === "all") return "axis";
+      return mode === "ticks" ? "ticks" : null;
+    };
+    return { bottom: edge("x", "bottom", 1, 0), top: edge("x", "top", -1, 0), left: edge("y", "left", 0, -1), right: edge("y", "right", 0, 1) };
+  });
 }
 
 export interface Strip {
@@ -265,34 +303,41 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   panels.forEach((p, i) => at.set(`${p.row},${p.col}`, i));
   const cell = (r: number, c: number): number | undefined => at.get(`${r},${c}`);
 
-  const showX = panels.map((p) => {
-    const below = cell(p.row + 1, p.col);
-    return spec.x.show !== false && (below === undefined || panels[below].xg !== p.xg);
-  });
-  const showY = panels.map((p) => {
-    const left = cell(p.row, p.col - 1);
-    return spec.y.show !== false && (left === undefined || panels[left].yg !== p.yg);
-  });
+  const edges = panelEdges(spec, panels, cell);
+  const showX = edges.map((e) => e.bottom === "axis");
+  const showY = edges.map((e) => e.left === "axis");
+  const showTop = edges.map((e) => e.top === "axis");
+  const showRight = edges.map((e) => e.right === "axis");
 
   // y labels' width per column, from the ticks of the panels that draw a y axis; not those
-  // with an empty cell on their left, whose labels go in that cell
+  // with an empty cell on their left (right), whose labels go in that cell
   const yLabelWidth = panels.map((p, i) => (showY[i] ? yLabelsWidth(spec, p.y, opts, null) : 0));
+  const yRightLabel = panels.map((p, i) => (showRight[i] ? yLabelsWidth(spec, p.y, opts, null) : 0));
   const yAxisWidth = new Array<number>(cols).fill(0);
+  const yRightWidth = new Array<number>(cols).fill(0);
   const yGutters = () => {
     yAxisWidth.fill(0);
+    yRightWidth.fill(0);
     panels.forEach((p, i) => {
-      if (!showY[i] || (p.col > 0 && cell(p.row, p.col - 1) === undefined)) return;
-      yAxisWidth[p.col] = Math.max(yAxisWidth[p.col], yLabelWidth[i]);
+      if (showY[i] && !(p.col > 0 && cell(p.row, p.col - 1) === undefined)) yAxisWidth[p.col] = Math.max(yAxisWidth[p.col], yLabelWidth[i]);
+      if (showRight[i] && !(p.col < cols - 1 && cell(p.row, p.col + 1) === undefined)) yRightWidth[p.col] = Math.max(yRightWidth[p.col], yRightLabel[i]);
     });
   };
   yGutters();
   let xAxisHeight = fs + TICK + 6;
   let xLabels: XLabels = "flat";
   const rowHasX = new Array<boolean>(rows).fill(false);
+  const rowHasTop = new Array<boolean>(rows).fill(false);
   panels.forEach((p, i) => {
     if (showX[i] && (p.row === rows - 1 || cell(p.row + 1, p.col) !== undefined)) rowHasX[p.row] = true;
+    if (showTop[i]) rowHasTop[p.row] = true;
   });
-  if (pages) rowHasX[rows - 1] = true; // a short last page keeps the full pages' height
+  if (pages) {
+    // a short last page keeps the full pages' height
+    const anyCol = (side: Side): boolean => Array.from({ length: cols }, (_, c) => axisOn(spec, "x", c, side)).some(Boolean);
+    if (anyCol("bottom")) rowHasX[rows - 1] = true;
+    if (spec.x.show !== false && anyCol("top")) rowHasTop[0] = true;
+  }
 
   const stripH = Math.round(fs * 1.5 + 4);
   const nested = grid.strips !== "joined";
@@ -324,19 +369,21 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   const frame = opts.frame ?? null;
   const leftMost = 4 + yTitle.w;
   let left = leftMost;
-  const right = frame ? Math.max(10, frame.right - rightStrip - (rightStrip ? GAP : 0)) : 10;
+  let right = 10;
   const top = Math.max(6 + titleH + yTitle.h, frame ? frame.top - topStrip - wrapStrip : 0);
   const bottom = 4 + xTitleH;
   const lineUp = (): void => {
     if (frame) left = Math.max(leftMost, frame.left - yAxisWidth[0]);
+    if (frame) right = Math.max(10, frame.right - rightStrip - (rightStrip ? GAP : 0) - yRightWidth[cols - 1]);
   };
   lineUp();
 
-  let axisRows = rowHasX.reduce((a, b) => a + (b ? xAxisHeight : 0), 0);
+  const axisRowsOf = (h: number): number => rowHasX.reduce((a, b, r) => a + (b ? h : 0) + (rowHasTop[r] ? h : 0), 0);
+  let axisRows = axisRowsOf(xAxisHeight);
   const shape = panelShape(spec);
   // the width the panels share
   const freeWidth = (): number => {
-    const gutters = yAxisWidth.reduce((a, b) => a + b, 0);
+    const gutters = yAxisWidth.reduce((a, b) => a + b, 0) + yRightWidth.reduce((a, b) => a + b, 0);
     return opts.width - left - right - gutters - (cols - 1) * GAP - rightStrip - (rightStrip ? GAP : 0);
   };
   const panelSize = (): [number, number] => {
@@ -379,6 +426,7 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   let [colW, rowH] = sizes(pw, ph);
   panels.forEach((p, i) => {
     if (showY[i]) yLabelWidth[i] = Math.max(yLabelWidth[i], yLabelsWidth(spec, p.y, opts, rowH[p.row]));
+    if (showRight[i]) yRightLabel[i] = Math.max(yRightLabel[i], yLabelsWidth(spec, p.y, opts, rowH[p.row]));
   });
   yGutters();
   lineUp();
@@ -389,7 +437,7 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   const bandsW = spec.space?.x && spec.x.levels ? (pw * cols * spec.x.levels.length) / colSpan.reduce((a, b) => a + b, 0) : pw;
   ({ mode: xLabels, height: xAxisHeight } = xLabelMode(spec, bandsW, opts));
   if (xLabels !== "flat") {
-    axisRows = rowHasX.reduce((a, b) => a + (b ? xAxisHeight : 0), 0);
+    axisRows = axisRowsOf(xAxisHeight);
     [pw, ph] = panelSize();
     [colW, rowH] = sizes(pw, ph);
   }
@@ -407,17 +455,19 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   for (let c = 0; c < cols; c++) {
     x += yAxisWidth[c];
     colX.push(x);
-    x += colW[c] + GAP;
+    x += colW[c] + yRightWidth[c] + GAP;
   }
   const rowY: number[] = [];
   let y = top + topStrip;
   for (let r = 0; r < rows; r++) {
-    y += wrapStrip;
+    y += wrapStrip + (rowHasTop[r] ? xAxisHeight : 0);
     rowY.push(y);
     y += rowH[r] + (rowHasX[r] ? xAxisHeight : 0) + GAP;
   }
   const plotBottom = y - GAP;
-  const plotRight = colX[cols - 1] + colW[cols - 1];
+  const plotRight = colX[cols - 1] + colW[cols - 1] + yRightWidth[cols - 1];
+  // a row's top axes: between its strips and its panels
+  const topOf = (r: number): number => (rowHasTop[r] ? xAxisHeight : 0);
 
   const boxes: PanelBox[] = panels.map((p, i) => {
     const pw = colW[p.col];
@@ -428,11 +478,16 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
       rect,
       showX: showX[i],
       showY: showY[i],
+      showXTop: showTop[i],
+      showYRight: showRight[i],
+      tickEdges: (["bottom", "top", "left", "right"] as Side[]).filter((s) => edges[i][s] === "ticks"),
       // a wrap's own strip: its innermost level's (the outer levels': strips over it)
-      strip: wrapStrip ? { x: rect.x, y: rect.y - stripH, w: pw, h: stripH - 1 } : null,
+      strip: wrapStrip ? { x: rect.x, y: rect.y - topOf(p.row) - stripH, w: pw, h: stripH - 1 } : null,
       label: own ? (p.strip ?? p.label) : wrapDepth > 1 ? p.keys[p.keys.length - 1] : p.label,
       xAxis: showX[i] ? { x: rect.x, y: rect.y + ph, w: pw, h: xAxisHeight } : null,
       yAxis: showY[i] ? { x: rect.x - yLabelWidth[i], y: rect.y, w: yLabelWidth[i], h: ph } : null,
+      xAxisTop: showTop[i] ? { x: rect.x, y: rect.y - xAxisHeight, w: pw, h: xAxisHeight } : null,
+      yAxisRight: showRight[i] ? { x: rect.x + pw, y: rect.y, w: yRightLabel[i], h: ph } : null,
     };
   });
 
@@ -473,7 +528,7 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
         for (const [k, a, b] of nest(keys, wrapDepth - 1)) {
           const x0 = colX[inRow[run[a]].col];
           const x1 = colX[inRow[run[b]].col] + colW[inRow[run[b]].col];
-          strips.push({ rect: { x: x0, y: rowY[r] - wrapStrip + k * stripH, w: x1 - x0, h: stripH - 1 }, label: keys[a][k], vertical: false, side: "top", span: b > a });
+          strips.push({ rect: { x: x0, y: rowY[r] - topOf(r) - wrapStrip + k * stripH, w: x1 - x0, h: stripH - 1 }, label: keys[a][k], vertical: false, side: "top", span: b > a });
         }
       }
     }
@@ -486,7 +541,7 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
     const used = panels.filter((p) => p.row === last).reduce((a, p) => Math.max(a, p.col + 1), 0);
     if (used > 0 && used < cols) {
       const sx = colX[used] - yAxisWidth[used] + 8;
-      const sy = last > 0 ? rowY[last - 1] + rowH[last - 1] + xAxisHeight + GAP : rowY[last] - wrapStrip;
+      const sy = last > 0 ? rowY[last - 1] + rowH[last - 1] + xAxisHeight + GAP : rowY[last] - topOf(last) - wrapStrip;
       const sb = rowY[last] + rowH[last];
       if (plotRight - sx >= 60 && sb - sy >= 30) spare = { x: sx, y: sy, w: plotRight - sx, h: sb - sy };
     }
@@ -551,26 +606,35 @@ function focusLayout(spec: TrellisSpec, opts: LayoutOptions, index: number): Omi
   const total = opts.height ?? 360;
   const { mode: xLabels, height: xLabelsHeight } = xLabelMode(spec, opts.width - left - right - yLabelsWidth(spec, p.y, opts, null), opts);
   const xAxisHeight = spec.x.show === false ? 0 : xLabelsHeight;
-  const most = Math.max(MIN_PANEL, Math.floor(total - top - stripH - xAxisHeight - bottom - 2));
+  // its axes on the sides given (alternate: the first's)
+  const shown = (axis: "x" | "y", side: Side): boolean => spec[axis].show !== false && axisOn(spec, axis, 0, side);
+  const [xb, xt, yl, yr] = [shown("x", "bottom"), shown("x", "top"), shown("y", "left"), shown("y", "right")];
+  const topH = xt ? xAxisHeight : 0;
+  const bottomH = xt && !xb ? 0 : xAxisHeight;
+  const leftW = (h: number | null): number => (yr && !yl ? 0 : yLabelsWidth(spec, p.y, opts, h));
+  const rightW = (h: number | null): number => (yr ? yLabelsWidth(spec, p.y, opts, h) : 0);
+  const most = Math.max(MIN_PANEL, Math.floor(total - top - stripH - topH - bottomH - bottom - 2));
   let h = most;
-  let yW = yLabelsWidth(spec, p.y, opts, h);
-  let w = Math.max(MIN_PANEL, opts.width - left - yW - right);
+  let yW = leftW(h);
+  let yRW = rightW(h);
+  let w = Math.max(MIN_PANEL, opts.width - left - yW - yRW - right);
   let shift = 0;
   const shape = panelShape(spec);
   if (shape) {
     // the panel's shape, as large as fits the height given: on the whole width, or
     // narrower and centred
     const fit = (): void => {
-      const room = Math.max(MIN_PANEL, opts.width - left - yW - right);
+      const room = Math.max(MIN_PANEL, opts.width - left - yW - yRW - right);
       [w, h] = room * shape <= most ? [room, Math.max(MIN_PANEL, Math.floor(room * shape))] : [Math.max(MIN_PANEL, Math.floor(most / shape)), most];
       shift = Math.max(0, Math.floor((room - w) / 2));
     };
     fit();
-    yW = yLabelsWidth(spec, p.y, opts, h); // the ticks the panel's height draws
+    yW = leftW(h); // the ticks the panel's height draws
+    yRW = rightW(h);
     fit();
   }
-  const rect = { x: left + shift + yW, y: top + stripH, w, h };
-  const plotBottom = rect.y + h + xAxisHeight;
+  const rect = { x: left + shift + yW, y: top + stripH + topH, w, h };
+  const plotBottom = rect.y + h + bottomH;
   return {
     width: opts.width,
     height: Math.ceil(plotBottom + bottom + 2),
@@ -578,12 +642,17 @@ function focusLayout(spec: TrellisSpec, opts: LayoutOptions, index: number): Omi
       {
         index,
         rect,
-        showX: spec.x.show !== false,
-        showY: spec.y.show !== false,
+        showX: xb,
+        showY: yl,
+        showXTop: xt,
+        showYRight: yr,
+        tickEdges: [],
         strip: { x: rect.x, y: top, w, h: stripH - 1 },
         label: p.strip ?? panelName(spec, index),
-        xAxis: { x: rect.x, y: rect.y + h, w, h: xAxisHeight },
+        xAxis: { x: rect.x, y: rect.y + h, w, h: bottomH },
         yAxis: { x: rect.x - yW, y: rect.y, w: yW, h },
+        xAxisTop: xt ? { x: rect.x, y: rect.y - topH, w, h: topH } : null,
+        yAxisRight: yr ? { x: rect.x + w, y: rect.y, w: yRW, h } : null,
       },
     ],
     strips: [],

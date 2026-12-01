@@ -30,12 +30,15 @@ from anytrellis.axes import (
     check_every,
     check_labels,
     check_minor,
+    check_panels,
     check_period,
+    check_side,
     check_spacing,
     check_ticks,
     every_spec,
     labels_spec,
     minor_spec,
+    placement_spec,
     ticks_spec,
 )
 from anytrellis.channels import DASHES, SIZE_RANGE, Channels, dash_units, shape_code
@@ -454,6 +457,10 @@ class Trellis:
         """An axis's ticks (``axis(ticks=)``), as given: values, or values to labels."""
         self._minor: dict[str, Any] = {}
         """An axis's minor ticks (``axis(minor=)``): True, False or a number of parts."""
+        self._panels: dict[str, Any] = {}
+        """Which panels draw an axis (``axis(panels=)``)."""
+        self._side: dict[str, Any] = {}
+        """Where an axis goes (``axis(side=)``)."""
         self._labels: dict[str, Any] = {}
         """How an axis's labels are set (``axis(labels=)``); absent: as they fit."""
         self._angle: dict[str, Any] = {}
@@ -1787,6 +1794,8 @@ class Trellis:
         labels: str | None = None,
         angle: float | str | None = None,
         period: bool | str | None = None,
+        panels: str | None = None,
+        side: str | None = None,
         title: str | None = None,
         show: bool | None = None,
         reset: bool = False,
@@ -1806,6 +1815,8 @@ class Trellis:
         t.axis("x", every="1 month")           # a tick each month; every=5: each 5
         t.axis("y", ticks=[0, 50, 100])        # these ticks, or {50: "target"}
         t.axis("y", minor=True)                # unlabelled ticks between them
+        t.axis("x", panels="all")              # an x axis under every panel
+        t.axis("x", side="both")               # under the panels and over them
         t.axis("x", title="Weight (lb)")       # or "" for none
         t.axis("x", show=False)                # no x axis: neither ticks nor title
         t.axis("y", reset=True)                # y as it starts
@@ -1867,6 +1878,15 @@ class Trellis:
             period: ``True``: a time x axis's labels in the middle of their periods (a
                 month's name under its month, a day's under its day), the ticks between
                 them marking where each starts.
+            panels: Which panels draw the axis: ``"outer"`` (those on the plot's edge or
+                next to an empty cell or another scale, as it starts), ``"ticks"`` (those,
+                and the ticks alone on the others' inner edges), ``"all"`` (every panel)
+                or ``"alternate"`` (the outer ones, columns' x axes in turn under and over
+                the panels, rows' y axes left and right, so wide labels get twice the
+                room). Free and sliced scales draw every panel's: each has its own.
+            side: Where: x ``"bottom"``, ``"top"`` (between the strips and the panels) or
+                ``"both"``; y ``"left"``, ``"right"`` or ``"both"``. With
+                ``panels="alternate"``, the side the first goes on.
             title: Its title (default: the column's label or name; a time axis has none
                 in every theme but classic); ``""``: none.
             show: ``False``: no axis at all (ticks, labels, title), its room given to the
@@ -1878,7 +1898,7 @@ class Trellis:
         before = self._axis_state()
         try:
             self._set_axis(axis, limits, scale, format, share, spacing, every, ticks, minor,
-                           labels, angle, period, title, show, reset)  # fmt: skip
+                           labels, angle, period, panels, side, title, show, reset)  # fmt: skip
         except Exception:
             self._axis_restore(before)  # all or nothing
             raise
@@ -1896,11 +1916,13 @@ class Trellis:
     def _axis_settings(self) -> list[dict[str, Any]]:
         return [self._limits, self._scales, self._reverse, self._formats, self._share,
                 self._spacing, self._every, self._ticks, self._minor, self._labels,
-                self._angle, self._period, self._titles, self._shown]  # fmt: skip
+                self._angle, self._period, self._panels, self._side, self._titles,
+                self._shown]  # fmt: skip
 
     def _set_axis(self, axis: str, limits: Any, scale: Any, format: Any, share: Any,
                   spacing: Any, every: Any, ticks: Any, minor: Any, labels: Any, angle: Any,
-                  period: Any, title: Any, show: Any, reset: bool) -> None:  # fmt: skip
+                  period: Any, panels: Any, side: Any, title: Any, show: Any,
+                  reset: bool) -> None:  # fmt: skip
         for name in ("x", "y") if axis == "both" else (axis,):
             if reset:
                 self._axis_reset(name)
@@ -1922,6 +1944,8 @@ class Trellis:
                 (self._labels, labels, check_labels),
                 (self._angle, angle, check_angle),
                 (self._period, period, check_period),
+                (self._panels, panels, check_panels),
+                (self._side, side, check_side),
             )
             for setting, value, check in settings:
                 off = setting is self._period and value is False  # period=False: as it starts
@@ -1933,6 +1957,7 @@ class Trellis:
                 raise ValueError(f"axis({name!r}, every=...): a log axis's ticks are its "
                                  "decades, not even steps; choose them with "
                                  "ticks=[...]")  # fmt: skip
+            placement_spec(name, self._panels.get(name), self._side.get(name))  # refused here
             if title is not None:
                 if not isinstance(title, str):
                     raise TypeError(f"axis(title=...) is a string, got {title!r}")
@@ -1956,7 +1981,7 @@ class Trellis:
         self._titles[axis] = None
         self._shown[axis] = True
         for setting in (self._spacing, self._every, self._ticks, self._minor, self._labels,
-                        self._angle, self._period):  # fmt: skip
+                        self._angle, self._period, self._panels, self._side):  # fmt: skip
             setting.pop(axis, None)
 
     def _set_limits(self, axis: str, value: Any) -> None:
@@ -2007,7 +2032,8 @@ class Trellis:
         for key, setting in (("spacing", self._spacing), ("every", self._every),
                              ("ticks", self._ticks), ("minor", self._minor),
                              ("labels", self._labels),
-                             ("angle", self._angle), ("period", self._period)):  # fmt: skip
+                             ("angle", self._angle), ("period", self._period),
+                             ("panels", self._panels), ("side", self._side)):  # fmt: skip
             if axis in setting:
                 out[key] = setting[axis]
         if self._titles[axis] is not None:
@@ -2110,6 +2136,7 @@ class Trellis:
         out.update(minor_spec(axis, kind, self._minor.get(axis)))
         out.update(labels_spec(axis, kind, self._labels.get(axis), self._angle.get(axis),
                                self._period.get(axis, False)))  # fmt: skip
+        out.update(placement_spec(axis, self._panels.get(axis), self._side.get(axis)))
         return out
 
     def _share_format(self, axis: str) -> str | None:
