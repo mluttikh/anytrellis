@@ -1,10 +1,10 @@
-"""Shape, size, dash and opacity: columns drawn as a point's shape or size, a line's
-dash, or a mark's opacity.
+"""Shape, size, dash, opacity and width: columns drawn as a point's shape or size, a
+line's dash or width, or a mark's opacity.
 
 Each is a scale shared by column name across the layers, as colours are: a category
 column's levels get a shape or a dash each, in order (cycling when there are more levels
 than shapes or dashes); a number column's values a point's size, by area, or a mark's
-opacity, in proportion. The browser draws them from codes and factors per instance
+opacity or a line's width, in proportion. The browser draws them from codes and factors per instance
 (scene.ts), and ``figure.py`` alike.
 """
 
@@ -42,6 +42,9 @@ SIZE_RANGE = (2.0, 14.0)
 
 OPACITY_RANGE = (0.15, 1.0)
 """An opacity column's faintest and most opaque marks."""
+
+WIDTH_RANGE = (0.5, 5.0)
+"""A width column's thinnest and thickest lines (CSS px)."""
 
 
 def _plural(kind: str) -> str:
@@ -98,6 +101,16 @@ def opacity_factors(values: np.ndarray, lo: float, hi: float, faintest: float,
     return np.where(np.isfinite(values), faintest + (most - faintest) * t, faintest)
 
 
+def width_factors(values: np.ndarray, lo: float, hi: float, thinnest: float,
+                  thickest: float) -> np.ndarray:  # fmt: skip
+    """Each value's line width, in proportion from ``thinnest`` to ``thickest``, as a
+    share of the thickest; a missing value the thinnest (drawn, not left out)."""
+    span = hi - lo
+    t = np.clip((values - lo) / span, 0, 1) if span > 0 else np.full(len(values), 1.0)
+    width = np.where(np.isfinite(values), thinnest + (thickest - thinnest) * t, thinnest)
+    return (width / thickest).astype(np.float32)
+
+
 def alpha_bytes(opacity: np.ndarray) -> np.ndarray:
     """Opacities (0 to 1) as the bytes the marks' colours are multiplied by."""
     return np.round(np.clip(opacity, 0, 1) * 255).astype(np.uint8)
@@ -140,6 +153,10 @@ class Channels:
         """An opacity column's range."""
         self.opacity_span: dict[str, tuple[float, float]] = {}
         """An opacity column's faintest and most opaque marks."""
+        self.widths: dict[str, tuple[float, float]] = {}
+        """A width column's range."""
+        self.width_px: dict[str, tuple[float, float]] = {}
+        """A width column's thinnest and thickest lines (px)."""
         for layer in layers:
             table = table_of(layer)
             for kind, name in (("shape", layer.shape), ("dash", layer.dash_by)):
@@ -173,6 +190,13 @@ class Channels:
                 lo, hi = layer.opacity_range
                 self.opacity_span[name] = (min(a, lo), max(b, hi))
                 self._swatch("opacity", name, layer, table)
+            name = layer.width_by
+            if name is not None:
+                self._number("width", name, layer, table, self.widths, "draws lines' widths")
+                a, b = self.width_px.get(name, (np.inf, -np.inf))
+                lo, hi = layer.width_range
+                self.width_px[name] = (min(a, lo), max(b, hi))
+                self._swatch("width", name, layer, table)
 
     @staticmethod
     def _number(kind: str, name: str, layer: Layer, table: Table,
@@ -208,7 +232,8 @@ class Channels:
         return (tuple((k, tuple(v)) for k, v in self.shapes.items()),
                 tuple((k, tuple(v)) for k, v in self.dashes.items()),
                 tuple(self.sizes.items()), tuple(self.size_px.items()),
-                tuple(self.opacities.items()), tuple(self.opacity_span.items()))  # fmt: skip
+                tuple(self.opacities.items()), tuple(self.opacity_span.items()),
+                tuple(self.widths.items()), tuple(self.width_px.items()))  # fmt: skip
 
     def paint(self, layer: Layer, table: Table, geom: Geometry) -> None:
         """Each instance's shape, size and dash from the layer's columns."""
@@ -227,6 +252,18 @@ class Channels:
             lo, hi = self.opacities.get(name, (0.0, 1.0))
             values = table.column(name).values[geom.rows].astype(np.float64)
             geom.alphas = alpha_bytes(opacity_factors(values, lo, hi, *layer.opacity_range))
+        name = layer.width_by
+        if name is not None and name in table:
+            lo, hi = self.widths.get(name, (0.0, 1.0))
+            column = table.column(name).values.astype(np.float64)
+            values = column[geom.rows]
+            if geom.rows_end is not None:  # a segment's: its two ends' mean (or the one there)
+                end = column[geom.rows_end]
+                both = np.isfinite(values) & np.isfinite(end)
+                values = np.where(both, (values + end) / 2, np.where(np.isfinite(values),
+                                                                     values, end))  # fmt: skip
+            # a share of the layer's thickest (its spec's width)
+            geom.widths = width_factors(values, lo, hi, *layer.width_range)
 
     @staticmethod
     def _codes(table: Table, name: str, scale: dict[str, list[str]], n: int) -> np.ndarray:
@@ -277,6 +314,15 @@ class Channels:
             out.append({"title": name, "kind": "opacity",
                         "labels": [size_label(v) for v in values],
                         "opacities": [round(float(a), 3) for a in alphas],
+                        "colors": [swatch] * len(values)})  # fmt: skip
+        for name, (lo, hi) in self.widths.items():
+            thinnest, thickest = self.width_px[name]
+            values = size_breaks(lo, hi)
+            factors = width_factors(np.array(values), lo, hi, thinnest, thickest)
+            swatch = self._color("width", name, color_of)
+            out.append({"title": name, "kind": "width",
+                        "labels": [size_label(v) for v in values],
+                        "widths": [round(float(f) * thickest * scale, 3) for f in factors],
                         "colors": [swatch] * len(values)})  # fmt: skip
         return out
 

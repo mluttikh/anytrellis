@@ -2,7 +2,8 @@
 //
 // An instance is two points (a, b) and a colour. Drawn as a rectangle (KIND_RECT) it fills
 // the box between a and b (bars); drawn as a capsule (KIND_CAPSULE) it is the segment a-b
-// with round ends, `halfWidth` px either side (a line segment; a point when a == b). Drawn
+// with round ends, `halfWidth` px either side (a line segment; a point when a == b), or with
+// a `base`, that times its second value (a width column's segment; 0: `halfWidth`). Drawn
 // as a trapezoid (KIND_TRAP: areas) it fills from the segment a-b down (or up) to the
 // set's `base`: y at a and at b, so the sides are vertical. Drawn as a point (KIND_POINT) it
 // is a shape at a, its `base` holding the shape's code (channels.ts: SHAPES) and its size

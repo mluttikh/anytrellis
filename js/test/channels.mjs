@@ -1,6 +1,6 @@
-// Shapes, sizes, dashes and opacity on save_html pages: legends that draw them, a hovered
-// point's ring as big as the point, dashes with gaps on screen, marks of their own
-// opacity, and exported SVGs that keep them.
+// Shapes, sizes, dashes, opacity and line widths on save_html pages: legends that draw
+// them, a hovered point's ring as big as the point, dashes with gaps on screen, marks of
+// their own opacity, lines of their own width, and exported SVGs that keep them.
 //   node test/channels.mjs <pages dir> [screenshot dir] [renderer]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -136,6 +136,48 @@ const fadedSvg = await exportSvg("opacity");
 const opacities = new Set([...fadedSvg.matchAll(/(?:fill|stroke)-opacity="([\d.]+)"/g)].map((m) => m[1]));
 check(opacities.size > 10, `the exported SVG keeps each mark's opacity (${opacities.size} of them)`);
 await page.screenshot({ path: join(out, `channels-opacity-${tag}.png`) });
+
+// ---- line widths ---------------------------------------------------------------------------
+await open("weighted.html");
+const thick = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const w = v.views[0];
+  const layer = v.scene.layers[0];
+  const out = { radii: [...new Set(layer.radii ?? [])], webgpu: v.renderer.kind === "webgpu", thin: 0, thick: 0 };
+  if (out.webgpu) return out;
+  const marks = v.renderer.canvas;
+  const copy = document.createElement("canvas");
+  copy.width = marks.width;
+  copy.height = marks.height;
+  const ctx = copy.getContext("2d");
+  ctx.drawImage(marks, 0, 0);
+  // the most rows of ink in a column about a line's y, over its run (CSS px)
+  const across = (y) => {
+    const cy = Math.round((w.map.oy + y * w.map.sy) * v.dpr);
+    const x0 = Math.round((w.map.ox + 10 * w.map.sx) * v.dpr);
+    const x1 = Math.round((w.map.ox + 90 * w.map.sx) * v.dpr);
+    const half = Math.round(12 * v.dpr);
+    const d = ctx.getImageData(x0, cy - half, x1 - x0, 2 * half + 1).data;
+    let most = 0;
+    for (let x = 0; x < x1 - x0; x++) {
+      let ink = 0;
+      for (let r = 0; r <= 2 * half; r++) ink += d[(r * (x1 - x0) + x) * 4 + 3] > 100 ? 1 : 0;
+      most = Math.max(most, ink);
+    }
+    return most / v.dpr;
+  };
+  out.thin = across(1);
+  out.thick = across(2);
+  return out;
+});
+check(thick.radii.length === 2 && Math.abs(Math.min(...thick.radii) - 0.5) < 1e-6 && Math.abs(Math.max(...thick.radii) - 4) < 1e-6, `each segment its own width: half-widths ${JSON.stringify(thick.radii)} px`);
+if (!thick.webgpu) check(thick.thin <= 2 && thick.thick >= 7 && thick.thick <= 9, `drawn so: the thin line ${thick.thin} px across, the thick dashed one ${thick.thick} px`);
+const lines = await page.$$eval(".atr-legend-group", (gs) => gs.map((g) => g.querySelectorAll("canvas.atr-glyph").length));
+check(lines.length === 2 && lines[1] === 5, `a legend of lines of the widths (${JSON.stringify(lines)})`);
+const weighted = await exportSvg("widths");
+const strokes = new Set([...weighted.matchAll(/stroke-width="([\d.]+)"/g)].map((m) => Number(m[1])));
+check(strokes.has(1) && strokes.has(8), `the exported SVG keeps each line's width (${[...strokes].sort((a, b) => a - b).join(", ")})`);
+await page.screenshot({ path: join(out, `channels-widths-${tag}.png`) });
 
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();

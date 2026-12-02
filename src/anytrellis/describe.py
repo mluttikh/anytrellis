@@ -130,12 +130,13 @@ def facet_phrase(
 
 
 def _channels(layers: Sequence[Layer], label: Callable[[str], str]) -> str:
-    """What the colour, shape, dash, size and opacity columns are, together where they're
-    one."""
+    """What the colour, shape, dash, size, opacity and width columns are, together where
+    they're one."""
     by: dict[str, list[str]] = {}
     for lr in layers:
         for verb, name in (("coloured", lr.color), ("shaped", lr.shape), ("dashed", lr.dash_by),
-                           ("sized", lr.size_by), ("faded", lr.opacity_by)):  # fmt: skip
+                           ("sized", lr.size_by), ("faded", lr.opacity_by),
+                           ("weighted", lr.width_by)):  # fmt: skip
             if name is None or (verb == "coloured" and name.startswith("#")):
                 continue
             verbs = by.setdefault(name, [])

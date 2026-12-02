@@ -128,8 +128,10 @@ export interface MarkLayerSpec {
   /** Panel p holds instances starts[p] .. starts[p + 1]. */
   starts: BufferRef;
   color: ColorSpec;
-  /** Line width (px). */
+  /** Line width (px); a width column's thickest. */
   width: number;
+  /** A width column's lines: each segment's width as a share of `width` (float32). */
+  widths?: BufferRef | null;
   /** Point diameter (px). */
   size: number;
   opacity: number;
@@ -238,8 +240,9 @@ export interface LegendSpec {
   /** category: an entry per level; number: a gradient; bins: a stepped number scale's
    * ranges as entries (labels written in Python); shape, dash: a shape or dash column's
    * levels; size: a size column's values, as points; opacity: an opacity column's
-   * values, as squares of their opacity (`opacities`). */
-  kind: "category" | "number" | "bins" | "shape" | "dash" | "size" | "opacity";
+   * values, as squares of their opacity (`opacities`); width: a width column's values, as
+   * lines of their width (`widths`, px). */
+  kind: "category" | "number" | "bins" | "shape" | "dash" | "size" | "opacity" | "width";
   labels?: string[];
   colors: string[];
   lo?: number;
@@ -256,6 +259,8 @@ export interface LegendSpec {
   sizes?: number[];
   /** Each entry's opacity, 0 to 1 (its colour: a hex `#rrggbb`). */
   opacities?: number[];
+  /** Each entry's line width (px). */
+  widths?: number[];
   /** Its levels are labelled at the ends of the lines instead (not shown). */
   direct?: boolean;
 }
