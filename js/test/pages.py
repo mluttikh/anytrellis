@@ -104,6 +104,10 @@ def main(out: Path) -> None:
                          "k": ["first", "first", "second", "second"]})  # fmt: skip
     Trellis(flat, panel_height=200).line(x="x", y="y", dash="k", color="k", width=2).save_html(
         out / "dashes.html")  # fmt: skip
+    # opacity by a column (channels.mjs): a legend of squares, each mark its own
+    Trellis(gapminder.filter(pl.col("year") == 2005), panel_height=300).points(
+        x="fertility", y="life_expect", color="region", opacity="pop", size=8,
+        opacity_range=(0.2, 1)).save_html(out / "faded.html")  # fmt: skip
     dense_points(out / "dense.html")
     # names at the lines' ends, labels kept apart, notes (labels.mjs)
     some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Nigeria"]))

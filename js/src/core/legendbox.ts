@@ -228,7 +228,9 @@ export function legendSwatch(lg: LegendSpec, i: number): HTMLElement {
   if (lg.sizes) glyph.size = lg.sizes[i];
   if (!lg.shapes && !lg.dashes && !lg.sizes) {
     const sw = el("span", "atr-swatch");
-    sw.style.background = lg.colors[i];
+    const alpha = lg.opacities?.[i];
+    // an opacity column's: its colour at the entry's opacity (#rrggbbaa: the export reads it)
+    sw.style.background = alpha === undefined ? lg.colors[i] : lg.colors[i] + Math.round(alpha * 255).toString(16).padStart(2, "0");
     return sw;
   }
   const [w, h] = glyphBox(glyph);

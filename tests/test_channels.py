@@ -1,5 +1,6 @@
-"""Shape, size and dash as data: ``points(shape=, size=)`` and ``line(dash=)``, their
-legends, and how the browser and the saved images draw them."""
+"""Shape, size, dash and opacity as data: ``points(shape=, size=, opacity=)``,
+``line(dash=)``, ``bars(opacity=)``, their legends, and how the browser and the saved
+images draw them."""
 
 from __future__ import annotations
 
@@ -14,7 +15,9 @@ from anytrellis import Trellis
 from anytrellis.channels import (
     DASHES,
     SHAPES,
+    alpha_bytes,
     dash_pieces,
+    opacity_factors,
     shape_paths,
     size_breaks,
     size_factors,
@@ -210,3 +213,104 @@ def test_zoomed_in_points_keep_their_shapes() -> None:
     points = message["layers"][0]["layer"]
     assert 0 < points["count"] < n
     assert points["marker"]["shapes"]["count"] == points["count"]
+
+
+# ---- opacity ---------------------------------------------------------------------------
+
+
+def test_opacity_in_proportion_and_a_legend() -> None:
+    t = Trellis(DATA, wrap="k").points(x="x", y="y", opacity="v", opacity_range=(0.2, 1))
+    lr, data = layer(t)
+    assert lr["opacity"] == 1  # each mark's own, in its colour's alpha
+    alphas = array(lr["color"]["alphas"], data)
+    geom = t._geometry[0][2]
+    assert geom is not None
+    values = DATA["v"].to_numpy()[geom.rows]
+    want = np.where(np.isnan(values), 0.2, 0.2 + 0.8 * np.nan_to_num(values) / 100)
+    assert np.allclose(alphas / 255, want, atol=0.5 / 255)
+    assert alphas[np.isnan(values)].tolist() == [51]  # no value: the faintest, still drawn
+    legend = t._scene()[0]["legends"][0]
+    assert legend["kind"] == "opacity"
+    assert legend["labels"] == ["0", "25", "50", "75", "100"]
+    assert legend["opacities"] == [0.2, 0.4, 0.6, 0.8, 1.0]
+    assert re.fullmatch(r"#[0-9a-f]{6}", legend["colors"][0])  # the browser adds the alpha
+    assert [row[0] for row in t._tooltip(0, 0)][-1] == "v"  # the opacity, in the tooltip
+    assert lr["color"]["alphas"]["id"] in _buffer_ids(lr)
+
+
+def test_bars_and_tiles_fade_too_and_share_the_scale() -> None:
+    other = DATA.with_columns(pl.col("v") * 2)
+    t = (Trellis(DATA).bars(x="j", y="y", color="k", opacity="v", position="dodge")
+         .rect(other, x="j", y="y", opacity="v"))  # fmt: skip
+    spec, buffers = t._scene()
+    legends = [lg for lg in spec["legends"] if lg["kind"] == "opacity"]
+    assert len(legends) == 1  # one scale for the column, over both layers
+    assert legends[0]["labels"][-1] == "200"
+    for lr in spec["layers"]:
+        assert array(lr["color"]["alphas"], buffers.data).max() <= 255
+
+
+def test_a_colours_own_alpha_is_kept() -> None:
+    t = Trellis(DATA).points(x="x", y="y", color="k", opacity="v")
+    lr = t._scene()[0]["layers"][0]
+    assert lr["color"]["rgba"] is not None  # its colours, and their opacities apart
+    assert lr["color"]["alphas"] is not None
+    svg = figure_svg(t, width=400)
+    assert 'stroke-opacity="0.15"' in svg  # the missing one
+
+
+def test_saved_images_fade_the_marks_and_the_legend() -> None:
+    t = Trellis(DATA).points(x="x", y="y", opacity="v", size=8)
+    svg = figure_svg(t, width=500)
+    faded = set(re.findall(r'stroke-opacity="([\d.]+)" */>', svg))
+    assert len(faded) >= 4  # the marks, each its own
+    assert svg.count('rx="2" fill="#') >= 5  # the legend's squares
+    assert 'fill-opacity="0.15"' in svg  # its faintest
+
+
+def test_opacity_from_the_database_is_the_same() -> None:
+    frame = DATA  # noqa: F841  (duckdb reads it by name)
+    out = []
+    for data, load in ((DATA, "all"), (duckdb.sql("select * from frame"), "pages")):
+        spec, buffers = Trellis(data, wrap="k", load=load).points(
+            x="x", y="y", opacity="v")._scene()  # fmt: skip
+        lr = spec["layers"][0]
+        out.append((spec["legends"], array(lr["color"]["alphas"], buffers.data).tolist()))
+    assert out[0] == out[1]
+
+
+def test_opacity_refusals() -> None:
+    with pytest.raises(ValueError, match="fades marks by a number column, and 'k' holds "
+                                         "categories"):  # fmt: skip
+        Trellis(DATA).points(x="x", y="y", opacity="k")._scene()
+    with pytest.raises(ValueError, match="opacity is 0 to 1"):
+        Trellis(DATA).points(x="x", y="y", opacity=1.5)
+    with pytest.raises(ValueError, match="opacity_range"):
+        Trellis(DATA).points(x="x", y="y", opacity="v", opacity_range=(0.8, 0.2))
+    with pytest.raises(ValueError, match="no one value to fade by"):
+        Trellis(DATA).bars(x="k", y="y", stat="sum", opacity="v")
+    with pytest.raises(ValueError, match="'nope' is not a column"):
+        Trellis(DATA).points(x="x", y="y", opacity="nope")._scene()
+
+
+def test_opacity_factors_and_bytes() -> None:
+    f = opacity_factors(np.array([0.0, 5.0, 10.0, np.nan]), 0, 10, 0.15, 1)
+    assert f.tolist() == pytest.approx([0.15, 0.575, 1.0, 0.15])
+    assert opacity_factors(np.array([3.0]), 3, 3, 0.15, 1).tolist() == [1.0]  # one value
+    assert alpha_bytes(np.array([0.0, 0.5, 1.0])).tolist() == [0, 128, 255]
+
+
+def test_code_and_description_name_it() -> None:
+    t = Trellis(DATA).points(x="x", y="y", opacity="v", opacity_range=(0.3, 0.9))
+    assert 'opacity="v", opacity_range=(0.3, 0.9)' in t.code()
+    assert "faded by v" in t.description
+
+
+def test_a_legends_breaks_are_written_in_full() -> None:
+    from anytrellis.channels import size_label
+
+    years = DATA.with_columns(pl.col("v") * 0.12 + 1970)  # 1970 to 1982
+    labels = Trellis(years).points(x="x", y="y", opacity="v")._scene()[0]["legends"][0]["labels"]
+    assert labels == ["1970", "1972.5", "1975", "1977.5", "1980"]  # not 1972 for 1972.5
+    assert [size_label(v) for v in (2.5, 1972.5, 25_000, 1.25e9)] == ["2.5", "1972.5", "25k",
+                                                                       "1.25G"]  # fmt: skip

@@ -59,6 +59,24 @@ print(plot._embed_html())  # markdown-exec: hide
 A shape's name (`shape="square"`) draws every point so. Where points are dense enough to
 be drawn as cells, they are cells until you zoom in.
 
+### Opacity from a column
+
+`opacity=` a number column fades each mark by its value, in proportion, from 0.15 to fully
+opaque (`opacity_range=` sets them), with a legend of squares. Points, bars of rows and
+tiles (`rect`) take one. Here the newer cars stand out and the older ones recede:
+
+```python exec="on" source="above" session="marks" html="true"
+cars = load("cars")
+plot = Trellis(cars, wrap="origin", cols=3, panel_height=170)
+plot.points(x="weight", y="mpg", opacity="year", size=6, tooltip=["name"])
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+A row without a value is drawn at the faintest, not left out. Opacity is hard to read
+exactly, so give it a column you want seen roughly (recent against old, many against
+few), and use colour, position or size for one that must be read off.
+
 ## Lines
 
 A line joins the rows of each series, sorted by x. `color=` makes a line per category;

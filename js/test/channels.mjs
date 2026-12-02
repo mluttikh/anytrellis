@@ -1,5 +1,6 @@
-// Shapes, sizes and dashes on save_html pages: legends that draw them, a hovered point's
-// ring as big as the point, dashes with gaps on screen, and exported SVGs that keep them.
+// Shapes, sizes, dashes and opacity on save_html pages: legends that draw them, a hovered
+// point's ring as big as the point, dashes with gaps on screen, marks of their own
+// opacity, and exported SVGs that keep them.
 //   node test/channels.mjs <pages dir> [screenshot dir] [renderer]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -115,6 +116,26 @@ const dashes = await exportSvg("dashes");
 check(dashes.includes('stroke-dasharray="'), "the exported SVG's legend draws the dash");
 check((dashes.match(/M/g) ?? []).length > 40, "and its line, a piece a dash");
 await page.screenshot({ path: join(out, `channels-dashes-${tag}.png`) });
+
+// ---- opacity -------------------------------------------------------------------------------
+await open("faded.html");
+const faded = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const layer = v.scene.layers[0];
+  const c = layer.set.colors;
+  const alphas = new Set();
+  for (let i = 0; i < layer.set.count; i++) alphas.add(c[i * 4 + 3]);
+  const groups = [...document.querySelectorAll(".atr-legend-group")];
+  const swatches = groups.map((g) => [...g.querySelectorAll(".atr-swatch")].map((s) => getComputedStyle(s).backgroundColor));
+  return { alphas: [...alphas].sort((a, b) => a - b), swatches };
+});
+check(faded.alphas.length > 20 && faded.alphas[0] >= 50 && faded.alphas[0] <= 52 && faded.alphas.at(-1) > 240, `each mark its own opacity, 0.2 to 1 (${faded.alphas.length} of them, ${faded.alphas[0]} to ${faded.alphas.at(-1)})`);
+const ramp = (faded.swatches[1] ?? []).map((c) => Number(/rgba\([^)]*,\s*([\d.]+)\)/.exec(c)?.[1] ?? 1));
+check(faded.swatches.length === 2 && ramp.length >= 3 && ramp.every((a, i) => i === 0 || a > ramp[i - 1]), `a legend of squares, fainter to more opaque (${JSON.stringify(ramp)})`);
+const fadedSvg = await exportSvg("opacity");
+const opacities = new Set([...fadedSvg.matchAll(/(?:fill|stroke)-opacity="([\d.]+)"/g)].map((m) => m[1]));
+check(opacities.size > 10, `the exported SVG keeps each mark's opacity (${opacities.size} of them)`);
+await page.screenshot({ path: join(out, `channels-opacity-${tag}.png`) });
 
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
