@@ -8,6 +8,10 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Arrows on segments**: `segments(..., arrow="end")` (or `"start"`, `"both"`) draws an
+  arrowhead at each segment's end: two strokes in its colour and width, the same size in
+  pixels at any zoom, in the browser and in saved images alike.
+
 - **Strip templates**: `strip_label=` takes a template naming columns in braces,
   `strip_label="{country} ({region})"`, filled in for each panel (each column with one
   value per panel), in memory and from a database page alike. A plain column name works

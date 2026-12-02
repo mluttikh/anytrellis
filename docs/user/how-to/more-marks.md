@@ -72,6 +72,25 @@ print(plot._embed_html())  # markdown-exec: hide
 `width=`, `color=` and `opacity=` work as for `line()`. A brush selects the segments with
 an end inside it.
 
+### Arrows
+
+`arrow="end"` puts an arrowhead at each segment's (x2, y2), so a move shows its way without
+a point at one end; `"start"` puts it at (x, y) and `"both"` at both ends:
+
+```python exec="on" source="above" session="more" html="true"
+plot = Trellis(change, wrap="region", cols=3, panel_height=170,
+               title="From 1955 to 2005").axis("x", title="Children per woman").axis("y", title="Life expectancy")
+plot.segments(x="fertility_1955", y="life_expect_1955", x2="fertility_2005",
+              y2="life_expect_2005", arrow="end", color="region", tooltip=["country"])
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+A head is two strokes back from the tip, in the segment's colour and width, 6 px plus
+twice the width long. It keeps that size as you zoom, and a segment shorter than the head
+gets a head of 0.6 of its length. With `width="pop"`, each head is as thick as its
+segment.
+
 ## Text
 
 `text()` writes a column's values at (x, y). `dx=` and `dy=` move the labels by pixels, so
