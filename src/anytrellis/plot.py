@@ -41,7 +41,14 @@ from anytrellis.axes import (
     placement_spec,
     ticks_spec,
 )
-from anytrellis.channels import DASHES, SIZE_RANGE, Channels, dash_units, shape_code
+from anytrellis.channels import (
+    DASHES,
+    OPACITY_RANGE,
+    SIZE_RANGE,
+    Channels,
+    dash_units,
+    shape_code,
+)
 from anytrellis.code import Call, call_text, chained, literal, recorded, recorded_init
 from anytrellis.codec import Buffers
 from anytrellis.data import MEASURE, Table, number_label, repeated, stacked
@@ -670,7 +677,8 @@ class Trellis:
         shape: str | None = None,
         size: float | str = 5.0,
         size_range: tuple[float, float] = SIZE_RANGE,
-        opacity: float = 0.85,
+        opacity: float | str = 0.85,
+        opacity_range: tuple[float, float] = OPACITY_RANGE,
         jitter: float = 0.0,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
@@ -700,7 +708,10 @@ class Trellis:
             size: Diameter in CSS pixels, or a number column: each point's area grows
                 with its value, from the smallest of ``size_range`` to the largest.
             size_range: The smallest and largest diameters (px) of a size column.
-            opacity: 0 to 1.
+            opacity: 0 to 1, or a number column: each mark's opacity grows with its
+                value, from the faintest of ``opacity_range`` to the most opaque (a missing
+                value: the faintest).
+            opacity_range: The faintest and most opaque marks of an opacity column.
             jitter: Spread the points of a category axis across their band, up to this
                 fraction of its width (0 to 1; 0.4 is a strip plot's), so points with the
                 same value don't hide each other. Each row keeps its place from draw to draw.
@@ -717,8 +728,9 @@ class Trellis:
                              f"smallest <= largest; got {size_range!r}")  # fmt: skip
         by = size if isinstance(size, str) else None
         layer = Layer("points", name or self._name("points"), data, x, y, color, (),
-                      facet, size=hi if by else float(size), opacity=opacity,
-                      **_tips(tooltip), jitter=float(jitter), shape=shape, size_by=by,
+                      facet, size=hi if by else float(size),
+                      **_opacity(opacity, opacity_range), **_tips(tooltip),
+                      jitter=float(jitter), shape=shape, size_by=by,
                       size_range=(lo, hi))  # fmt: skip
         return self._add(layer)
 
@@ -733,7 +745,8 @@ class Trellis:
         color: str | None = None,
         position: Position | None = None,
         width: float = 0.8,
-        opacity: float = 1.0,
+        opacity: float | str = 1.0,
+        opacity_range: tuple[float, float] = OPACITY_RANGE,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
@@ -765,7 +778,10 @@ class Trellis:
                 as 1: the composition, whatever the totals), ``"dodge"`` (side by side: a
                 mean's or a median's default) or ``"identity"`` (overlapping).
             width: Bar width as a fraction of the step between positions.
-            opacity: 0 to 1.
+            opacity: 0 to 1, or a number column: each mark's opacity grows with its
+                value, from the faintest of ``opacity_range`` to the most opaque (a missing
+                value: the faintest; not with a summary).
+            opacity_range: The faintest and most opaque marks of an opacity column.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y (not with a summary: its bars
                 show their position, value and count).
@@ -790,8 +806,9 @@ class Trellis:
                 raise ValueError('bars() needs x and y; to count the rows at each x, '
                                  'bars(x=..., stat="count")')  # fmt: skip
             return self._add(Layer("bars", name or self._name("bars"), data, x, y, color, (),
-                                   facet, opacity=opacity, position=position,
-                                   bar_width=width, **_tips(tooltip)))  # fmt: skip
+                                   facet, **_opacity(opacity, opacity_range),
+                                   position=position, bar_width=width,
+                                   **_tips(tooltip)))  # fmt: skip
         if stat == "count" and (x is None) == (y is None):
             raise ValueError('bars(stat="count") counts the rows at each position: give x '
                              "(or y, for horizontal bars), not both")  # fmt: skip
@@ -801,6 +818,9 @@ class Trellis:
         if tooltip:
             raise ValueError(f'bars(stat="{stat}"): its bars show their position, value and '
                              "count; tooltip= is for bars of rows")  # fmt: skip
+        if isinstance(opacity, str):
+            raise ValueError(f'bars(stat="{stat}"): a bar summarises rows, so it has no one '
+                             "value to fade by; opacity= a column is for bars of rows")  # fmt: skip
         args = {"stat": stat, "width": width}
         return self._add(Layer("barstat", name or self._name("bars"), data, x, y, color, (),
                                facet, opacity=opacity, position=position, bar_width=width,
@@ -957,7 +977,8 @@ class Trellis:
         color: str | None = None,
         width: float = 1.0,
         height: float = 1.0,
-        opacity: float = 1.0,
+        opacity: float | str = 1.0,
+        opacity_range: tuple[float, float] = OPACITY_RANGE,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
@@ -978,7 +999,10 @@ class Trellis:
             color: A colour column or one colour (numbers: a colormap, as a heatmap).
             width: A tile's width as a fraction of the step between x values.
             height: A tile's height as a fraction of the step between y values.
-            opacity: 0 to 1.
+            opacity: 0 to 1, or a number column: each mark's opacity grows with its
+                value, from the faintest of ``opacity_range`` to the most opaque (a missing
+                value: the faintest).
+            opacity_range: The faintest and most opaque marks of an opacity column.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y (a number colour: shown).
                 A dict gives each its format: ``{"pop": ".2s", "name": None}``.
@@ -987,8 +1011,8 @@ class Trellis:
         if not (0 < width <= 1 and 0 < height <= 1):
             raise ValueError("width and height must be in (0, 1]")
         layer = Layer("rect", name or self._name("rect"), data, x, y, color, (), facet,
-                      opacity=opacity, bar_width=width, **_tips(tooltip), x2=x2, y2=y2,
-                      rect_height=height)  # fmt: skip
+                      **_opacity(opacity, opacity_range), bar_width=width, **_tips(tooltip),
+                      x2=x2, y2=y2, rect_height=height)  # fmt: skip
         return self._add(layer)
 
     @recorded
@@ -4501,8 +4525,8 @@ class Trellis:
             tables.append(table)
             ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
             table.want(layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text,
-                       layer.shape, layer.size_by, layer.dash_by, *layer.group,
-                       *layer.tooltip, *ends)  # fmt: skip
+                       layer.shape, layer.size_by, layer.dash_by, layer.opacity_by,
+                       *layer.group, *layer.tooltip, *ends)  # fmt: skip
         for table in tables:
             table.want(*shared, *self._categories)
             table.categories = frozenset(n for n in self._categories if n in table)
@@ -5435,7 +5459,8 @@ def _layer_columns(layer: Layer) -> list[str | None]:
     """The columns a layer draws."""
     ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
     return [layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text, layer.shape,
-            layer.size_by, layer.dash_by, *layer.group, *layer.tooltip, *ends]  # fmt: skip
+            layer.size_by, layer.dash_by, layer.opacity_by, *layer.group, *layer.tooltip,
+            *ends]  # fmt: skip
 
 
 def _scaled(layer: Layer, table: Table, scales: Mapping[str, str]) -> Table:
@@ -5618,7 +5643,7 @@ def _buffer_ids(spec_layer: dict[str, Any]) -> list[str]:
                                          "tip_rows", "labels", "offsets", "colors")]  # fmt: skip
     color = spec_layer.get("color")
     if isinstance(color, dict):
-        refs += [color.get("rgba"), color.get("codes"), color.get("values")]
+        refs += [color.get("rgba"), color.get("codes"), color.get("values"), color.get("alphas")]
     for channel, names in (("marker", ("shapes", "sizes")), ("dash", ("codes",)),
                            ("end_labels", ("series",))):  # fmt: skip
         given = spec_layer.get(channel)
@@ -6192,6 +6217,8 @@ def _layer_spec(
     else:
         solid = layer.color if layer.color is not None else colors.default(layer, index)
         color["solid"] = list(rgba(solid))
+    if geom.alphas is not None:  # an opacity column: each mark's, times its colour's alpha
+        color["alphas"] = buffers.add(geom.alphas, "uint8")
     base = None
     if geom.base0 is not None and geom.base1 is not None:
         base = buffers.add(
@@ -6279,6 +6306,20 @@ def _inline_tips(layer: Layer, table: Table, geom: Geometry, buffers: Buffers,
     return {"tips": {"names": [label(n) for n in names], "values": values}, "tip_rows": rows}
 
 
+def _opacity(opacity: float | str, span: tuple[float, float]) -> dict[str, Any]:
+    """A mark's ``opacity=``: one for every mark, or a number column's (each mark's from
+    the faintest of ``span`` to the most opaque)."""
+    lo, hi = (float(v) for v in span)
+    if not 0 <= lo <= hi <= 1:
+        raise ValueError(f"opacity_range: the faintest and most opaque, 0 <= faintest <= "
+                         f"most <= 1; got {span!r}")  # fmt: skip
+    if isinstance(opacity, str):
+        return {"opacity": 1.0, "opacity_by": opacity, "opacity_range": (lo, hi)}
+    if not 0 <= opacity <= 1:
+        raise ValueError(f"opacity is 0 to 1, or a number column; got {opacity!r}")
+    return {"opacity": float(opacity)}
+
+
 def _tips(tooltip: Sequence[str] | Mapping[str, str | None]) -> dict[str, Any]:
     """A mark's ``tooltip=`` as its layer holds it: the columns, in order, and the formats
     given (a dict: column to a d3-format or strftime string, or None for as it is)."""
@@ -6351,7 +6392,7 @@ def _tooltip_columns(layer: Layer, table: Table) -> list[str]:
     color = layer.color
     if color is not None and color in table and color not in names:
         names += [color] if table.column(color).kind == "number" else []
-    for name in (layer.shape, layer.dash_by, layer.size_by):  # what a colour doesn't say
+    for name in (layer.shape, layer.dash_by, layer.size_by, layer.opacity_by):  # not a colour's
         if name is not None and name in table and name not in names and name != color:
             names.append(name)
     return names
