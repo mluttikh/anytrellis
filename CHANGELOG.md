@@ -6,6 +6,8 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
 ### Added
 
 - **Tooltip formats**: `tooltip=` takes a dict of column to format, a d3-format string
@@ -29,7 +31,6 @@ All notable changes to anytrellis. The format follows
 - "Fit y" counted the shape codes and size factors of points with `shape=` or `size=` a
   column as y values just above the axis's starting low end, so a fit after zooming in
   could stretch down to them.
-
 - A size legend's values from 10,000 to a million read ten times too small ("2.5k" for
   25,000), and a break such as 1972.5 was rounded to "1972"; both are written as they
   are (since 0.7.0).
@@ -658,7 +659,8 @@ The first release.
 - `anytrellis.datasets.load`: six small example datasets, with their sources and licences
   in `datasets/SOURCES.md`; example notebooks for Jupyter and marimo.
 
-[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/mluttikh/anytrellis/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/mluttikh/anytrellis/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mluttikh/anytrellis/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/mluttikh/anytrellis/compare/v0.6.0...v0.7.0
