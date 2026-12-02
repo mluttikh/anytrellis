@@ -142,6 +142,61 @@ export function dashPieces(
   return { coords: new Float32Array(out), colors: new Uint8Array(cols), base: set.base ? new Float32Array(bases) : undefined, count: out.length / 4 };
 }
 
+/** An arrowhead's strokes from its tip, either side of the segment (radians). */
+export const ARROW_ANGLE = Math.PI / 6;
+
+/** An arrowhead's length (px) on a line `width` px wide (figure.py: arrow_heads). */
+export function arrowLength(width: number): number {
+  return 6 + 2 * width;
+}
+
+/** Segments' arrowheads at their end, start or both (`which`), at a panel's scales: each
+ * head two strokes back from its tip, `arrowLength` of the segment's width long (at most
+ * 0.6 of the segment), in its colour and width (its base: a width column's). */
+export function arrowHeads(
+  set: InstanceSet,
+  start: number,
+  count: number,
+  sx: number,
+  sy: number,
+  which: "start" | "end" | "both",
+  width: number,
+): { coords: Float32Array; colors: Uint8Array; base: Float32Array | undefined; count: number } {
+  const c = set.coords;
+  const out: number[] = [];
+  const cols: number[] = [];
+  const bases: number[] = [];
+  const cos = Math.cos(ARROW_ANGLE);
+  const sin = Math.sin(ARROW_ANGLE);
+  const head = (i: number, tx: number, ty: number, fx: number, fy: number): void => {
+    // the tip (t) and the way back along the segment (to f), in px
+    const dx = (fx - tx) * sx;
+    const dy = (fy - ty) * sy;
+    const len = Math.hypot(dx, dy);
+    if (!(len > 0) || !Number.isFinite(len)) return;
+    const own = set.base && set.base[i * 2 + 1] > 0 ? width * set.base[i * 2 + 1] : width;
+    const reach = Math.min(arrowLength(own), 0.6 * len);
+    const ux = dx / len;
+    const uy = dy / len;
+    for (const s of [1, -1]) {
+      const wx = (ux * cos - s * uy * sin) * reach;
+      const wy = (s * ux * sin + uy * cos) * reach;
+      out.push(tx, ty, tx + wx / sx, ty + wy / sy);
+      cols.push(set.colors[i * 4], set.colors[i * 4 + 1], set.colors[i * 4 + 2], set.colors[i * 4 + 3]);
+      if (set.base) bases.push(set.base[i * 2], set.base[i * 2 + 1]);
+    }
+  };
+  for (let i = start; i < start + count; i++) {
+    const ax = c[i * 4];
+    const ay = c[i * 4 + 1];
+    const bx = c[i * 4 + 2];
+    const by = c[i * 4 + 3];
+    if (which !== "start") head(i, bx, by, ax, ay);
+    if (which !== "end") head(i, ax, ay, bx, by);
+  }
+  return { coords: new Float32Array(out), colors: new Uint8Array(cols), base: set.base ? new Float32Array(bases) : undefined, count: out.length / 4 };
+}
+
 /** What a legend entry's swatch shows: a shape, a dash, a size. */
 export interface Glyph {
   color: string;

@@ -11,7 +11,7 @@ import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
 import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "../src/core/selection";
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
-import { SHAPES, dashPieces, shapeCorners } from "../src/core/channels";
+import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
 import { deviceClip } from "../src/core/renderers/renderer";
 import { formatHeight, formatNumber, formatValue, minorTicks, niceStep, ticks } from "../src/core/ticks";
@@ -961,6 +961,31 @@ describe("shapes and dashes (channels.ts, as channels.py)", () => {
     expect(dots.count).toBe(3);
     for (let i = 0; i < 3; i++) expect(dots.coords[i * 4]).toBe(dots.coords[i * 4 + 2]);
     expect(dashPieces(set([0, 0, 9, 0]), 0, 1, 1, 1, new Uint8Array([0]), [[]], 1).count).toBe(1);
+  });
+
+  it("draws arrowheads as two strokes back from each tip, as channels.py", () => {
+    const h = arrowHeads(set([0, 0, 100, 0]), 0, 1, 1, 1, "end", 1.5);
+    expect(h.count).toBe(2);
+    expect(arrowLength(1.5)).toBe(9);
+    const ends = [1, 0].map((i) => [h.coords[i * 4 + 2], h.coords[i * 4 + 3]]);
+    for (const [x, y] of ends) {
+      expect(x).toBeCloseTo(100 - 9 * Math.cos(ARROW_ANGLE), 4);
+      expect(Math.abs(y)).toBeCloseTo(9 * Math.sin(ARROW_ANGLE), 4);
+    }
+    expect(h.coords[0]).toBe(100);
+    expect(arrowHeads(set([0, 0, 100, 0, 0, 0, 0, 50]), 0, 2, 1, 1, "both", 1.5).count).toBe(8);
+    expect(arrowHeads(set([5, 5, 5, 5]), 0, 1, 1, 1, "end", 1.5).count).toBe(0);
+  });
+
+  it("keeps arrowheads' size in pixels at the panel's scales", () => {
+    // 1 unit = 10 px across, -20 px up: the head 9 px long whatever the units
+    const h = arrowHeads(set([0, 0, 10, 0]), 0, 1, 10, -20, "end", 1.5);
+    const dx = (h.coords[2] - h.coords[0]) * 10;
+    const dy = (h.coords[3] - h.coords[1]) * -20;
+    expect(Math.hypot(dx, dy)).toBeCloseTo(9, 4);
+    // a short segment (3 px): a head of 0.6 of it
+    const s = arrowHeads(set([0, 0, 0.3, 0]), 0, 1, 10, 10, "start", 1.5);
+    expect(Math.hypot((s.coords[2] - s.coords[0]) * 10, (s.coords[3] - s.coords[1]) * 10)).toBeCloseTo(1.8, 4);
   });
 
   it("cuts at the panel's scales, in its axis units", () => {

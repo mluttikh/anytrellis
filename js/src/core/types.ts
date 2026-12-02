@@ -132,6 +132,8 @@ export interface MarkLayerSpec {
   width: number;
   /** A width column's lines: each segment's width as a share of `width` (float32). */
   widths?: BufferRef | null;
+  /** Segments' arrowheads: at their end (x2, y2), start or both (channels.ts: arrowHeads). */
+  arrow?: "start" | "end" | "both" | null;
   /** Point diameter (px). */
   size: number;
   opacity: number;
