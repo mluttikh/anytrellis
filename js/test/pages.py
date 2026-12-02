@@ -114,6 +114,11 @@ def main(out: Path) -> None:
     Trellis(weights, panel_height=200).line(
         x="x", y="y", dash="k", width="w", width_range=(1, 8)
     ).save_html(out / "weighted.html")
+    # arrowheads on segments (channels.mjs): one level arrow, its head at x = 80
+    arrow = pl.DataFrame({"x0": [20.0], "y0": [1.0], "x1": [80.0], "y1": [1.0]})
+    Trellis(arrow, panel_height=200).segments(
+        x="x0", y="y0", x2="x1", y2="y1", arrow="end", width=2
+    ).axis("x", limits=(0, 100)).save_html(out / "arrows.html")
     dense_points(out / "dense.html")
     # names at the lines' ends, labels kept apart, notes (labels.mjs)
     some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Nigeria"]))

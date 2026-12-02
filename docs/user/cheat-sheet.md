@@ -142,6 +142,7 @@ Trellis(gapminder, wrap="region").area(x="year", y="pop", group="country")  # st
 Trellis(weather, wrap="weather").band(x="date", ymin="temp_min", ymax="temp_max")
 Trellis(barley, wrap="year").rect(x="site", y="variety", color="yield")  # tiles
 Trellis(weather, wrap="weather").segments(x="date", y="temp_min", y2="temp_max")  # x2=
+Trellis(weather).segments(x="date", y="temp_min", y2="temp_max", arrow="end")  # "start", "both"
 Trellis(cars, wrap="origin").text(x="weight", y="mpg", text="cylinders", size=9)
 Trellis(cars, wrap="origin").text(x="weight", y="mpg", text="name", repel=True)  # apart
 Trellis(gapminder).line(x="year", y="life_expect", group="country",

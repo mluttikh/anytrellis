@@ -78,6 +78,8 @@ class Layer:
     # points, bars, rects: an opacity column, and its faintest and most opaque (0 to 1)
     opacity_by: str | None = None
     opacity_range: tuple[float, float] = (0.15, 1.0)
+    # segments: arrowheads at their end (x2, y2), start or both
+    arrow: Literal["start", "end", "both"] | None = None
     # lines, segments: a width column, and its thinnest and thickest (px)
     width_by: str | None = None
     width_range: tuple[float, float] = (0.5, 5.0)

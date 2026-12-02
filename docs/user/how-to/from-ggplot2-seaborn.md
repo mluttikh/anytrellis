@@ -27,6 +27,7 @@ redo well-known figures of both.
 | `geom_histogram()`, `geom_boxplot()`, `geom_violin()`, `geom_density()` | `.hist()`, `.box()`, `.violin()`, `.density()` |
 | `geom_errorbar()`, `geom_pointrange()`, `stat_summary()` | `.errorbar()` |
 | `geom_step()` | `.line(step="post")` |
+| `geom_segment()`, `geom_segment(arrow = arrow())` | `.segments(x2=, y2=)`, `.segments(..., arrow="end")` |
 | `geom_smooth()`, `geom_smooth(method = "lm")` | `.smooth()`, `.smooth(method="linear")` |
 | `aes(colour = g)`, `aes(group = g)` | `color="g"`, `group="g"` |
 | `aes(shape = g)`, `aes(size = n)`, `aes(linetype = g)` | `.points(shape="g", size="n")`, `.line(dash="g")` |

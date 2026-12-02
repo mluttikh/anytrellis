@@ -31,7 +31,7 @@
 
 import { type FrontState, type PanelView, type Theme, drawBack, drawFront, readTheme } from "./drawing";
 import { canCopyImages, canCopySvg, canDownload, copyPng, copySvg, download, fileName, NO_DOWNLOADS, PNG_SCALE, pageMeasure, paintHtml, SvgContext, svgMessage } from "./export";
-import { dashPieces } from "./channels";
+import { arrowHeads, dashPieces } from "./channels";
 import { LegendMember, type LegendPlot } from "./figurelegend";
 import { LegendBox } from "./legendbox";
 import { type EndLabel, endLabels } from "./labels";
@@ -2158,6 +2158,8 @@ export class TrellisView {
           const dashed = layer.dash ? this.dashSet(layer, set, ref, start, count, map) : null;
           const at = layerMap(scene, layer.spec, ref, map, rect);
           draws.push({ set: dashed ?? set, start: dashed ? 0 : start, count: dashed ? dashed.count : count, clip: rect, ...at, kind: layer.kind, halfWidth: layer.halfWidth, opacity: layer.spec.opacity });
+          const heads = layer.spec.arrow ? this.arrowSet(layer, set, ref, start, count, map) : null;
+          if (heads?.count) draws.push({ set: heads, start: 0, count: heads.count, clip: rect, ...at, kind: layer.kind, halfWidth: layer.halfWidth, opacity: layer.spec.opacity });
         }
       }
     }
@@ -2173,16 +2175,20 @@ export class TrellisView {
         const { map, rect } = v;
         // a dashed line: its dashes at this panel's scales
         const dashed = layer.dash ? this.dashSet(layer, set, p, start, count, map) : null;
+        const at = layerMap(scene, layer.spec, p, map, rect);
         draws.push({
           set: dashed ?? set,
           start: dashed ? 0 : start,
           count: dashed ? dashed.count : count,
           clip: rect,
-          ...layerMap(scene, layer.spec, p, map, rect),
+          ...at,
           kind: layer.kind,
           halfWidth: layer.halfWidth,
           opacity: layer.spec.opacity,
         });
+        // segments' arrowheads: at this panel's scales, so they keep their size as it zooms
+        const heads = layer.spec.arrow ? this.arrowSet(layer, set, p, start, count, map) : null;
+        if (heads?.count) draws.push({ set: heads, start: 0, count: heads.count, clip: rect, ...at, kind: layer.kind, halfWidth: layer.halfWidth, opacity: layer.spec.opacity });
       }
     }
     return draws;
@@ -2214,6 +2220,18 @@ export class TrellisView {
     if (had && had.source === set && had.version === set.version && had.sx === map.sx && had.sy === map.sy) return had.set;
     const dash = layer.dash!;
     const cut = dashPieces(set, start, count, map.sx, map.sy, dash.codes, dash.patterns, layer.halfWidth * 2);
+    const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors, base: cut.base };
+    this.dashSets.set(key, { source: set, version: set.version, sx: map.sx, sy: map.sy, set: made });
+    return made;
+  }
+
+  /** Segments' arrowheads in panel `p` at the map's scales (kept while those and its
+   * instances stay the same, as a dashed line's dashes). */
+  private arrowSet(layer: LayerData, set: InstanceSet, p: number, start: number, count: number, map: PanelMap): InstanceSet {
+    const key = `${set.key}:arrow${p}`;
+    const had = this.dashSets.get(key);
+    if (had && had.source === set && had.version === set.version && had.sx === map.sx && had.sy === map.sy) return had.set;
+    const cut = arrowHeads(set, start, count, map.sx, map.sy, layer.spec.arrow!, layer.halfWidth * 2);
     const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors, base: cut.base };
     this.dashSets.set(key, { source: set, version: set.version, sx: map.sx, sy: map.sy, set: made });
     return made;

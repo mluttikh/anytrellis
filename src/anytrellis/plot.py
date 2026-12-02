@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, Never, Self, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Never, Self, cast
 
 import numpy as np
 
@@ -1039,6 +1039,7 @@ class Trellis:
         color: str | None = None,
         width: float | str = 1.5,
         width_range: tuple[float, float] = WIDTH_RANGE,
+        arrow: Literal["start", "end", "both"] | None = None,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
@@ -1049,6 +1050,7 @@ class Trellis:
 
         ```python
         Trellis(cars, wrap="origin").segments(x="name", y="mpg_1970", y2="mpg_1982")
+        Trellis(moves).segments(x="x0", y="y0", x2="x1", y2="y1", arrow="end")  # a flow
         ```
 
         Args:
@@ -1062,17 +1064,22 @@ class Trellis:
                 with its value, from the thinnest of ``width_range`` to the thickest
                 (a missing value: the thinnest).
             width_range: The thinnest and thickest (px) of a width column.
+            arrow: An arrowhead at each segment's ``"end"`` (x2, y2), ``"start"`` or
+                ``"both"``: two strokes back from the tip, 6 px plus twice the line's
+                width long (at most 0.6 of a short segment), the same size at any zoom.
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
                 A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
+        if arrow not in (None, "start", "end", "both"):
+            raise ValueError(f'arrow is "end", "start", "both" or None, got {arrow!r}')
         if x2 is None and y2 is None:
             raise ValueError("segments(): give x2, y2 or both (where each segment ends)")
         layer = Layer("segment", name or self._name("segment"), data, x, y, color, (), facet,
                       **_width(width, width_range), opacity=opacity, **_tips(tooltip),
-                      x2=x2, y2=y2)  # fmt: skip
+                      x2=x2, y2=y2, arrow=arrow)  # fmt: skip
         return self._add(layer)
 
     @recorded
@@ -6257,6 +6264,7 @@ def _layer_spec(
         "color": color,
         "width": layer.width,
         "widths": widths,
+        "arrow": layer.arrow,
         "size": layer.size,
         "opacity": layer.opacity,
         "tooltip": bool(layer.tooltip),
