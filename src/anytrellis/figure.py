@@ -29,7 +29,7 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from anytrellis.channels import dash_pattern, dash_pieces, shape_paths
+from anytrellis.channels import arrow_heads, dash_pattern, dash_pieces, shape_paths
 from anytrellis.codec import DTYPES, Buffers
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
@@ -1937,6 +1937,13 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
         sized = kind == KIND_CAPSULE and layer.base is not None
         widths = np.maximum(0.5, layer.half_width * 2 * layer.base[start:end, 1]) \
             if sized and layer.base is not None else None  # fmt: skip
+        # segments' arrowheads, from the whole segments: drawn after them (view.ts: arrowSet)
+        arrow = layer.spec.get("arrow") if kind == KIND_CAPSULE else None
+        heads = None
+        if arrow:
+            own = np.full(len(ax), width) if widths is None else widths
+            h, hsrc = arrow_heads(ax, ay, bx, by, arrow, own)
+            heads = (h, rgba[hsrc], keep[hsrc], None if widths is None else widths[hsrc])
         if layer.dash is not None:  # a dashed line: its dashes, each a capsule (channels.ts)
             codes = None if layer.dash_codes is None else layer.dash_codes[start:end]
             pieces, src = dash_pieces(ax, ay, bx, by, codes, layer.dash, width)
@@ -1944,6 +1951,14 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
             rgba = rgba[src]
             keep = keep[src]
             widths = None if widths is None else widths[src]
+        if heads is not None:
+            h, h_rgba, h_keep, h_widths = heads
+            ax, ay = np.concatenate([ax, h[:, 0]]), np.concatenate([ay, h[:, 1]])
+            bx, by = np.concatenate([bx, h[:, 2]]), np.concatenate([by, h[:, 3]])
+            rgba = np.concatenate([rgba, h_rgba])
+            keep = np.concatenate([keep, h_keep])
+            if widths is not None and h_widths is not None:
+                widths = np.concatenate([widths, h_widths])
         if kind == KIND_TRAP and layer.base is not None:
             b = layer.base[start:end].astype(np.float64) - by_
             b32 = b.astype(np.float32).astype(np.float64)

@@ -386,6 +386,41 @@ def dash_pattern(dash: list[float], width: float) -> list[float]:
     return [max(v, 0.001) if k % 2 == 0 else v for k, v in enumerate(px)]
 
 
+ARROW_ANGLE = math.pi / 6
+"""An arrowhead's strokes from its tip, either side of the segment (radians)."""
+
+
+def arrow_length[W: (float, np.ndarray)](width: W) -> W:
+    """An arrowhead's length (px) on a line ``width`` px wide (channels.ts: arrowLength)."""
+    return 6 + 2 * width
+
+
+def arrow_heads(ax: np.ndarray, ay: np.ndarray, bx: np.ndarray, by: np.ndarray, which: str,
+                widths: np.ndarray) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """Segments' arrowheads (screen px) at their end, start or both, as channels.ts draws
+    them: each head's two strokes (n, 4), and their segments' indices."""
+    out: list[np.ndarray] = []
+    src: list[np.ndarray] = []
+    cos, sin = math.cos(ARROW_ANGLE), math.sin(ARROW_ANGLE)
+    ends = ([(bx, by, ax, ay)] if which != "start" else []) + \
+        ([(ax, ay, bx, by)] if which != "end" else [])  # fmt: skip
+    for tx, ty, fx, fy in ends:
+        dx, dy = fx - tx, fy - ty
+        length = np.hypot(dx, dy)
+        ok = np.isfinite(length) & (length > 0)
+        reach = np.minimum(arrow_length(widths), 0.6 * np.where(ok, length, 0))
+        safe = np.where(ok, length, 1)
+        ux, uy = np.where(ok, dx / safe, 0), np.where(ok, dy / safe, 0)
+        for s in (1, -1):
+            wx = (ux * cos - s * uy * sin) * reach
+            wy = (s * ux * sin + uy * cos) * reach
+            out.append(np.stack([tx, ty, tx + wx, ty + wy], 1)[ok])
+            src.append(np.flatnonzero(ok))
+    if not out:
+        return np.zeros((0, 4)), np.zeros(0, dtype=np.int64)
+    return np.concatenate(out), np.concatenate(src)
+
+
 def dash_pieces(ax: np.ndarray, ay: np.ndarray, bx: np.ndarray, by: np.ndarray,
                 codes: np.ndarray | None, patterns: list[list[float]],
                 width: float) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip

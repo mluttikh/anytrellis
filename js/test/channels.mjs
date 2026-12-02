@@ -179,6 +179,46 @@ const strokes = new Set([...weighted.matchAll(/stroke-width="([\d.]+)"/g)].map((
 check(strokes.has(1) && strokes.has(8), `the exported SVG keeps each line's width (${[...strokes].sort((a, b) => a - b).join(", ")})`);
 await page.screenshot({ path: join(out, `channels-widths-${tag}.png`) });
 
+// ---- arrowheads ---------------------------------------------------------------------------
+await open("arrows.html");
+// ink on the head's strokes, 6 px back from the tip and 3 px off the line: none without a head
+const headInk = () =>
+  page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    if (v.renderer.kind === "webgpu") return null;
+    const w = v.views[0];
+    const tip = [w.map.ox + 80 * w.map.sx, w.map.oy + 1 * w.map.sy];
+    const marks = v.renderer.canvas;
+    const copy = document.createElement("canvas");
+    copy.width = marks.width;
+    copy.height = marks.height;
+    const ctx = copy.getContext("2d");
+    ctx.drawImage(marks, 0, 0);
+    const at = (x, y) => ctx.getImageData(Math.round(x * v.dpr), Math.round(y * v.dpr), 1, 1).data[3];
+    const back = 6 * Math.cos(Math.PI / 6);
+    const off = 6 * Math.sin(Math.PI / 6);
+    return { above: at(tip[0] - back, tip[1] - off), below: at(tip[0] - back, tip[1] + off), past: at(tip[0] + 6, tip[1] - 3), sx: w.map.sx };
+  });
+const head = await headInk();
+if (head) check(head.above > 100 && head.below > 100 && head.past === 0, `an arrowhead at the segment's end (ink ${head.above}, ${head.below}; past the tip ${head.past})`);
+// zoomed in about the tip: the head the same size in pixels
+const tipAt = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const w = v.views[0];
+  const r = v.renderer.canvas.getBoundingClientRect();
+  return [r.left + w.map.ox + 80 * w.map.sx, r.top + w.map.oy + 1 * w.map.sy];
+});
+await page.mouse.click(tipAt[0] - 40, tipAt[1] + 30);
+await page.mouse.move(tipAt[0], tipAt[1]);
+await page.mouse.wheel(0, -300);
+await page.waitForTimeout(150);
+const zoomed = await headInk();
+if (zoomed) check(zoomed.sx > head.sx * 1.2 && zoomed.above > 100 && zoomed.below > 100, `zoomed in (${(zoomed.sx / head.sx).toFixed(2)}×), the head keeps its size (ink ${zoomed.above}, ${zoomed.below})`);
+const arrowSvg = await exportSvg("arrows");
+const pieces = [...arrowSvg.matchAll(/<path d="([^"]+)" fill="none"[^>]*stroke-linecap="round"/g)].reduce((n, m) => n + (m[1].match(/M/g) ?? []).length, 0);
+check(pieces === 3, `the exported SVG draws the segment and its head's two strokes (${pieces})`);
+await page.screenshot({ path: join(out, `channels-arrows-${tag}.png`) });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);
