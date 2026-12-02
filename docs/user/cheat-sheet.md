@@ -126,6 +126,8 @@ Trellis(barley, wrap="year").points(x="site", y="yield", jitter=0.3)  # spread i
 Trellis(penguins, wrap="island").points(x="bill_length_mm", y="bill_depth_mm",
                                         color="species", shape="species",
                                         size="body_mass_g")  # size_range=(2, 14)
+Trellis(cars, wrap="origin").points(x="weight", y="mpg",
+                                    opacity="year")  # opacity_range=(0.15, 1)
 Trellis(gapminder, wrap="region").line(x="year", y="pop", group="country",
                                        dash="country")  # or dash=(4, 3), every line
 Trellis(gapminder, wrap="region").line(x="year", y="life_expect", group="country",

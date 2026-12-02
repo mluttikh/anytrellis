@@ -16,6 +16,16 @@ All notable changes to anytrellis. The format follows
   `save_html` pages and the documentation show them, and hovering in the notebook shows
   them at once. Up to 50,000 values a layer (rows × columns); past that, the notebook
   asks Python on hover as before.
+- **Opacity from a column**: `points(opacity="year")`, and bars of rows and `rect` alike,
+  fade each mark by a number column's value, from 0.15 to opaque (`opacity_range=`), with
+  a legend of squares. The scale is shared by column name across the layers, as sizes
+  are; saved images draw it too.
+
+### Fixed
+
+- A size legend's values from 10,000 to a million read ten times too small ("2.5k" for
+  25,000), and a break such as 1972.5 was rounded to "1972"; both are written as they
+  are (since 0.7.0).
 
 ## [0.9.0] - 2026-12-01
 

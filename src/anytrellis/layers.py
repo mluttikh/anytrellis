@@ -75,6 +75,9 @@ class Layer:
     shape: str | None = None
     size_by: str | None = None
     size_range: tuple[float, float] = (2.0, 14.0)
+    # points, bars, rects: an opacity column, and its faintest and most opaque (0 to 1)
+    opacity_by: str | None = None
+    opacity_range: tuple[float, float] = (0.15, 1.0)
     # lines: a dash column (``dash``: one dash, in px); labels at their ends ("end")
     dash_by: str | None = None
     label: str | None = None
@@ -120,6 +123,8 @@ class Geometry:
     """Per instance diameter of a size column, as a share of the largest (float32)."""
     dashes: np.ndarray | None = None
     """Per instance dash code of a dash column (channels.DASHES), uint8."""
+    alphas: np.ndarray | None = None
+    """Per instance opacity of an opacity column, 0 to 255 (uint8)."""
 
     @property
     def count(self) -> int:
@@ -142,6 +147,7 @@ class Geometry:
             None if self.shapes is None else self.shapes[order],
             None if self.sizes is None else self.sizes[order],
             None if self.dashes is None else self.dashes[order],
+            None if self.alphas is None else self.alphas[order],
         )  # fmt: skip
 
 

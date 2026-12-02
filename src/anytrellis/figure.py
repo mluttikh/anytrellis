@@ -1517,6 +1517,10 @@ def _scene(spec: dict[str, Any], buffers: Buffers) -> tuple[list[_Marks], list[_
             colors = _array(buffers, color["rgba"]).reshape(n, 4)
         else:
             colors = np.tile(np.array(color["solid"] or [76, 86, 106, 255], np.uint8), (n, 1))
+        if color.get("alphas") is not None:  # an opacity column's (scene.ts, alike)
+            colors = colors.copy()
+            alphas = _array(buffers, color["alphas"]).astype(np.uint32)
+            colors[:, 3] = (colors[:, 3].astype(np.uint32) * alphas + 127) // 255
 
         def opt(ref: dict[str, Any] | None) -> np.ndarray | None:
             return None if ref is None else _array(buffers, ref)
@@ -2595,6 +2599,8 @@ class _Entry:
     size: float = FONT_SIZE  # its text's (the page's)
     glyph: dict[str, Any] | None = None
     """An item's shape, dash or size (channels.ts: Glyph); None: a square of its colour."""
+    alpha: float = 1.0
+    """An item's square's opacity (an opacity column's legend)."""
 
     @property
     def width(self) -> float:
@@ -2652,8 +2658,9 @@ def _legend_groups(spec: dict[str, Any], brush: dict[str, Any] | None) -> list[l
                     a, b = sorted(chosen["range"])
                     inside = lg["breaks"][i] < b and lg["breaks"][i + 1] > a
                     state = "on" if inside else "off"
+                alpha = lg["opacities"][i] if lg.get("opacities") else 1.0
                 entries.append(_Entry("item", label, color, state=state, size=size,
-                                      glyph=_glyph(lg, i)))  # fmt: skip
+                                      glyph=_glyph(lg, i), alpha=alpha))  # fmt: skip
             if len(labels) > LEGEND_ROWS:  # as the page shows a long legend: the first ones
                 entries.append(_Entry("text", f"{len(labels) - LEGEND_ROWS} more", size=size))
         else:
@@ -2809,8 +2816,9 @@ def _draw_legend(svg: _Svg, placed: list[_Placed], dy: float, th: dict[str, str]
             if e.glyph:
                 _draw_glyph(svg, e, x, mid - sh / 2)
             else:
+                faded = f' fill-opacity="{_n(e.alpha)}"' if e.alpha < 1 else ""
                 svg.add(f'<rect x="{_n(x)}" y="{_n(mid - 5)}" width="10" height="10" rx="2" '
-                        f'fill="{escape(e.color)}"/>')  # fmt: skip
+                        f'fill="{escape(e.color)}"{faded}/>')  # fmt: skip
             on = e.state == "on"
             svg.text(x + sw + 4, mid, e.label, th["text"] if on else th["muted"], size=e.size,
                      bold=on)  # fmt: skip

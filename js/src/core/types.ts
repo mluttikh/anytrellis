@@ -114,6 +114,8 @@ export interface ColorSpec {
   /** Per instance, the value of a number colour column (float64): a range of the legend
    * selects by it. */
   values?: BufferRef | null;
+  /** Per instance, an opacity column's opacity (uint8, 0 to 255), times the colour's alpha. */
+  alphas?: BufferRef | null;
 }
 
 export interface MarkLayerSpec {
@@ -235,8 +237,9 @@ export interface LegendSpec {
   name?: string;
   /** category: an entry per level; number: a gradient; bins: a stepped number scale's
    * ranges as entries (labels written in Python); shape, dash: a shape or dash column's
-   * levels; size: a size column's values, as points. */
-  kind: "category" | "number" | "bins" | "shape" | "dash" | "size";
+   * levels; size: a size column's values, as points; opacity: an opacity column's
+   * values, as squares of their opacity (`opacities`). */
+  kind: "category" | "number" | "bins" | "shape" | "dash" | "size" | "opacity";
   labels?: string[];
   colors: string[];
   lo?: number;
@@ -251,6 +254,8 @@ export interface LegendSpec {
   dashes?: number[][];
   line_width?: number;
   sizes?: number[];
+  /** Each entry's opacity, 0 to 1 (its colour: a hex `#rrggbb`). */
+  opacities?: number[];
   /** Its levels are labelled at the ends of the lines instead (not shown). */
   direct?: boolean;
 }
