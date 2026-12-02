@@ -6,6 +6,13 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Strip templates**: `strip_label=` takes a template naming columns in braces,
+  `strip_label="{country} ({region})"`, filled in for each panel (each column with one
+  value per panel), in memory and from a database page alike. A plain column name works
+  as before.
+
 ## [0.10.0] - 2026-12-02
 
 ### Added

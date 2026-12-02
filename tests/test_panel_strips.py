@@ -1,6 +1,6 @@
 """A grid's empty cells left blank (``empty="blank"``), and a strip of each panel's own
-naming it from a column (``strip_label=``). The browser and ``save_svg`` lay them out
-alike (layout.ts, drawing.ts: labelEnd)."""
+naming it from a column or a template of columns (``strip_label=``). The browser and
+``save_svg`` lay them out alike (layout.ts, drawing.ts: labelEnd)."""
 
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def test_a_label_names_one_panel() -> None:
     with pytest.raises(ValueError, match="panel 's1 · s1' has several values"):
         t._scene()
     t = Trellis(triangle(), row="from", col="to", strip_label="nope").points(x="x", y="y")
-    with pytest.raises(ValueError, match="no data has this column"):
+    with pytest.raises(ValueError, match="'nope' is not a column of the data"):
         t._scene()
     with pytest.raises(ValueError, match="names facet panels"):
         Trellis(triangle(), strip_label="title")
@@ -189,3 +189,58 @@ def test_a_database_pages_a_grid_with_blank_cells() -> None:
     assert counts(paged) == counts(whole)
     assert counts(paged)[0] == 5  # page b read: its rows in their panels
     assert counts(paged)[2] == 0
+
+
+# ---- templates ---------------------------------------------------------------------------
+
+
+def test_a_template_fills_in_each_panels_values() -> None:
+    t = Trellis(triangle(), row="from", col="to", strip_label="{from} → {to}", empty="blank")
+    strips = [p["strip"] for p in scene(t.points(x="x", y="y"))["panels"]]
+    assert strips[:2] == ["s1 → s1", "s1 → s2"]
+    df = triangle().with_columns(n=pl.col("from").str.slice(1).cast(pl.Int64) * 10)
+    wrap = Trellis(df, wrap="from", strip_label="Step {from} (n = {n})").points(x="x", y="y")
+    assert [p["strip"] for p in scene(wrap)["panels"]] == [
+        "Step s1 (n = 10)",
+        "Step s2 (n = 20)",
+        "Step s3 (n = 30)",
+        "Step s4 (n = 40)",
+    ]
+    assert 'strip_label="Step {from} (n = {n})"' in wrap.code()
+
+
+def test_a_template_with_a_missing_value_names_the_panel_by_its_levels() -> None:
+    df = triangle().with_columns(note=pl.when(pl.col("from") != "s2").then(pl.lit("ok")))
+    t = Trellis(df, wrap="from", strip_label="{from}: {note}").points(x="x", y="y")
+    assert [p["strip"] for p in scene(t)["panels"]][:3] == ["s1: ok", "s2", "s3: ok"]
+
+
+def test_a_template_from_a_database() -> None:
+    df = triangle()
+    rel = duckdb.from_arrow(df.to_arrow())
+    t = Trellis(rel, wrap="to", strip_label="{to}, from {from}", load="pages")
+    with pytest.raises(ValueError, match="several values of 'from'"):
+        scene(t.points(x="x", y="y"))  # (each "to" comes from several steps)
+    rel = duckdb.from_arrow(df.with_columns(name=pl.col("to").str.to_uppercase()).to_arrow())
+    t = Trellis(rel, wrap="to", strip_label="{to} ({name})", load="pages").points(x="x", y="y")
+    assert [p["strip"] for p in scene(t)["panels"]][:2] == ["s1 (S1)", "s2 (S2)"]
+
+
+@pytest.mark.parametrize(
+    ("label", "why"),
+    [
+        ("{x:.2f}", "a field is a column's name alone"),
+        ("{}", "each {} names a column"),
+        ("{from", "expected '}' before end of string"),
+        ("a {{literal}}", "a template names a column in braces"),
+    ],
+)
+def test_templates_that_cant_be_read_are_refused_at_once(label: str, why: str) -> None:
+    with pytest.raises(ValueError, match=why.replace("(", r"\(").replace("{", r"\{")):
+        Trellis(triangle(), wrap="from", strip_label=label)
+
+
+def test_a_templates_unknown_column_is_named() -> None:
+    t = Trellis(triangle(), wrap="from", strip_label="{from} {nope}").points(x="x", y="y")
+    with pytest.raises(ValueError, match=r"\{nope\}: 'nope' is not a column"):
+        scene(t)
