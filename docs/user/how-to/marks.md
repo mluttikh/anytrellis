@@ -110,6 +110,23 @@ print(plot._embed_html())  # markdown-exec: hide
 
 `dash=(4, 3)` dashes every line alike: dash and gap lengths in pixels, as a rule's.
 
+### Widths from a column
+
+`width=` a number column draws each segment of a line as wide as its value says, in
+proportion, from 0.5 to 5 pixels (`width_range=` sets them), with a legend of lines. A
+segment between two rows takes their values' mean, so a line thickens and thins as its
+value grows and falls, here each country's with its population:
+
+```python exec="on" source="above" session="marks" html="true"
+big = ["China", "India", "United States", "Brazil", "Japan", "Nigeria", "Germany"]
+plot = Trellis(gapminder.filter(pl.col("country").is_in(big)), panel_height=220)
+plot.line(x="year", y="life_expect", color="country", width="pop", label="end")
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+`segments()` takes one too, a width each. A row without a value is drawn at the thinnest.
+
 ### Names at the ends of lines
 
 `label="end"` writes each series' name at the end of its line, in its colour, in place of

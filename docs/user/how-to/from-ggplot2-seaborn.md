@@ -30,6 +30,7 @@ redo well-known figures of both.
 | `aes(colour = g)`, `aes(group = g)` | `color="g"`, `group="g"` |
 | `aes(shape = g)`, `aes(size = n)`, `aes(linetype = g)` | `.points(shape="g", size="n")`, `.line(dash="g")` |
 | `aes(alpha = n)` | `.points(opacity="n")` (also bars and `rect`) |
+| `aes(linewidth = n)` | `.line(width="n")` (also `segments`) |
 | `aes(colour = factor(cyl))` | `.as_category("cyl")`, then `color="cyl"` |
 | `scale_y_log10()`, `scale_y_reverse()`, `scale_y_sqrt()` | `.axis("y", scale="log")`, `"reverse"`, `"sqrt"` |
 | `position = "dodge"` | `.bars(position="dodge")` |
@@ -70,7 +71,7 @@ print(plot._embed_html())  # markdown-exec: hide
 What differs:
 
 - **Columns by name**, not `aes()`: each mark takes `x=`, `y=` and `color=` (and
-  `shape=`, `size=`, `dash=` or `opacity=`) as column names.
+  `shape=`, `size=`, `dash=`, `opacity=` or `width=`) as column names.
 - **Stats by name.** `bars()` draws the heights you give it, as `geom_col()`; with
   `stat="count"`, `"sum"`, `"mean"` or `"median"` it summarises the rows itself, as
   `geom_bar()` and `stat_summary()`. `hist()` counts in bins.

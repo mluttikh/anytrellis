@@ -131,6 +131,8 @@ Trellis(cars, wrap="origin").points(x="weight", y="mpg",
 Trellis(gapminder, wrap="region").line(x="year", y="pop", group="country",
                                        dash="country")  # or dash=(4, 3), every line
 Trellis(gapminder, wrap="region").line(x="year", y="life_expect", group="country",
+                                       width="pop")  # width_range=(0.5, 5)
+Trellis(gapminder, wrap="region").line(x="year", y="life_expect", group="country",
                                        width=1)  # step="post", "pre" or "mid"
 Trellis(barley, wrap="site").bars(x="variety", y="yield", color="year",
                                   position="dodge")  # "stack", "fill", "identity"

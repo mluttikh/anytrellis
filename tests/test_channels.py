@@ -1,6 +1,6 @@
-"""Shape, size, dash and opacity as data: ``points(shape=, size=, opacity=)``,
-``line(dash=)``, ``bars(opacity=)``, their legends, and how the browser and the saved
-images draw them."""
+"""Shape, size, dash, opacity and width as data: ``points(shape=, size=, opacity=)``,
+``line(dash=, width=)``, ``bars(opacity=)``, their legends, and how the browser and the
+saved images draw them."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from anytrellis.channels import (
     shape_paths,
     size_breaks,
     size_factors,
+    width_factors,
 )
 from anytrellis.codec import DTYPES
 from anytrellis.figure import figure_svg
@@ -314,3 +315,75 @@ def test_a_legends_breaks_are_written_in_full() -> None:
     assert labels == ["1970", "1972.5", "1975", "1977.5", "1980"]  # not 1972 for 1972.5
     assert [size_label(v) for v in (2.5, 1972.5, 25_000, 1.25e9)] == ["2.5", "1972.5", "25k",
                                                                        "1.25G"]  # fmt: skip
+
+
+# ---- line width ------------------------------------------------------------------------
+
+
+def test_widths_in_proportion_each_segment_its_ends_mean() -> None:
+    t = Trellis(DATA, wrap="k").line(x="x", y="y", width="v", width_range=(1, 6))
+    lr, data = layer(t)
+    assert lr["width"] == 6  # the thickest; each segment's a share of it
+    factors = array(lr["widths"], data)
+    geom = t._geometry[0][2]
+    assert geom is not None
+    assert geom.rows_end is not None
+    v = DATA["v"].to_numpy()
+    a, b = v[geom.rows], v[geom.rows_end]
+    mean = np.where(np.isnan(a), b, np.where(np.isnan(b), a, (a + b) / 2))
+    want = (1 + 5 * mean / 100) / 6
+    assert np.allclose(factors, want)
+    assert lr["widths"]["id"] in _buffer_ids(lr)
+    legend = t._scene()[0]["legends"][0]
+    assert legend["kind"] == "width"
+    assert legend["labels"] == ["0", "25", "50", "75", "100"]
+    assert legend["widths"] == pytest.approx([1, 2.25, 3.5, 4.75, 6])
+    assert [row[0] for row in t._tooltip(0, 0)][-1] == "v"  # the width, in the tooltip
+
+
+def test_segments_take_one_too() -> None:
+    t = Trellis(DATA).segments(x="x", y="y", y2="v", width="v")
+    lr, data = layer(t)
+    assert len(array(lr["widths"], data)) == lr["count"]
+
+
+def test_a_missing_value_draws_the_thinnest() -> None:
+    f = width_factors(np.array([0.0, 10.0, np.nan]), 0, 10, 0.5, 5)
+    assert f.tolist() == pytest.approx([0.1, 1.0, 0.1])
+    gap = pl.DataFrame({"x": [1.0, 2.0, 3.0], "y": [1.0, 2.0, 3.0], "w": [None, None, 4.0]})
+    lr, data = layer(Trellis(gap).line(x="x", y="y", width="w"))
+    assert array(lr["widths"], data).tolist() == pytest.approx([0.1, 1.0])  # (none; 4 alone)
+
+
+def test_dashed_lines_of_widths_and_saved_images() -> None:
+    t = Trellis(DATA).line(x="x", y="y", color="k", dash="k", width="v")
+    svg = figure_svg(t, width=500)
+    widths = set(re.findall(r'stroke-width="([\d.]+)" stroke-linecap="round" ?(?:stroke-|/)',
+                            svg))  # fmt: skip
+    assert len(widths) >= 4  # the segments', each its own, and the legend's
+    plain = figure_svg(Trellis(DATA).line(x="x", y="y", width="v"), width=500)
+    assert plain.count('fill="none" stroke="#') > 4  # a run a width
+
+
+def test_width_from_the_database_is_the_same() -> None:
+    frame = DATA  # noqa: F841  (duckdb reads it by name)
+    out = []
+    for data, load in ((DATA, "all"), (duckdb.sql("select * from frame"), "pages")):
+        spec, buffers = Trellis(data, wrap="k", load=load).line(
+            x="x", y="y", width="v")._scene()  # fmt: skip
+        lr = spec["layers"][0]
+        out.append((spec["legends"], array(lr["widths"], buffers.data).tolist()))
+    assert out[0] == out[1]
+
+
+def test_width_refusals_code_and_description() -> None:
+    with pytest.raises(ValueError, match="'k' holds categories"):
+        Trellis(DATA).line(x="x", y="y", width="k")._scene()
+    with pytest.raises(ValueError, match="width is a line's width"):
+        Trellis(DATA).line(x="x", y="y", width=0)
+    with pytest.raises(ValueError, match="width_range"):
+        Trellis(DATA).line(x="x", y="y", width="v", width_range=(4, 1))
+    t = Trellis(DATA).line(x="x", y="y", width="v", width_range=(1, 3))
+    assert 'width="v", width_range=(1, 3)' in t.code()
+    assert "weighted by v" in t.description
+    assert Trellis(DATA).line(x="x", y="y", width=2, dash=(4, 2))._layers[0].dash == [2, 1]
