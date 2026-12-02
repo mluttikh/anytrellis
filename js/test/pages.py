@@ -108,6 +108,12 @@ def main(out: Path) -> None:
     Trellis(gapminder.filter(pl.col("year") == 2005), panel_height=300).points(
         x="fertility", y="life_expect", color="region", opacity="pop", size=8,
         opacity_range=(0.2, 1)).save_html(out / "faded.html")  # fmt: skip
+    # line widths by a column (channels.mjs): a thin solid line and a thick dashed one
+    weights = flat.with_columns(pl.when(pl.col("k") == "first").then(0.0).otherwise(10.0)
+                                .alias("w"))  # fmt: skip
+    Trellis(weights, panel_height=200).line(
+        x="x", y="y", dash="k", width="w", width_range=(1, 8)
+    ).save_html(out / "weighted.html")
     dense_points(out / "dense.html")
     # names at the lines' ends, labels kept apart, notes (labels.mjs)
     some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Nigeria"]))

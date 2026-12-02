@@ -10,7 +10,7 @@ import { LinkGroup, chosenKeys, linkHighlight, readLink } from "../src/core/save
 import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
 import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "../src/core/selection";
-import { KIND_CAPSULE, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
+import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
 import { SHAPES, dashPieces, shapeCorners } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
 import { deviceClip } from "../src/core/renderers/renderer";
@@ -378,6 +378,16 @@ describe("yExtent", () => {
     const context = layer("points", [5, 100, 5, 100], KIND_CAPSULE, 3, true);
     const scene = { layers: [bars, context] } as unknown as Scene;
     expect(yExtent(scene, 0, 3, 7)).toEqual({ lo: 0, hi: 3, baseLo: true, baseHi: false });
+  });
+
+  it("reads only an area's base as y: not a point's shape and size, or a segment's width", () => {
+    // points at y 50 and 60 with shapes 6 and sizes 0.5; a line at y 40 with widths 0.2
+    const points = layer("points", [1, 50, 1, 50, 2, 60, 2, 60], KIND_POINT, 4);
+    points.set = { ...points.set, base: new Float32Array([6, 0.5, 6, 0.5]) } as typeof points.set;
+    const line = layer("line", [0, 40, 3, 40], KIND_CAPSULE, 2);
+    line.set = { ...line.set, base: new Float32Array([0, 0.2]) } as typeof line.set;
+    const scene = { layers: [points, line], baseY: [0] } as unknown as Scene;
+    expect(yExtent(scene, 0, 0, 3)).toMatchObject({ lo: 40, hi: 60 });
   });
 });
 

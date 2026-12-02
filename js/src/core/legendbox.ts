@@ -226,7 +226,8 @@ export function legendSwatch(lg: LegendSpec, i: number): HTMLElement {
     glyph.lineWidth = lg.line_width;
   }
   if (lg.sizes) glyph.size = lg.sizes[i];
-  if (!lg.shapes && !lg.dashes && !lg.sizes) {
+  if (lg.widths) glyph.width = lg.widths[i];
+  if (!lg.shapes && !lg.dashes && !lg.sizes && !lg.widths) {
     const sw = el("span", "atr-swatch");
     const alpha = lg.opacities?.[i];
     // an opacity column's: its colour at the entry's opacity (#rrggbbaa: the export reads it)

@@ -2214,7 +2214,7 @@ export class TrellisView {
     if (had && had.source === set && had.version === set.version && had.sx === map.sx && had.sy === map.sy) return had.set;
     const dash = layer.dash!;
     const cut = dashPieces(set, start, count, map.sx, map.sy, dash.codes, dash.patterns, layer.halfWidth * 2);
-    const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors };
+    const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors, base: cut.base };
     this.dashSets.set(key, { source: set, version: set.version, sx: map.sx, sy: map.sy, set: made });
     return made;
   }

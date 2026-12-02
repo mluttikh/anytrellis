@@ -28,7 +28,8 @@ export interface LayerData {
   kind: number;
   /** Half the line width or point size (px); 0 for bars. */
   halfWidth: number;
-  /** Points of a size column: each one's radius (px). Null: halfWidth. */
+  /** Points of a size column, or a width column's segments: each one's radius, or half its
+   * width (px). Null: halfWidth. */
   radii: Float32Array | null;
   /** A dashed line: its patterns (line widths) and each segment's (null: the first). */
   dash: { patterns: number[][]; codes: Uint8Array | null } | null;
@@ -76,6 +77,7 @@ export function bufferIds(spec: TrellisSpec): string[] {
     if (l.marker?.shapes) ids.push(l.marker.shapes.id);
     if (l.marker?.sizes) ids.push(l.marker.sizes.id);
     if (l.dash?.codes) ids.push(l.dash.codes.id);
+    if (l.widths) ids.push(l.widths.id);
     if (l.end_labels) ids.push(l.end_labels.series.id);
   }
   return ids;
@@ -171,6 +173,13 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
         base[i * 2 + 1] = sizes ? sizes[i] : 1;
       }
       if (sizes) radii = sizes.map((f) => f * halfWidth);
+    }
+    // a width column's segments: each one's width a share of the layer's (renderer.ts)
+    if (kind === KIND_CAPSULE && l.widths) {
+      const widths = view(source, l.widths) as Float32Array;
+      base = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) base[i * 2 + 1] = widths[i];
+      radii = widths.map((f) => f * halfWidth);
     }
     layers.push({
       spec: l,
@@ -377,8 +386,9 @@ export function yExtent(scene: Scene, p: number, x0: number, x1: number): { lo: 
         continue;
       }
       const base = layer.set.base;
-      if (base) {
+      if (base && layer.kind === KIND_TRAP) {
         // an area's base (relative to the panel's): kept unpadded; a band's lower line: padded
+        // (a point's base holds its shape and size, a width column's segment its width)
         const area = layer.spec.type === "area";
         add(base[i * 2] + scene.baseY[p], area);
         add(base[i * 2 + 1] + scene.baseY[p], area);

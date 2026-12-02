@@ -3,7 +3,7 @@
 
 import { shapePath } from "../channels";
 import type { RendererKind } from "../types";
-import { type Draw, type Frame, KIND_POINT, KIND_RECT, KIND_TRAP, type Renderer } from "./renderer";
+import { type Draw, type Frame, KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP, type Renderer } from "./renderer";
 
 export class Canvas2DRenderer implements Renderer {
   readonly kind: RendererKind = "canvas2d";
@@ -62,6 +62,7 @@ export function drawMarks(ctx: CanvasRenderingContext2D, draws: Draw[]): void {
     const s = typeof ctx.getTransform === "function" ? Math.abs(ctx.getTransform().a) || 1 : 1;
     const snap = (v: number): number => Math.round(v * s) / s;
     let style = -1;
+    let lineWidth = Math.max(0.5, d.halfWidth * 2);
     let open = false;
     const flush = (): void => {
       if (!open) return;
@@ -71,9 +72,13 @@ export function drawMarks(ctx: CanvasRenderingContext2D, draws: Draw[]): void {
     };
     for (let i = d.start; i < d.start + d.count; i++) {
       const rgba = (colors[i * 4] << 24) | (colors[i * 4 + 1] << 16) | (colors[i * 4 + 2] << 8) | colors[i * 4 + 3];
-      if (rgba !== style) {
+      // a width column's segment: its own width (a share of the layer's; 0: none given)
+      const width = d.kind === KIND_CAPSULE && base && base[i * 2 + 1] > 0 ? Math.max(0.5, d.halfWidth * 2 * base[i * 2 + 1]) : Math.max(0.5, d.halfWidth * 2);
+      if (rgba !== style || width !== lineWidth) {
         flush();
         style = rgba;
+        lineWidth = width;
+        ctx.lineWidth = width;
         const css = `rgba(${colors[i * 4]},${colors[i * 4 + 1]},${colors[i * 4 + 2]},${colors[i * 4 + 3] / 255})`;
         ctx.fillStyle = css;
         ctx.strokeStyle = css;
