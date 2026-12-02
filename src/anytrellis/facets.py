@@ -18,6 +18,7 @@ every row), as ggplot2's ``facet_grid(margins=TRUE)``. A row goes to its own pan
 from __future__ import annotations
 
 import math
+import string
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -318,13 +319,58 @@ def build_grid(
     return grid
 
 
-def strip_texts(grid: Grid, tables: Sequence[Table], name: str) -> list[str | None]:
-    """Each panel's value of column ``name``, its strip's text (None: the panel has no rows
-    with a value). A panel with two values raises: a strip names one panel."""
+def strip_columns(label: str) -> list[str]:
+    """The columns a ``strip_label=`` names: one column, or a template's fields
+    (``"{site} · {year}"``), in order."""
+    if "{" not in label and "}" not in label:
+        return [label]
+    try:
+        parts = list(string.Formatter().parse(label))
+    except ValueError as e:
+        raise ValueError(f"strip_label={label!r}: {e} (a literal brace is written twice: "
+                         "'{{' or '}}')") from None  # fmt: skip
+    names: list[str] = []
+    for _, name, spec, conversion in parts:
+        if name is None:
+            continue
+        if not name:
+            raise ValueError(f"strip_label={label!r}: each {{}} names a column, as "
+                             "'{site} · {year}'")  # fmt: skip
+        if spec or conversion:
+            raise ValueError(f"strip_label={label!r}: a field is a column's name alone "
+                             f"({{{name}}}): its values are written as the panels' "
+                             "are")  # fmt: skip
+        if name not in names:
+            names.append(name)
+    if not names:
+        raise ValueError(f"strip_label={label!r}: a template names a column in braces, as "
+                         "'{site} · {year}'")  # fmt: skip
+    return names
+
+
+def strip_texts(grid: Grid, tables: Sequence[Table], label: str) -> list[str | None]:
+    """Each panel's strip text from ``strip_label=``: a column's value, or a template's
+    fields filled with theirs (None: a column without a value there; the panel is named by
+    its levels). A panel with two values of a column raises: a strip names one panel."""
+    names = strip_columns(label)
+    if names == [label]:
+        return _strip_values(grid, tables, label, label)
+    values = {name: _strip_values(grid, tables, name, label) for name in names}
+    out: list[str | None] = []
+    for i in range(len(grid.panels)):
+        got = {name: values[name][i] for name in names}
+        out.append(None if any(v is None for v in got.values()) else label.format(**got))
+    return out
+
+
+def _strip_values(grid: Grid, tables: Sequence[Table], name: str,
+                  label: str) -> list[str | None]:  # fmt: skip
+    """Each panel's one value of column ``name`` (None: no rows with a value)."""
     having = [t for t in tables if name in t and all(c in t for c in grid.columns)]
     if not having:
-        raise ValueError(f"strip_label={name!r}: no data has this column and the facet "
-                         f"columns {list(grid.columns)}")  # fmt: skip
+        where = f"{name!r}" if name == label else f"{{{name}}}: {name!r}"
+        raise ValueError(f"strip_label={label!r}: {where} is not a column of the data (with "
+                         f"the facet columns {list(grid.columns)})")  # fmt: skip
     found: list[str | None] = [None] * len(grid.panels)
     for t in having:
         at = grid.assign(t)
@@ -340,8 +386,9 @@ def strip_texts(grid: Grid, tables: Sequence[Table], name: str) -> list[str | No
                 found[panel] = text
             elif found[panel] != text:
                 keys = " · ".join(grid.panels[panel].keys)
-                raise ValueError(f"strip_label={name!r}: panel {keys!r} has several values "
-                                 f"({found[panel]!r}, {text!r}); give it one")  # fmt: skip
+                raise ValueError(f"strip_label={label!r}: panel {keys!r} has several values "
+                                 f"of {name!r} ({found[panel]!r}, {text!r}); give it "
+                                 "one")  # fmt: skip
     return found
 
 

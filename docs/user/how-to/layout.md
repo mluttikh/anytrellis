@@ -175,6 +175,24 @@ the database's query. A panel without one is named by its levels. The rows' and 
 strips go, since each panel names itself. The panel's name in `panels()` and `open()` stays
 its levels (`"Adelie · Biscoe"`).
 
+### A template for the strips
+
+A template names columns in braces and fills them in for each panel, so the strips can say
+more than the levels without a column made for them:
+
+```python exec="on" source="above" session="layout" html="true"
+gapminder = load("gapminder")
+plot = Trellis(gapminder, wrap="country", rows=2, cols=4, strip_label="{country} ({region})")
+plot.line(x="year", y="life_expect")
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+Each column must have one value per panel, as the facet columns have; a column with
+several is refused, naming the panel. `"origin: {origin}"` writes the column's name with
+its level, as ggplot2's `label_both`. A literal brace is written twice (`"{{"`). The
+database fills it in with the panels, a page at a time.
+
 ## Margins: the rows and columns together
 
 `margins=True` adds an "(all)" row under a grid's rows and an "(all)" column right of its
