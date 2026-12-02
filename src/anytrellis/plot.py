@@ -75,6 +75,7 @@ from anytrellis.facets import (
     layout_places,
     ordered_levels,
     place,
+    strip_columns,
     strip_texts,
 )
 from anytrellis.formats import axis_format, number_format, time_format
@@ -266,7 +267,9 @@ class Trellis:
             per panel, row or column naming its levels together (``"north · A"``).
         strip_label: A column whose value names each panel: every panel gets a strip of its
             own with it (a grid too), in place of the strips above. It must have one value
-            per panel; a panel without one is named by its levels. Panel names in
+            per panel; a panel without one is named by its levels. Or a template naming
+            columns in braces: ``"{site} · {year}"``, ``"Station {station} ({region})"``,
+            each column with one value per panel (the facet columns have). Panel names in
             ``panels()`` and ``open()`` stay their levels.
         empty: A grid's cells without data: ``"draw"`` (empty panels, so a missing
             combination shows) or ``"blank"`` (left out, the others in their rows and
@@ -549,6 +552,8 @@ class Trellis:
         )
         if strip_label is not None and not (self._row or self._col or self._wrap or self._page):
             raise ValueError("strip_label= names facet panels: give row=, col= or wrap=")
+        if strip_label is not None:
+            strip_columns(strip_label)  # a template that can't be read: refused now
         self.strip_label = strip_label
         self.fit_y = bool(fit_y)
         self.panel_buttons = bool(panel_buttons)
@@ -4264,9 +4269,9 @@ class Trellis:
         assert whole is not None
 
         columns = (*self._page, *self._row, *self._col, *self._wrap)
-        label = self.strip_label
-        if label is not None and label in whole and label not in columns:
-            columns = (*columns, label)  # each combination's strip text with it
+        # each combination's strip text with it
+        named = [] if self.strip_label is None else strip_columns(self.strip_label)
+        columns = (*columns, *(n for n in named if n in whole and n not in columns))
 
         def combinations() -> Table:
             found = distinct(whole, columns)
@@ -4521,8 +4526,9 @@ class Trellis:
 
     def _want_columns(self) -> None:
         """Tell each lazy table the columns the plot reads, so it reads them in one query."""
+        named = [] if self.strip_label is None else strip_columns(self.strip_label)
         shared: list[str | None] = [*self._page, *self._row, *self._col, *self._wrap,
-                                    *self._link, self.strip_label]  # fmt: skip
+                                    *self._link, *named]  # fmt: skip
         for name, order in self._orders.items():
             shared += [name, order.of]
         tables = [] if self._data is None else [self._data]
