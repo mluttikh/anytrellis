@@ -14,6 +14,7 @@ redo well-known figures of both.
 | `facet_wrap(~ a, ncol = 3)` | `Trellis(df, wrap="a", cols=3)` |
 | `facet_grid(a ~ b)` | `Trellis(df, row="a", col="b")` |
 | `facet_grid(a ~ b, margins = TRUE)` | `Trellis(df, row="a", col="b", margins=True)` |
+| `facet_wrap(~ a, labeller = label_both)` | `Trellis(df, wrap="a", strip_label="a: {a}")` |
 | `scales = "free_y"` / `"free"` | `.axis("y", share=False)` / `.axis("both", share=False)` |
 | `geom_point()`, `geom_line()`, `geom_col()` | `.points()`, `.line()`, `.bars()` |
 | `geom_bar()`, `stat_summary(geom = "bar")` | `.bars(x=..., stat="count")`, `.bars(stat="mean")` |
