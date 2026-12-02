@@ -4,6 +4,20 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
+## 0.10.0
+
+Nothing needs changing: `tooltip=` still takes a list, and `opacity=` and `width=` still
+take a number. Three things that were let through before are refused now, each with the
+reason:
+
+- `opacity=` outside 0 to 1 on `points`, `bars` and `rect` (`opacity=1.5`).
+- `width=` of 0 or less on `line` and `segments`.
+- `tooltip="country"`, one column as a string, which was read a letter at a time: give a
+  list, `tooltip=["country"]`.
+
+Size legends now write their values in full: 25,000 is "25k", not "2.5k", and 1972.5 is
+"1972.5", not "1972".
+
 ## 0.9.0
 
 **An axis's settings are one call, `axis()`.** The arguments, properties and methods that
