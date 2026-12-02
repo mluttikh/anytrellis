@@ -83,11 +83,12 @@ export function dashPieces(
   codes: Uint8Array | null,
   patterns: number[][],
   width: number,
-): { coords: Float32Array; colors: Uint8Array; count: number } {
+): { coords: Float32Array; colors: Uint8Array; base: Float32Array | undefined; count: number } {
   const pats = patterns.map((p) => capsulePattern(dashPx(p, width), width));
   const c = set.coords;
   const out: number[] = [];
   const cols: number[] = [];
+  const bases: number[] = []; // a width column's: each dash its segment's
   let k = 0;
   let left = 0;
   let prevX = NaN;
@@ -96,6 +97,7 @@ export function dashPieces(
   const emit = (i: number, x0: number, y0: number, x1: number, y1: number): void => {
     out.push(x0, y0, x1, y1);
     cols.push(set.colors[i * 4], set.colors[i * 4 + 1], set.colors[i * 4 + 2], set.colors[i * 4 + 3]);
+    if (set.base) bases.push(set.base[i * 2], set.base[i * 2 + 1]);
   };
   for (let i = start; i < start + count; i++) {
     const ax = c[i * 4];
@@ -137,7 +139,7 @@ export function dashPieces(
       if (pos >= len) break; // at the segment's end: the next element starts the next one
     }
   }
-  return { coords: new Float32Array(out), colors: new Uint8Array(cols), count: out.length / 4 };
+  return { coords: new Float32Array(out), colors: new Uint8Array(cols), base: set.base ? new Float32Array(bases) : undefined, count: out.length / 4 };
 }
 
 /** What a legend entry's swatch shows: a shape, a dash, a size. */
@@ -149,11 +151,14 @@ export interface Glyph {
   lineWidth?: number;
   /** A point's diameter (px). */
   size?: number;
+  /** A solid line's width (px): a width column's entry. */
+  width?: number;
 }
 
 /** A swatch's width and height (CSS px). */
 export function glyphBox(g: Glyph): [number, number] {
   if (g.dash) return [22, 10];
+  if (g.width !== undefined) return [22, Math.max(10, Math.ceil(g.width) + 2)];
   if (g.size !== undefined) return [Math.max(10, g.size + 2), Math.max(10, g.size + 2)];
   return [10, 10];
 }
@@ -175,6 +180,14 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, g: Glyph, x: number, y:
     ctx.lineTo(x + w - lw / 2, y + h / 2);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  if (g.width !== undefined) {
+    ctx.lineWidth = g.width;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + g.width / 2, y + h / 2);
+    ctx.lineTo(x + w - g.width / 2, y + h / 2);
+    ctx.stroke();
   }
   if (g.shape !== undefined || g.size !== undefined) {
     const r = g.size !== undefined ? g.size / 2 : g.dash ? 3 : 4;

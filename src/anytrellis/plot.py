@@ -45,6 +45,7 @@ from anytrellis.channels import (
     DASHES,
     OPACITY_RANGE,
     SIZE_RANGE,
+    WIDTH_RANGE,
     Channels,
     dash_units,
     shape_code,
@@ -610,7 +611,8 @@ class Trellis:
         step: str | None = None,
         dash: str | Sequence[float] | None = None,
         label: str | None = None,
-        width: float = 1.5,
+        width: float | str = 1.5,
+        width_range: tuple[float, float] = WIDTH_RANGE,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
@@ -646,7 +648,10 @@ class Trellis:
                 about seven lines). Each name once in the plot, in the panel where its line
                 ends rightmost; at the last point in view as you zoom. Hovering a name shows
                 its line in every panel, and a click selects it, as its legend entry would.
-            width: Line width in CSS pixels.
+            width: Line width in CSS pixels, or a number column: each segment's width grows
+                with its value (between two rows: their values' mean), from the thinnest of
+                ``width_range`` to the thickest (a missing value: the thinnest).
+            width_range: The thinnest and thickest (px) of a width column.
             opacity: 0 to 1.
             facet: ``"auto"`` (each row in its panel; every panel when the data has no facet
                 columns), ``"include"``, ``"all"`` (every row in every panel) or
@@ -660,9 +665,11 @@ class Trellis:
         if label not in (None, "end"):
             raise ValueError(f'label must be "end" or None, got {label!r}')
         by = dash if isinstance(dash, str) else None
-        pattern = [] if dash is None or isinstance(dash, str) else dash_units(dash, width)
+        widths = _width(width, width_range)
+        pattern = [] if dash is None or isinstance(dash, str) else \
+            dash_units(dash, widths["width"])  # fmt: skip
         layer = Layer("line", name or self._name("line"), data, x, y, color, _names(group),
-                      facet, width=width, opacity=opacity, **_tips(tooltip),
+                      facet, **widths, opacity=opacity, **_tips(tooltip),
                       step=step, dash=pattern, dash_by=by, label=label)  # fmt: skip
         return self._add(layer)
 
@@ -1025,7 +1032,8 @@ class Trellis:
         x2: str | None = None,
         y2: str | None = None,
         color: str | None = None,
-        width: float = 1.5,
+        width: float | str = 1.5,
+        width_range: tuple[float, float] = WIDTH_RANGE,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
@@ -1045,7 +1053,10 @@ class Trellis:
             x2: The end's x column (default: ``x``, an upright segment).
             y2: The end's y column (default: ``y``, a level one).
             color: A colour column or one colour.
-            width: Line width in CSS pixels.
+            width: Line width in CSS pixels, or a number column: each segment's width grows
+                with its value, from the thinnest of ``width_range`` to the thickest
+                (a missing value: the thinnest).
+            width_range: The thinnest and thickest (px) of a width column.
             opacity: 0 to 1.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
@@ -1055,8 +1066,8 @@ class Trellis:
         if x2 is None and y2 is None:
             raise ValueError("segments(): give x2, y2 or both (where each segment ends)")
         layer = Layer("segment", name or self._name("segment"), data, x, y, color, (), facet,
-                      width=width, opacity=opacity, **_tips(tooltip), x2=x2,
-                      y2=y2)  # fmt: skip
+                      **_width(width, width_range), opacity=opacity, **_tips(tooltip),
+                      x2=x2, y2=y2)  # fmt: skip
         return self._add(layer)
 
     @recorded
@@ -4526,7 +4537,7 @@ class Trellis:
             ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
             table.want(layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text,
                        layer.shape, layer.size_by, layer.dash_by, layer.opacity_by,
-                       *layer.group, *layer.tooltip, *ends)  # fmt: skip
+                       layer.width_by, *layer.group, *layer.tooltip, *ends)  # fmt: skip
         for table in tables:
             table.want(*shared, *self._categories)
             table.categories = frozenset(n for n in self._categories if n in table)
@@ -5459,8 +5470,8 @@ def _layer_columns(layer: Layer) -> list[str | None]:
     """The columns a layer draws."""
     ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
     return [layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text, layer.shape,
-            layer.size_by, layer.dash_by, layer.opacity_by, *layer.group, *layer.tooltip,
-            *ends]  # fmt: skip
+            layer.size_by, layer.dash_by, layer.opacity_by, layer.width_by, *layer.group,
+            *layer.tooltip, *ends]  # fmt: skip
 
 
 def _scaled(layer: Layer, table: Table, scales: Mapping[str, str]) -> Table:
@@ -5640,7 +5651,8 @@ def _no_build(*_: Any) -> Geometry:
 def _buffer_ids(spec_layer: dict[str, Any]) -> list[str]:
     """The buffers a spec layer refers to."""
     refs = [spec_layer.get(k) for k in ("coords", "starts", "base", "link", "groups",
-                                         "tip_rows", "labels", "offsets", "colors")]  # fmt: skip
+                                         "tip_rows", "labels", "offsets", "colors",
+                                         "widths")]  # fmt: skip
     color = spec_layer.get("color")
     if isinstance(color, dict):
         refs += [color.get("rgba"), color.get("codes"), color.get("values"), color.get("alphas")]
@@ -6219,6 +6231,9 @@ def _layer_spec(
         color["solid"] = list(rgba(solid))
     if geom.alphas is not None:  # an opacity column: each mark's, times its colour's alpha
         color["alphas"] = buffers.add(geom.alphas, "uint8")
+    widths = None  # a width column: each segment's, a share of the layer's width
+    if geom.widths is not None:
+        widths = buffers.add(geom.widths, "float32")
     base = None
     if geom.base0 is not None and geom.base1 is not None:
         base = buffers.add(
@@ -6235,6 +6250,7 @@ def _layer_spec(
         "starts": buffers.add(geom.starts(npanels), "uint32"),
         "color": color,
         "width": layer.width,
+        "widths": widths,
         "size": layer.size,
         "opacity": layer.opacity,
         "tooltip": bool(layer.tooltip),
@@ -6304,6 +6320,21 @@ def _inline_tips(layer: Layer, table: Table, geom: Geometry, buffers: Buffers,
               for r in range(len(used))]  # fmt: skip
     rows = buffers.add(at.astype(np.uint32), "uint32")
     return {"tips": {"names": [label(n) for n in names], "values": values}, "tip_rows": rows}
+
+
+def _width(width: float | str, span: tuple[float, float]) -> dict[str, Any]:
+    """A line's ``width=``: one for every segment, or a number column's (each segment's from
+    the thinnest of ``span`` to the thickest, px)."""
+    lo, hi = (float(v) for v in span)
+    if not 0 < lo <= hi:
+        raise ValueError(f"width_range: the thinnest and thickest (px), 0 < thinnest <= "
+                         f"thickest; got {span!r}")  # fmt: skip
+    if isinstance(width, str):
+        return {"width": hi, "width_by": width, "width_range": (lo, hi)}
+    if not width > 0:
+        raise ValueError(f"width is a line's width in px (more than 0), or a number column; "
+                         f"got {width!r}")  # fmt: skip
+    return {"width": float(width)}
 
 
 def _opacity(opacity: float | str, span: tuple[float, float]) -> dict[str, Any]:
@@ -6392,7 +6423,13 @@ def _tooltip_columns(layer: Layer, table: Table) -> list[str]:
     color = layer.color
     if color is not None and color in table and color not in names:
         names += [color] if table.column(color).kind == "number" else []
-    for name in (layer.shape, layer.dash_by, layer.size_by, layer.opacity_by):  # not a colour's
+    for name in (
+        layer.shape,
+        layer.dash_by,
+        layer.size_by,
+        layer.opacity_by,
+        layer.width_by,
+    ):  # what a colour doesn't say
         if name is not None and name in table and name not in names and name != color:
             names.append(name)
     return names

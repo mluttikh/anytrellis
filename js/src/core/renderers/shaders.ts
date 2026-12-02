@@ -62,12 +62,14 @@ void main() {
     float len = length(d);
     vec2 dir = len > 1e-4 ? d / len : vec2(1.0, 0.0);
     vec2 nrm = vec2(-dir.y, dir.x);
-    float r = u_shape.x + 1.0;
+    // a width column's segment: its width a share of the layer's (base.y; 0: none given)
+    float hw = a_base.y > 0.0 ? u_shape.x * a_base.y : u_shape.x;
+    float r = hw + 1.0;
     float along = corner.x > 0.5 ? len + r : -r;
     float across = corner.y > 0.5 ? r : -r;
     px = a + dir * along + nrm * across;
     v_local = vec2(along, across);
-    v_seg = vec2(len, u_shape.x);
+    v_seg = vec2(len, hw);
   }
   gl_Position = vec4(px.x / u_canvas.x * 2.0 - 1.0, 1.0 - px.y / u_canvas.y * 2.0, 0.0, 1.0);
 }`;
@@ -186,12 +188,14 @@ fn vs(@builtin(vertex_index) vi: u32, @location(0) coords: vec4f, @location(1) c
     let len = length(d);
     let dir = select(vec2f(1.0, 0.0), d / max(len, 1e-6), len > 1e-4);
     let nrm = vec2f(-dir.y, dir.x);
-    let r = u.shape.x + 1.0;
+    // a width column's segment: its width a share of the layer's (base.y; 0: none given)
+    let hw = select(u.shape.x, u.shape.x * base.y, base.y > 0.0);
+    let r = hw + 1.0;
     let along = select(-r, len + r, corner.x > 0.5);
     let across = select(-r, r, corner.y > 0.5);
     px = a + dir * along + nrm * across;
     o.local = vec2f(along, across);
-    o.seg = vec2f(len, u.shape.x);
+    o.seg = vec2f(len, hw);
   }
   o.pos = vec4f(px.x / u.canvas.x * 2.0 - 1.0, 1.0 - px.y / u.canvas.y * 2.0, 0.0, 1.0);
   return o;

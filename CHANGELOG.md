@@ -20,8 +20,15 @@ All notable changes to anytrellis. The format follows
   fade each mark by a number column's value, from 0.15 to opaque (`opacity_range=`), with
   a legend of squares. The scale is shared by column name across the layers, as sizes
   are; saved images draw it too.
+- **Line width from a column**: `line(width="pop")` and `segments(width=)` draw each
+  segment as wide as a number column's value says (a segment between two rows: their
+  mean), from 0.5 to 5 px (`width_range=`), with a legend of lines; dashed lines too.
 
 ### Fixed
+
+- "Fit y" counted the shape codes and size factors of points with `shape=` or `size=` a
+  column as y values just above the axis's starting low end, so a fit after zooming in
+  could stretch down to them.
 
 - A size legend's values from 10,000 to a million read ten times too small ("2.5k" for
   25,000), and a break such as 1972.5 was rounded to "1972"; both are written as they

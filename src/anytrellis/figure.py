@@ -1533,6 +1533,9 @@ def _scene(spec: dict[str, Any], buffers: Buffers) -> tuple[list[_Marks], list[_
             factor = np.ones(n) if sizes is None else sizes
             base = np.stack([code.astype(np.float64), factor.astype(np.float64)], 1)
         dash = lr.get("dash") if kind == "line" else None
+        widths = opt(lr.get("widths")) if kind == "line" else None
+        if widths is not None:  # a width column's segments: each a share of the width (scene.ts)
+            base = np.stack([np.zeros(n), widths.astype(np.float64)], 1)
         marks.append(_Marks(
             index=index,
             spec=lr,
@@ -1930,12 +1933,17 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
         reach = width / 2 + 1
         keep &= (np.maximum(ax, bx) >= r.x - reach) & (np.minimum(ax, bx) <= r.x + r.w + reach)
         ba = bb = None
+        # a width column's segments: each one's width (renderer.ts; a share of the layer's)
+        sized = kind == KIND_CAPSULE and layer.base is not None
+        widths = np.maximum(0.5, layer.half_width * 2 * layer.base[start:end, 1]) \
+            if sized and layer.base is not None else None  # fmt: skip
         if layer.dash is not None:  # a dashed line: its dashes, each a capsule (channels.ts)
             codes = None if layer.dash_codes is None else layer.dash_codes[start:end]
             pieces, src = dash_pieces(ax, ay, bx, by, codes, layer.dash, width)
             ax, ay, bx, by = pieces[:, 0], pieces[:, 1], pieces[:, 2], pieces[:, 3]
             rgba = rgba[src]
             keep = keep[src]
+            widths = None if widths is None else widths[src]
         if kind == KIND_TRAP and layer.base is not None:
             b = layer.base[start:end].astype(np.float64) - by_
             b32 = b.astype(np.float32).astype(np.float64)
@@ -1968,7 +1976,10 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
             fmt = "M%.2f %.2fL%.2f %.2f"
         packed = rgba[idx].astype(np.uint32)
         packed = (packed[:, 0] << 24) | (packed[:, 1] << 16) | (packed[:, 2] << 8) | packed[:, 3]
-        cuts = [0, *(np.flatnonzero(np.diff(packed)) + 1).tolist(), len(idx)]
+        changes = np.diff(packed) != 0
+        if widths is not None:  # a run: one colour and one width, as canvas2d.ts strokes it
+            changes |= np.diff(widths[idx]) != 0
+        cuts = [0, *(np.flatnonzero(changes) + 1).tolist(), len(idx)]
         rows = pieces.tolist()
         svg.open(svg.clip(r))
         for a, z in itertools.pairwise(cuts):
@@ -1976,8 +1987,9 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
             d = "".join(shapes[a:z]) if shapes else "".join(fmt % tuple(row) for row in rows[a:z])
             alpha = color[3] / 255 * opacity
             if kind == KIND_CAPSULE:
+                stroke = width if widths is None else float(widths[idx[a]])
                 svg.add(f'<path d="{d}" fill="none" stroke="{_hex(color)}" '
-                        f'stroke-width="{_n(width)}" stroke-linecap="round"'
+                        f'stroke-width="{_n(stroke)}" stroke-linecap="round"'
                         f'{_alpha("stroke-opacity", alpha)}/>')  # fmt: skip
             else:
                 # rects edge to edge (tiles, cells): no seams between them
@@ -2616,6 +2628,8 @@ class _Entry:
         g = self.glyph or {}
         if "dash" in g:
             return 22.0, 10.0
+        if "width" in g:
+            return 22.0, max(10.0, math.ceil(g["width"]) + 2)
         if "size" in g:
             side = max(10.0, g["size"] + 2)
             return side, side
@@ -2682,6 +2696,8 @@ def _glyph(lg: dict[str, Any], i: int) -> dict[str, Any] | None:
         glyph["line_width"] = lg.get("line_width") or 1.5
     if lg.get("sizes"):
         glyph["size"] = lg["sizes"][i]
+    if lg.get("widths"):
+        glyph["width"] = lg["widths"][i]
     return glyph or None
 
 
@@ -2698,6 +2714,11 @@ def _draw_glyph(svg: _Svg, e: _Entry, x: float, y: float) -> None:
         line = f"M{_n(x + lw / 2)} {_n(y + h / 2)}H{_n(x + w - lw / 2)}"
         svg.add(f'<path d="{line}" fill="none" stroke="{color}" stroke-width="{_n(lw)}" '
                 f'stroke-linecap="round"{dashes}/>')  # fmt: skip
+    if "width" in g:  # a width column's: a solid line of its width
+        lw = g["width"]
+        line = f"M{_n(x + lw / 2)} {_n(y + h / 2)}H{_n(x + w - lw / 2)}"
+        svg.add(f'<path d="{line}" fill="none" stroke="{color}" stroke-width="{_n(lw)}" '
+                f'stroke-linecap="round"/>')  # fmt: skip
     if "shape" in g or "size" in g:
         r = g["size"] / 2 if "size" in g else 3.0 if "dash" in g else 4.0
         d = shape_paths(np.array([g.get("shape", 0)]), np.array([x + w / 2]),
