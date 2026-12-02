@@ -68,6 +68,7 @@ export function bufferIds(spec: TrellisSpec): string[] {
     if (l.color.rgba) ids.push(l.color.rgba.id);
     if (l.color.codes) ids.push(l.color.codes.id);
     if (l.color.values) ids.push(l.color.values.id);
+    if (l.color.alphas) ids.push(l.color.alphas.id);
     if (l.link) ids.push(l.link.id);
     if (l.base) ids.push(l.base.id);
     if (l.groups) ids.push(l.groups.id);
@@ -139,6 +140,12 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
       const [r, g, b, a] = l.color.solid ?? [76, 86, 106, 255];
       for (let i = 0; i < n; i++) colors.set([r, g, b, a], i * 4);
     }
+    if (l.color.alphas) {
+      // an opacity column: each mark's, times its colour's alpha (figure.py, alike)
+      const alphas = view(source, l.color.alphas) as Uint8Array;
+      if (l.color.rgba) colors = colors.slice();
+      for (let i = 0; i < n; i++) colors[i * 4 + 3] = Math.floor((colors[i * 4 + 3] * alphas[i] + 127) / 255);
+    }
     let base: Float32Array | undefined;
     const b64 = l.base ? (view(source, l.base) as Float64Array) : null;
     if (b64) {
@@ -171,7 +178,7 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
       coords,
       starts,
       // the layer's index too: two layers can draw the same data (a density's fill and line)
-      set: { key: `${index}:${l.coords.id}:${l.color.rgba?.id ?? l.color.solid?.join(",")}`, version: nextVersion++, count: n, coords: f32, colors, base },
+      set: { key: `${index}:${l.coords.id}:${l.color.rgba?.id ?? l.color.solid?.join(",")}:${l.color.alphas?.id ?? ""}`, version: nextVersion++, count: n, coords: f32, colors, base },
       codes: l.color.codes ? (view(source, l.color.codes) as Uint16Array) : null,
       values: l.color.values ? (view(source, l.color.values) as Float64Array) : null,
       link: l.link ? (view(source, l.link) as Uint32Array) : null,

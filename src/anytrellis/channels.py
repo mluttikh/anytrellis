@@ -1,9 +1,11 @@
-"""Shape, size and dash: columns drawn as a point's shape or size, or a line's dash.
+"""Shape, size, dash and opacity: columns drawn as a point's shape or size, a line's
+dash, or a mark's opacity.
 
 Each is a scale shared by column name across the layers, as colours are: a category
 column's levels get a shape or a dash each, in order (cycling when there are more levels
-than shapes or dashes); a number column's values a point's size, by area. The browser
-draws them from codes and factors per instance (scene.ts), and ``figure.py`` alike.
+than shapes or dashes); a number column's values a point's size, by area, or a mark's
+opacity, in proportion. The browser draws them from codes and factors per instance
+(scene.ts), and ``figure.py`` alike.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import numpy as np
 
 from anytrellis.data import Table
 from anytrellis.layers import Geometry, Layer
+from anytrellis.styling import rgba
 
 SHAPES = ("circle", "square", "triangle", "diamond", "plus", "cross", "triangle-down")
 """A shape column's shapes, a level each, in this order (renderers: the same codes)."""
@@ -36,6 +39,14 @@ GREY = "#4a5260"
 
 SIZE_RANGE = (2.0, 14.0)
 """A size column's smallest and largest points (diameters, CSS px)."""
+
+OPACITY_RANGE = (0.15, 1.0)
+"""An opacity column's faintest and most opaque marks."""
+
+
+def _plural(kind: str) -> str:
+    """A column kind's values: numbers, times, categories."""
+    return "categories" if kind == "category" else f"{kind}s"
 
 
 def shape_code(shape: str) -> int:
@@ -78,13 +89,29 @@ def size_breaks(lo: float, hi: float) -> list[float]:
     return [float(lo), float(hi)]
 
 
+def opacity_factors(values: np.ndarray, lo: float, hi: float, faintest: float,
+                    most: float) -> np.ndarray:  # fmt: skip
+    """Each value's opacity, in proportion from ``faintest`` to ``most``; a missing value
+    the faintest (drawn, not left out)."""
+    span = hi - lo
+    t = np.clip((values - lo) / span, 0, 1) if span > 0 else np.full(len(values), 1.0)
+    return np.where(np.isfinite(values), faintest + (most - faintest) * t, faintest)
+
+
+def alpha_bytes(opacity: np.ndarray) -> np.ndarray:
+    """Opacities (0 to 1) as the bytes the marks' colours are multiplied by."""
+    return np.round(np.clip(opacity, 0, 1) * 255).astype(np.uint8)
+
+
 def size_label(v: float) -> str:
-    """A size legend's value: ``40``, ``2.5``, ``20k``, ``1.5M``."""
+    """A size or opacity legend's value: ``40``, ``2.5``, ``1972.5``, ``20k``, ``1.5M``
+    (a break is a round number: written in full below 10,000, not rounded off)."""
     a = abs(v)
-    for div, suffix in ((1e12, "T"), (1e9, "G"), (1e6, "M"), (1e4, "k")):
-        if a >= div:
+    for least, div, suffix in ((1e12, 1e12, "T"), (1e9, 1e9, "G"), (1e6, 1e6, "M"),
+                               (1e4, 1e3, "k")):  # fmt: skip
+        if a >= least:
             return f"{v / div:.3g}{suffix}"
-    return f"{v:.4g}"
+    return f"{v:.6g}"
 
 
 class Channels:
@@ -109,6 +136,10 @@ class Channels:
         colour is its swatches'."""
         self.width: dict[str, float] = {}
         """A dash column's line width, for its legend."""
+        self.opacities: dict[str, tuple[float, float]] = {}
+        """An opacity column's range."""
+        self.opacity_span: dict[str, tuple[float, float]] = {}
+        """An opacity column's faintest and most opaque marks."""
         for layer in layers:
             table = table_of(layer)
             for kind, name in (("shape", layer.shape), ("dash", layer.dash_by)):
@@ -120,7 +151,7 @@ class Channels:
                 if column.kind != "category":
                     raise ValueError(
                         f"{layer.name}: {kind}={name!r} draws a {kind} a category, and "
-                        f"{name!r} holds {column.kind}s (as_category() reads it as "
+                        f"{name!r} holds {_plural(column.kind)} (as_category() reads it as "
                         "categories)"
                     )
                 seen = (self.shapes if kind == "shape" else self.dashes).setdefault(name, [])
@@ -130,24 +161,37 @@ class Channels:
                 if kind == "dash":
                     self.width[name] = max(self.width.get(name, 0.0), layer.width)
             name = layer.size_by
-            if name is None:
-                continue
-            if name not in table:
-                raise ValueError(f"{layer.name}: size={name!r} is not a column")
-            column = table.column(name)
-            if column.kind != "number":
-                raise ValueError(f"{layer.name}: size={name!r} sizes points by a number "
-                                 f"column, and {name!r} holds {column.kind}s")  # fmt: skip
-            whole = table.span(name)  # load="pages": of every row
-            if whole is None:
-                finite = column.values[np.isfinite(column.values)]
-                whole = (float(finite.min()), float(finite.max())) if len(finite) else None
-            if whole is not None:
-                lo, hi = self.sizes.get(name, (np.inf, -np.inf))
-                self.sizes[name] = (min(lo, whole[0]), max(hi, whole[1]))
-            a, b = self.size_px.get(name, (np.inf, -np.inf))
-            self.size_px[name] = (min(a, layer.size_range[0]), max(b, layer.size_range[1]))
-            self._swatch("size", name, layer, table)
+            if name is not None:
+                self._number("size", name, layer, table, self.sizes, "sizes points")
+                a, b = self.size_px.get(name, (np.inf, -np.inf))
+                self.size_px[name] = (min(a, layer.size_range[0]), max(b, layer.size_range[1]))
+                self._swatch("size", name, layer, table)
+            name = layer.opacity_by
+            if name is not None:
+                self._number("opacity", name, layer, table, self.opacities, "fades marks")
+                a, b = self.opacity_span.get(name, (np.inf, -np.inf))
+                lo, hi = layer.opacity_range
+                self.opacity_span[name] = (min(a, lo), max(b, hi))
+                self._swatch("opacity", name, layer, table)
+
+    @staticmethod
+    def _number(kind: str, name: str, layer: Layer, table: Table,
+                ranges: dict[str, tuple[float, float]], does: str) -> None:  # fmt: skip
+        """A number column's range, over every layer drawing it (``load="pages"``: of every
+        row), into ``ranges``."""
+        if name not in table:
+            raise ValueError(f"{layer.name}: {kind}={name!r} is not a column")
+        column = table.column(name)
+        if column.kind != "number":
+            raise ValueError(f"{layer.name}: {kind}={name!r} {does} by a number column, "
+                             f"and {name!r} holds {_plural(column.kind)}")  # fmt: skip
+        whole = table.span(name)
+        if whole is None:
+            finite = column.values[np.isfinite(column.values)]
+            whole = (float(finite.min()), float(finite.max())) if len(finite) else None
+        if whole is not None:
+            lo, hi = ranges.get(name, (np.inf, -np.inf))
+            ranges[name] = (min(lo, whole[0]), max(hi, whole[1]))
 
     def _swatch(self, kind: str, name: str, layer: Layer, table: Table) -> None:
         colored = layer.color is not None and layer.color in table
@@ -163,7 +207,8 @@ class Channels:
         """What the codes and sizes are made from."""
         return (tuple((k, tuple(v)) for k, v in self.shapes.items()),
                 tuple((k, tuple(v)) for k, v in self.dashes.items()),
-                tuple(self.sizes.items()), tuple(self.size_px.items()))  # fmt: skip
+                tuple(self.sizes.items()), tuple(self.size_px.items()),
+                tuple(self.opacities.items()), tuple(self.opacity_span.items()))  # fmt: skip
 
     def paint(self, layer: Layer, table: Table, geom: Geometry) -> None:
         """Each instance's shape, size and dash from the layer's columns."""
@@ -177,6 +222,11 @@ class Channels:
             lo, hi = self.sizes.get(name, (0.0, 1.0))
             values = table.column(name).values[geom.rows].astype(np.float64)
             geom.sizes = size_factors(values, lo, hi, *layer.size_range)
+        name = layer.opacity_by
+        if name is not None and name in table:
+            lo, hi = self.opacities.get(name, (0.0, 1.0))
+            values = table.column(name).values[geom.rows].astype(np.float64)
+            geom.alphas = alpha_bytes(opacity_factors(values, lo, hi, *layer.opacity_range))
 
     @staticmethod
     def _codes(table: Table, name: str, scale: dict[str, list[str]], n: int) -> np.ndarray:
@@ -219,6 +269,15 @@ class Channels:
             out.append({"title": name, "kind": "size", "labels": [size_label(v) for v in values],
                         "sizes": [round(float(f) * largest * scale, 3) for f in factors],
                         "colors": [self._color("size", name, color_of)] * len(values)})  # fmt: skip
+        for name, (lo, hi) in self.opacities.items():
+            values = size_breaks(lo, hi)
+            alphas = opacity_factors(np.array(values), lo, hi, *self.opacity_span[name])
+            r, g, b, _ = rgba(self._color("opacity", name, color_of))
+            swatch = f"#{r:02x}{g:02x}{b:02x}"  # (the browser adds each one's alpha)
+            out.append({"title": name, "kind": "opacity",
+                        "labels": [size_label(v) for v in values],
+                        "opacities": [round(float(a), 3) for a in alphas],
+                        "colors": [swatch] * len(values)})  # fmt: skip
         return out
 
 
