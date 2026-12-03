@@ -691,7 +691,7 @@ class Trellis:
         size_range: tuple[float, float] = SIZE_RANGE,
         opacity: float | str = 0.85,
         opacity_range: tuple[float, float] = OPACITY_RANGE,
-        jitter: float = 0.0,
+        jitter: float | Literal["swarm"] = 0.0,
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
@@ -702,6 +702,7 @@ class Trellis:
         t = Trellis(penguins, wrap="species")
         t.points(x="flipper_length_mm", y="body_mass_g", color="sex")
         t.box(x="species", y="body_mass_g").points(x="species", y="body_mass_g", jitter=0.4)
+        t.points(x="species", y="body_mass_g", jitter="swarm")  # a beeswarm
         Trellis(gapminder, wrap="year").points(x="fertility", y="life_expect",
                                               color="region", size="pop")
         Trellis(penguins, wrap="island").points(x="bill_length_mm", y="bill_depth_mm",
@@ -727,12 +728,20 @@ class Trellis:
             jitter: Spread the points of a category axis across their band, up to this
                 fraction of its width (0 to 1; 0.4 is a strip plot's), so points with the
                 same value don't hide each other. Each row keeps its place from draw to draw.
+                ``"swarm"``: a beeswarm, each point side by side with the others instead,
+                touching none, nearest the band's middle, so the spread reads as a shape
+                (seaborn's swarmplot). Laid out at the panel's size; zooming in spreads
+                the points apart. A band too full holds the rest at its edge.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
                 A dict gives each its format: ``{"pop": ".2s", "name": None}``.
             name: The layer's name.
         """
-        if not 0 <= jitter <= 1:
+        swarmed = jitter == "swarm"
+        if isinstance(jitter, str) and not swarmed:
+            raise ValueError(f'jitter is a fraction of a category\'s band, 0 to 1, or "swarm"; '
+                             f"got {jitter!r}")  # fmt: skip
+        if not swarmed and not 0 <= float(jitter) <= 1:
             raise ValueError(f"jitter is a fraction of a category's band, 0 to 1; got {jitter!r}")
         lo, hi = (float(v) for v in size_range)
         if not 0 < lo <= hi:
@@ -742,7 +751,8 @@ class Trellis:
         layer = Layer("points", name or self._name("points"), data, x, y, color, (),
                       facet, size=hi if by else float(size),
                       **_opacity(opacity, opacity_range), **_tips(tooltip),
-                      jitter=float(jitter), shape=shape, size_by=by,
+                      jitter=0.0 if swarmed else float(jitter), swarm=swarmed,
+                      shape=shape, size_by=by,
                       size_range=(lo, hi))  # fmt: skip
         return self._add(layer)
 
@@ -4644,6 +4654,10 @@ class Trellis:
             raise ValueError("bars along y draw from zero, which a log x axis has no place "
                              "for; use points, or a linear x")  # fmt: skip
         for lr in shown:
+            if lr.swarm and (x_levels is None) == (y_levels is None):
+                raise ValueError(f"{lr.name}: a swarm lays points out across a category's band "
+                                 "along numbers: one axis of categories, the other of numbers "
+                                 "(as_category() makes a number column categories)")  # fmt: skip
             if lr.jitter and x_levels is None and y_levels is None:
                 raise ValueError(f"{lr.name}: jitter spreads points across a category's band; "
                                  "neither axis holds categories (as_category() makes a "
@@ -6265,6 +6279,7 @@ def _layer_spec(
         "width": layer.width,
         "widths": widths,
         "arrow": layer.arrow,
+        "swarm": layer.swarm,
         "size": layer.size,
         "opacity": layer.opacity,
         "tooltip": bool(layer.tooltip),

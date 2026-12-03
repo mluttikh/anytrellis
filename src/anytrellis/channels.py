@@ -386,6 +386,51 @@ def dash_pattern(dash: list[float], width: float) -> list[float]:
     return [max(v, 0.001) if k % 2 == 0 else v for k, v in enumerate(px)]
 
 
+SWARM_GAP = 1.0
+"""Room left between two points of a swarm (px)."""
+
+SWARM_REACH = 0.45
+"""The furthest a swarm's points go from their band's middle (a share of the band)."""
+
+
+def swarm(v: np.ndarray, r: np.ndarray, max_offset: float) -> np.ndarray:
+    """A beeswarm across a band (channels.ts: swarm): each point's offset (px) from the
+    band's middle, from its place along the value axis ``v`` (px) and its radius ``r`` (px).
+    In value order, each point goes where it touches no point placed before it, nearest the
+    middle (of two as near, the positive side); none further than ``max_offset`` (those held
+    at it, the band full)."""
+    v = np.asarray(v, dtype=np.float64)
+    r = np.asarray(r, dtype=np.float64)
+    n = len(v)
+    off = np.zeros(n)
+    order = np.lexsort((np.arange(n), v))
+    placed: list[int] = []
+    widest = 0.0
+    for i in order.tolist():
+        near: list[int] = []
+        for j in reversed(placed):
+            dv = v[i] - v[j]
+            if dv >= r[i] + widest + SWARM_GAP:
+                break
+            if dv < r[i] + r[j] + SWARM_GAP:
+                near.append(j)
+        at = 0.0
+        if near:
+            js = np.array(near)
+            d = r[i] + r[js] + SWARM_GAP
+            dv = v[i] - v[js]
+            w = np.sqrt(d * d - dv * dv)
+            spots = np.concatenate([[0.0], np.stack([off[js] + w, off[js] - w], 1).reshape(-1)])
+            spots = spots[np.lexsort((-spots, np.abs(spots)))]
+            dx = spots[:, None] - off[js][None, :]
+            free = (dx * dx + dv * dv >= d * d - 1e-6).all(1)
+            at = float(spots[np.argmax(free)]) if free.any() else float(spots[-1])
+        off[i] = min(max_offset, max(-max_offset, at))
+        placed.append(i)
+        widest = max(widest, float(r[i]))
+    return off
+
+
 ARROW_ANGLE = math.pi / 6
 """An arrowhead's strokes from its tip, either side of the segment (radians)."""
 

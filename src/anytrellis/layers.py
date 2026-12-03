@@ -71,6 +71,8 @@ class Layer:
     step: str | None = None
     # points: a random offset within a category band, as a fraction of its width
     jitter: float = 0.0
+    # points: a beeswarm across the category's band (laid out where drawn, in pixels)
+    swarm: bool = False
     # points: a shape column or one shape's name; a size column, and its sizes (px)
     shape: str | None = None
     size_by: str | None = None
