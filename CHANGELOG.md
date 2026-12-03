@@ -8,6 +8,11 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Beeswarms**: `points(x="species", y="body_mass_g", jitter="swarm")` puts a category's
+  points side by side across its band, each as near the middle as it goes without touching
+  another (seaborn's `swarmplot`). Laid out at the panel's size, in the browser and in
+  saved images; hovering and brushing find the points where they are drawn.
+
 - **Arrows on segments**: `segments(..., arrow="end")` (or `"start"`, `"both"`) draws an
   arrowhead at each segment's end: two strokes in its colour and width, the same size in
   pixels at any zoom, in the browser and in saved images alike.

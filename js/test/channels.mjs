@@ -219,6 +219,50 @@ const pieces = [...arrowSvg.matchAll(/<path d="([^"]+)" fill="none"[^>]*stroke-l
 check(pieces === 3, `the exported SVG draws the segment and its head's two strokes (${pieces})`);
 await page.screenshot({ path: join(out, `channels-arrows-${tag}.png`) });
 
+// ---- beeswarm ------------------------------------------------------------------------------
+await open("swarm.html");
+// each point's place (px) and radius; the least room between two (less the gap), the points
+// held at a full band's edge left out
+const swarmed = () =>
+  page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const w = v.views[0];
+    const layer = v.scene.layers[0];
+    const c = layer.coords;
+    const band = Math.abs(w.map.sx);
+    const pts = [];
+    for (let i = layer.starts[0]; i < layer.starts[1]; i++) {
+      if (!Number.isFinite(c[i * 4]) || !Number.isFinite(c[i * 4 + 1])) continue;
+      const off = c[i * 4] - Math.round(c[i * 4]);
+      pts.push({ i, x: w.map.ox + c[i * 4] * w.map.sx, y: w.map.oy + c[i * 4 + 1] * w.map.sy, off, edge: Math.abs(off) > 0.45 - 1e-6, r: layer.radii ? layer.radii[i] : layer.halfWidth });
+    }
+    let least = Infinity;
+    for (let a = 0; a < pts.length; a++) {
+      for (let b = 0; b < a; b++) {
+        if (pts[a].edge || pts[b].edge) continue;
+        least = Math.min(least, Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y) - pts[a].r - pts[b].r - 1);
+      }
+    }
+    const rect = v.renderer.canvas.getBoundingClientRect();
+    const far = pts.reduce((m, p) => (Math.abs(p.off) > Math.abs(m.off) ? p : m), pts[0]);
+    return { n: pts.length, spread: pts.filter((p) => Math.abs(p.off) > 0.01).length, widest: Math.abs(far.off) * band, least, band, far: { x: rect.left + far.x, y: rect.top + far.y } };
+  });
+const bees = await swarmed();
+check(bees.spread > bees.n * 0.8 && bees.least > -0.05, `a swarm: ${bees.spread} of ${bees.n} points beside their band's middle, none touching (least room ${bees.least.toFixed(2)} px)`);
+// hovering the point furthest out finds it where it is drawn
+await page.mouse.move(bees.far.x, bees.far.y);
+await page.waitForTimeout(150);
+const beeRing = await page.evaluate(() => window.anytrellisViews[0].front_.hovers[0] ?? null);
+const beeBox = await page.evaluate(() => window.anytrellisViews[0].renderer.canvas.getBoundingClientRect().toJSON());
+check(beeRing !== null && Math.hypot(beeBox.left + beeRing.x - bees.far.x, beeBox.top + beeRing.y - bees.far.y) < 0.5, `hovering a point at its swarm's edge rings it there (${beeRing ? "found" : "nothing"})`);
+await page.screenshot({ path: join(out, `channels-swarm-${tag}.png`) });
+// a narrower page: laid out again at the panels' new size
+await page.setViewportSize({ width: 600, height: 800 });
+await page.waitForTimeout(400);
+const narrow = await swarmed();
+check(narrow.band < bees.band && narrow.least > -0.05, `narrower (bands ${bees.band.toFixed(0)} → ${narrow.band.toFixed(0)} px): laid out again, none touching (least room ${narrow.least.toFixed(2)} px)`);
+await page.setViewportSize({ width: 1000, height: 800 });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);

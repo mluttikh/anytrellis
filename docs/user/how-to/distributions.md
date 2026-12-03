@@ -78,6 +78,26 @@ plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
+### A beeswarm
+
+`jitter="swarm"` puts the points side by side instead of at random: each one as near its
+band's middle as it can go without touching another, so the band's outline is the shape of
+the values, a violin made of the values themselves (seaborn's `swarmplot`):
+
+```python exec="on" source="above" session="dist" html="true"
+plot = Trellis(penguins, panel_height=280, title="Body mass")
+plot.points(x="species", y="body_mass_g", color="sex", jitter="swarm", tooltip=["island"])
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+The swarm is laid out at the panel's size, again when the panel is resized, and a saved
+image lays it out at its own. Zooming in spreads the points apart, as in any plot. One
+axis must hold categories and the other numbers; y as the category makes a horizontal
+swarm. A band too full for its points (many of them, or large ones) holds the rest at its
+edge: make the panel larger, the points smaller, or use `jitter=` or a violin. A swarm
+suits up to a few hundred points a band.
+
 ## Violins
 
 A violin is a box plot with the shape of the values: each side is the values' density,

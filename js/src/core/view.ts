@@ -31,7 +31,7 @@
 
 import { type FrontState, type PanelView, type Theme, drawBack, drawFront, readTheme } from "./drawing";
 import { canCopyImages, canCopySvg, canDownload, copyPng, copySvg, download, fileName, NO_DOWNLOADS, PNG_SCALE, pageMeasure, paintHtml, SvgContext, svgMessage } from "./export";
-import { arrowHeads, dashPieces } from "./channels";
+import { SWARM_REACH, arrowHeads, dashPieces, swarm } from "./channels";
 import { LegendMember, type LegendPlot } from "./figurelegend";
 import { LegendBox } from "./legendbox";
 import { type EndLabel, endLabels } from "./labels";
@@ -383,6 +383,9 @@ export class TrellisView {
   private ring: number | null = null;
   /** Grey copies of the layers' instances: the compared panel's, drawn in the others. */
   private ghostSets = new Map<LayerData, InstanceSet>();
+  /** Swarmed points' layers: their places at the band's middle, and the panel sizes their
+   * swarm was laid out at. */
+  private swarms = new WeakMap<LayerData, { home: Float64Array; key: string }>();
   /** A panel to open once the spec is in (the name Python asked for). */
   private pendingFocus: string | null = null;
   /** A zoom given before the spec came (Python's show_view, a saved page's). */
@@ -1758,6 +1761,7 @@ export class TrellisView {
 
   private draw(): void {
     if (!this.spec || !this.scene || !this.lay) return;
+    this.layOutSwarms(this.lay);
     if (this.needFit) {
       this.needFit = false;
       this.fitGroups();
@@ -2223,6 +2227,63 @@ export class TrellisView {
     const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors, base: cut.base };
     this.dashSets.set(key, { source: set, version: set.version, sx: map.sx, sy: map.sy, set: made });
     return made;
+  }
+
+  /** Points in a swarm (`points(jitter="swarm")`): laid out across their bands at each
+   * panel's size and initial scales, so zooming in spreads them apart as any plot's; again
+   * when a panel's size changes. Their places themselves move, so hovering, brushing and
+   * selecting find them where they are drawn (figure.py draws the same). */
+  private layOutSwarms(lay: Layout): void {
+    const scene = this.scene!;
+    const spec = this.spec!;
+    const onX = spec.x.kind === "band";
+    for (const layer of scene.layers) {
+      if (!layer.spec.swarm) continue;
+      const key = lay.panels.map((b) => `${b.index}:${b.rect.w.toFixed(1)}x${b.rect.h.toFixed(1)}`).join(",");
+      const had = this.swarms.get(layer);
+      if (had?.key === key) continue;
+      const home = had?.home ?? layer.coords.slice();
+      const coords = home.slice();
+      const f32 = new Float32Array(layer.set.coords);
+      for (const box of lay.panels) {
+        const p = box.index;
+        const ps = spec.panels[p];
+        const map = panelMap(box.rect, ps.x, ps.y, !!spec.x.reverse, !!spec.y.reverse);
+        const band = Math.abs(onX ? map.sx : map.sy);
+        const along = Math.abs(onX ? map.sy : map.sx);
+        const idx: number[] = [];
+        for (let i = layer.starts[p]; i < layer.starts[p + 1]; i++) {
+          if (Number.isFinite(home[i * 4]) && Number.isFinite(home[i * 4 + 1])) idx.push(i);
+        }
+        // by band: the instances at each category's middle
+        const bands = new Map<number, number[]>();
+        for (const i of idx) {
+          const c = home[i * 4 + (onX ? 0 : 1)];
+          const list = bands.get(c);
+          if (list) list.push(i);
+          else bands.set(c, [i]);
+        }
+        for (const members of bands.values()) {
+          const v = members.map((i) => home[i * 4 + (onX ? 1 : 0)] * along);
+          const r = members.map((i) => (layer.radii ? layer.radii[i] : layer.halfWidth));
+          const off = swarm(v, r, SWARM_REACH * band);
+          members.forEach((i, k) => {
+            const a = onX ? 0 : 1;
+            const moved = home[i * 4 + a] + off[k] / band;
+            coords[i * 4 + a] = moved;
+            coords[i * 4 + a + 2] = moved;
+            const base = onX ? scene.baseX[p] : scene.baseY[p];
+            f32[i * 4 + a] = moved - base;
+            f32[i * 4 + a + 2] = moved - base;
+          });
+        }
+      }
+      layer.coords = coords;
+      const root = layer.set.key.replace(/:swarm\d+$/, "");
+      layer.set = { ...layer.set, key: `${root}:swarm${++selectionVersion}`, version: ++selectionVersion, coords: f32 };
+      this.swarms.set(layer, { home, key });
+      this.needSelect = true;
+    }
   }
 
   /** Segments' arrowheads in panel `p` at the map's scales (kept while those and its
