@@ -95,5 +95,11 @@ at.set_theme(redundant=True)
   keys](../reference/mouse-and-keys.md)). The toolbar and legend are buttons with names.
 - Panels slide to their new places when sorted, filtered or opened; with the system's
   *reduced motion* setting they go there at once.
+- With *forced colours* (Windows' contrast themes), the plot's text, axes, grid, strips,
+  frames and toolbar take the system's colours, as the page around it does, and change
+  with them while the plot is open. The data keeps its own colours, in the marks and in
+  the legend's and tooltip's swatches that name them, so the legend still reads. Turned
+  off, the plot's theme comes back. The system's light or dark setting is followed the
+  same way.
 - `label="end"` names lines at their ends, in their colour, so the legend's colours
   needn't be matched ([marks](marks.md)).
