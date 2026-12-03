@@ -562,6 +562,13 @@ export class TrellisView {
     for (const target of [document.documentElement, document.body]) {
       this.themeObserver.observe(target, { attributes: true, attributeFilter: themeAttributes });
     }
+    // the system's colours turned on or off (Windows High Contrast), or its light or dark:
+    // the colours read again, the plot drawn again
+    if (typeof matchMedia === "function") {
+      for (const query of ["(forced-colors: active)", "(prefers-color-scheme: dark)"]) {
+        matchMedia(query).addEventListener("change", () => this.relayout(), { signal: this.abort.signal });
+      }
+    }
     this.listen();
   }
 

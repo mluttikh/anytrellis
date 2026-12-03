@@ -8,6 +8,11 @@ All notable changes to anytrellis. The format follows
 
 ### Added
 
+- **Forced colours** (Windows' contrast themes): the plot's text, axes, grid, strips and
+  frames take the system's colours, on its canvases too, while the data and the legend's
+  and tooltip's swatches keep theirs. Switching it on or off, or the system's light or
+  dark setting, with a plot open redraws it in the new colours.
+
 - **Beeswarms**: `points(x="species", y="body_mass_g", jitter="swarm")` puts a category's
   points side by side across its band, each as near the middle as it goes without touching
   another (seaborn's `swarmplot`). Laid out at the panel's size, in the browser and in
