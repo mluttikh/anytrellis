@@ -73,6 +73,8 @@ MARKS: list[tuple[str, dict[str, Any], dict[str, str]]] = [
     ("hexbin", {"x": "w", "y": "v", "stat": "percent"}, {"x": "log"}),
     ("contour", {"x": "t", "y": "v", "color": "sensor", "levels": 4}, {}),
     ("contour", {"x": "w", "y": "v", "gridsize": 40}, {"x": "log"}),
+    ("contour", {"x": "t", "y": "v", "fill": True}, {}),
+    ("contour", {"x": "t", "y": "v", "color": "sensor", "fill": True, "levels": 3}, {}),
 ]  # fmt: skip
 
 TIMES: list[tuple[str, dict[str, Any], dict[str, str]]] = [

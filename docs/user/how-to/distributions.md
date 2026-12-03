@@ -269,6 +269,22 @@ print(plot._embed_html())  # markdown-exec: hide
 The levels are the same in every panel, so a line means the same density everywhere.
 Hover a line for its level. The lines stand for no rows, so a brush selects none.
 
+`fill=True` fills the bands between the levels instead, coloured by density on the plot's
+colour scale, with a colour bar. Where one group is shown, it reads as a map's height
+tints:
+
+```python exec="on" source="above" session="dist" html="true"
+plot = Trellis(penguins, wrap="island", cols=3, panel_height=200)
+plot.contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+With `color=`, each group's bands take its colour, fainter in the lower bands (a legend
+of the densities shows how faint). Overlapping groups show through each other, but more
+than two or three read better as lines. Hover a band for its level and its lowest density.
+To draw the lines over the bands, add a second `contour()` with `fill=False`.
+
 With `load="pages"`, the database counts the rows in each hexagon, and for contours in
 each cell of the grid, so neither reads the rows.
 
@@ -285,4 +301,5 @@ each cell of the grid, so neither reads the rows.
 | Means and how sure they are | `errorbar()` |
 | Where many points pile up, in x and y together | `hexbin()` |
 | The shape of a few groups in x and y, overlaid | `contour()` |
+| Where the rows are thickest in x and y, as height tints | `contour(fill=True)` |
 | Each value under a summary | `rug()` |

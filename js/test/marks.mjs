@@ -148,6 +148,68 @@ check(!overRug.some((l) => l === rugX || l === rugY), "a rug is not hovered");
 const rugSvg = await exportSvg("contours");
 check((rugSvg.match(/<path/g) ?? []).length > 10, "the exported SVG draws contours and rugs");
 
+// ---- filled contours -----------------------------------------------------------------------
+await open("filled.html");
+// the first panel's largest piece (a run of whole cells of one band): its middle
+const filled = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const layer = v.scene.layers[0];
+  const w = v.views[0];
+  const c = layer.coords;
+  const b = layer.base;
+  const area = (i) => (c[i * 4 + 2] - c[i * 4]) * (c[i * 4 + 1] - b[i * 2]);
+  let best = layer.starts[w.panel];
+  for (let i = layer.starts[w.panel]; i < layer.starts[w.panel + 1]; i++) if (area(i) > area(best)) best = i;
+  const x = (c[best * 4] + c[best * 4 + 2]) / 2;
+  const y = (c[best * 4 + 1] + c[best * 4 + 3] + b[best * 2] + b[best * 2 + 1]) / 4;
+  const r = v.stage.getBoundingClientRect();
+  const m = v.renderer.canvas.getBoundingClientRect();
+  return { type: layer.spec.type, count: layer.spec.count, legend: v.spec.legends.map((l) => l.kind), x: m.left - r.left + w.map.ox + x * w.map.sx, y: m.top - r.top + w.map.oy + y * w.map.sy, rect: w.rect, sx: r.left, sy: r.top };
+});
+check(filled.type === "band" && filled.count > 100, `filled contours drawn as bands (${filled.count} pieces)`);
+check(filled.legend.includes("number"), "coloured by density, with a colour bar");
+// no seam of the background between the pieces: along a row through the panel, every pixel
+// between the first and the last one filled is filled, opaque
+const row = await page.evaluate(([y, x0, w]) => {
+  const v = window.anytrellisViews[0];
+  if (v.renderer.kind === "webgpu") return null;
+  const marks = v.renderer.canvas;
+  const copy = document.createElement("canvas");
+  copy.width = marks.width;
+  copy.height = marks.height;
+  const ctx = copy.getContext("2d");
+  ctx.drawImage(marks, 0, 0);
+  const d = ctx.getImageData(Math.round(x0 * v.dpr), Math.round(y * v.dpr), Math.round(w * v.dpr), 1).data;
+  const a = [];
+  for (let i = 3; i < d.length; i += 4) a.push(d[i]);
+  const first = a.findIndex((v) => v > 250);
+  const last = a.length - 1 - [...a].reverse().findIndex((v) => v > 250);
+  const gaps = first < 0 ? -1 : a.slice(first, last + 1).filter((v) => v < 250).length;
+  // and no pixel left out where pieces meet: none clear with its four neighbours filled
+  const all = ctx.getImageData(0, 0, copy.width, copy.height).data;
+  const at = (x, y) => all[(y * copy.width + x) * 4 + 3];
+  let holes = 0;
+  for (let y = 1; y < copy.height - 1; y++) {
+    for (let x = 1; x < copy.width - 1; x++) {
+      if (at(x, y) < 128 && at(x - 1, y) > 250 && at(x + 1, y) > 250 && at(x, y - 1) > 250 && at(x, y + 1) > 250) holes++;
+    }
+  }
+  return { filled: first < 0 ? 0 : last - first + 1, gaps, holes };
+}, [filled.y, filled.rect.x, filled.rect.w]);
+if (row !== null) {
+  check(row.filled > 50 && row.gaps === 0, `no seams between the pieces (${row.filled} px filled, ${row.gaps} not)`);
+  check(row.holes === 0, `no pixel left out where pieces meet (${row.holes})`);
+}
+await page.mouse.move(filled.sx + filled.x - 3, filled.sy + filled.y - 3);
+await page.mouse.move(filled.sx + filled.x, filled.sy + filled.y);
+await page.waitForTimeout(120);
+const ft = await tip();
+check(ft.shown && ft.rows.some(([k]) => k === "level") && ft.rows.some(([k]) => k === "density"), `hovering a band tells its level and density (${JSON.stringify(ft.rows)})`);
+await page.mouse.move(5, 5);
+await page.screenshot({ path: join(out, `marks-filled-${tag}.png`) });
+const fillSvg = await exportSvg("filled");
+check((fillSvg.match(/fill="rgb\(/g) ?? []).length >= 4, `the exported SVG fills them (${(fillSvg.match(/fill="rgb\(/g) ?? []).length} paths)`);
+
 // ---- segments ------------------------------------------------------------------------------
 await open("segments.html");
 const seg = await page.evaluate(() => {

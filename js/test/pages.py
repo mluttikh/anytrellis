@@ -153,6 +153,9 @@ def main(out: Path) -> None:
      .contour(x="bill_length_mm", y="bill_depth_mm", color="species", levels=4)
      .rug(x="bill_length_mm", y="bill_depth_mm", color="species")
      .save_html(out / "contours.html"))  # fmt: skip
+    Trellis(penguins, wrap="island", cols=3, panel_height=220).contour(
+        x="bill_length_mm", y="bill_depth_mm", fill=True,
+    ).save_html(out / "filled.html")  # fmt: skip
     change = gapminder.filter(pl.col("year").is_in([1955, 2005])).pivot(
         on="year", index=["country", "region"], values=["fertility", "life_expect"])  # fmt: skip
     Trellis(change, wrap="region", cols=3, panel_height=180).segments(
