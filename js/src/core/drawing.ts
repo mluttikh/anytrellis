@@ -37,7 +37,7 @@ export interface PanelView {
 
 export function readTheme(el: HTMLElement): Theme {
   const css = getComputedStyle(el);
-  const v = (name: string, fallback: string): string => css.getPropertyValue(name).trim() || fallback;
+  const v = (name: string, fallback: string): string => systemColor(el, css.getPropertyValue(name).trim() || fallback);
   const fontSize = parseFloat(css.fontSize) || 12;
   return {
     bg: v("--atr-bg", "#ffffff"),
@@ -52,6 +52,20 @@ export function readTheme(el: HTMLElement): Theme {
     font: css.fontFamily || "system-ui, sans-serif",
     fontSize,
   };
+}
+
+/** A colour as the canvases take it: a system colour's name (`CanvasText`, `Canvas`,
+ * `GrayText`, `Highlight`: forced colours, widget.css) as the browser has it now, as
+ * rgb(); any other colour as it is. */
+function systemColor(el: HTMLElement, value: string): string {
+  if (!/^[a-z]+$/i.test(value)) return value;
+  const probe = document.createElement("span");
+  probe.style.color = value;
+  probe.style.display = "none";
+  el.append(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved || value;
 }
 
 /** A view's x ticks. Categories: as many as their labels fit side by side (estimated: ~0.6

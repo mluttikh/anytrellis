@@ -154,6 +154,7 @@ jobs:
             node test/views.mjs "$pages" "$shots" "$r"
             node test/keys.mjs "$pages" "$shots" "$r"
             node test/motion.mjs "$pages" "$shots" "$r"
+            node test/contrast.mjs "$pages" "$shots" "$r"
             node test/concat.mjs "$pages" "$shots" "$r"
             echo "::endgroup::"
           done
