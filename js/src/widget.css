@@ -1060,3 +1060,26 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   color: var(--atr-accent);
   background: color-mix(in srgb, var(--atr-accent) 14%, transparent);
 }
+
+/* Forced colours (Windows High Contrast): the plot's text, axes, grid, strips and frames in
+   the system's colours, as the page around it (drawing.ts: readTheme reads them for the
+   canvases); the data keeps its colours, in the marks and in the swatches that name them */
+@media (forced-colors: active) {
+  .atr-root {
+    --atr-bg: Canvas !important;
+    --atr-text: CanvasText !important;
+    --atr-muted: CanvasText !important;
+    --atr-grid: GrayText !important;
+    --atr-panel: Canvas !important;
+    --atr-strip: Canvas !important;
+    --atr-strip-text: CanvasText !important;
+    --atr-axis: CanvasText !important;
+    --atr-accent: Highlight !important;
+    --atr-border: CanvasText !important;
+  }
+  .atr-swatch,
+  .atr-gradient,
+  .atr-tip-swatch {
+    forced-color-adjust: none;
+  }
+}
