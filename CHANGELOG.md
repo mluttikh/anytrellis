@@ -6,26 +6,30 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
 ### Added
-
-- **Forced colours** (Windows' contrast themes): the plot's text, axes, grid, strips and
-  frames take the system's colours, on its canvases too, while the data and the legend's
-  and tooltip's swatches keep theirs. Switching it on or off, or the system's light or
-  dark setting, with a plot open redraws it in the new colours.
-
-- **Beeswarms**: `points(x="species", y="body_mass_g", jitter="swarm")` puts a category's
-  points side by side across its band, each as near the middle as it goes without touching
-  another (seaborn's `swarmplot`). Laid out at the panel's size, in the browser and in
-  saved images; hovering and brushing find the points where they are drawn.
-
-- **Arrows on segments**: `segments(..., arrow="end")` (or `"start"`, `"both"`) draws an
-  arrowhead at each segment's end: two strokes in its colour and width, the same size in
-  pixels at any zoom, in the browser and in saved images alike.
 
 - **Strip templates**: `strip_label=` takes a template naming columns in braces,
   `strip_label="{country} ({region})"`, filled in for each panel (each column with one
   value per panel), in memory and from a database page alike. A plain column name works
   as before.
+- **Arrows on segments**: `segments(..., arrow="end")` (or `"start"`, `"both"`) draws an
+  arrowhead at each segment's end: two strokes in its colour and width, the same size in
+  pixels at any zoom, in the browser and in saved images alike.
+- **Beeswarms**: `points(x="species", y="body_mass_g", jitter="swarm")` puts a category's
+  points side by side across its band, each as near the middle as it goes without touching
+  another (seaborn's `swarmplot`). Laid out at the panel's size, in the browser and in
+  saved images; hovering and brushing find the points where they are drawn.
+- **Forced colours** (Windows' contrast themes): the plot's text, axes, grid, strips and
+  frames take the system's colours, on its canvases too, while the data and the legend's
+  and tooltip's swatches keep theirs. Switching it on or off with a plot open redraws it
+  in the new colours.
+
+### Fixed
+
+- A plot open while the system switched between light and dark kept the colours it was
+  drawn with; it now redraws in the new ones.
 
 ## [0.10.0] - 2026-12-02
 
@@ -680,7 +684,8 @@ The first release.
 - `anytrellis.datasets.load`: six small example datasets, with their sources and licences
   in `datasets/SOURCES.md`; example notebooks for Jupyter and marimo.
 
-[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/mluttikh/anytrellis/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/mluttikh/anytrellis/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/mluttikh/anytrellis/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/mluttikh/anytrellis/compare/v0.7.0...v0.8.0
