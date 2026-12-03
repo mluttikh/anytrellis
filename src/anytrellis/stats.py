@@ -1256,6 +1256,8 @@ def contour_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
     top = max((float(d.max()) for d in densities), default=0.0)
     count = int(args["levels"])
     levels = top * np.arange(1, count + 1) / (count + 1)
+    if args.get("fill") and top > 0:
+        return _filled_parts(layer, xc, yc, color, labels, groups, densities, cx, cy, levels)
     seg_group, seg_level, ends = [], [], []
     for k, d in enumerate(densities):
         for i, level in enumerate(levels):
@@ -1287,6 +1289,164 @@ def contour_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
 
     drawn = replace(layer, mark="line", tooltip=tips)
     return [Part(drawn, out, build, no_members(n), hide=("x", "y"))]
+
+
+def _filled_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
+                  labels: np.ndarray, groups: np.ndarray, densities: list[np.ndarray],
+                  cx: np.ndarray, cy: np.ndarray, levels: np.ndarray) -> list[Part]:  # fmt: skip
+    """Filled contours: each group's bands between the levels as trapezoids, each a
+    summary row at its band's lowest density. Without a colour column the bands take the
+    plot's colour scale by density; with one (or one colour), each group's colour, fainter
+    in the lower bands."""
+    nc = len(labels)
+    pieces, piece_group, piece_band = [], [], []
+    for k, d in enumerate(densities):
+        p, band = _isobands(d, cx, cy, levels)
+        pieces.append(p)
+        piece_group.append(np.full(len(p), k))
+        piece_band.append(band)
+    p = np.concatenate(pieces) if pieces else np.zeros((0, 6))
+    g = np.concatenate(piece_group).astype(np.int64) if pieces else np.zeros(0, np.int64)
+    band = np.concatenate(piece_band) if pieces else np.zeros(0, np.int64)
+    panel, ci = groups[g] // nc, groups[g] % nc
+    n = len(p)
+    cols = [Column(PANEL, "number", panel.astype(np.float64)),
+            Column(xc.name, xc.kind, (p[:, 0] + p[:, 2]) / 2, scale=xc.scale),
+            Column(yc.name, yc.kind, (p[:, 1] + p[:, 4]) / 2, scale=yc.scale),
+            Column("density", "number", levels[band] if n else np.zeros(0)),
+            Column("level", "number", (band + 1).astype(np.float64))]  # fmt: skip
+    if color is not None:
+        cols.append(Column(color.name, "category", labels[ci], color.levels))
+    out = _table(cols, {})
+    tips = ["level", "density"] + ([color.name] if color is not None else [])
+
+    def build(_x: Levels, _y: Levels, _c: ColorLevels) -> Geometry:
+        k = np.arange(n)
+        geom = Geometry(panel, p[:, 0], p[:, 1], p[:, 2], p[:, 3], k)
+        geom.base0, geom.base1 = p[:, 4], p[:, 5]
+        return _sorted(geom)
+
+    if layer.color is None:  # the plot's colour scale, by density, with a colour bar
+        drawn = replace(layer, mark="band", color="density", tooltip=tips)
+    else:  # the group's colour, fainter in the lower bands
+        drawn = replace(layer, mark="band", tooltip=tips, opacity_by="density",
+                        opacity_range=FILL_OPACITY)  # fmt: skip
+    return [Part(drawn, out, build, no_members(n), hide=("x", "y"))]
+
+
+FILL_OPACITY = (0.2, 0.85)
+"""Filled contours of a colour: the lowest band's opacity and the highest's."""
+
+CONTOUR_BLEED = 0.02
+"""A filled band reaches this share of the step between levels into the band above it,
+which is drawn over it: no seam of the background shows where their smoothed edges meet."""
+
+CONTOUR_OVERLAP = 0.002
+"""Filled contours' pieces are this share of a grid cell larger each way: where one piece's
+edge meets two of another's (rounded apart), no pixel falls between them."""
+
+
+def _isobands(d: np.ndarray, cx: np.ndarray, cy: np.ndarray,
+              levels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """Filled contours of ``d`` (over x, y centres ``cx``, ``cy``): trapezoids with vertical
+    sides (x0, top0, x1, top1, base0, base1 a row) covering where ``d`` is in each band, at
+    or above ``levels[k]`` and below the next (the last band unbounded), and each one's
+    ``k``, in order of band. A cell of the grid wholly in one band is a rectangle (a
+    column's run of them, one); any other is cut along its diagonal into two triangles,
+    over which the density is linear, and a band's part of each is cut where its corners
+    are into trapezoids."""
+    nl = len(levels)
+    if nl == 0 or len(cx) < 2 or len(cy) < 2:
+        return np.zeros((0, 6)), np.zeros(0, np.int64)
+    bleed = CONTOUR_BLEED * (float(levels[1] - levels[0]) if nl > 1 else float(levels[0]))
+    above = float(np.max(d)) + abs(float(np.max(d))) + 1.0  # past every value: no top
+    band = np.searchsorted(levels, d, side="right")  # 0: below the first level
+    a, b, c, e = d[:-1, :-1], d[1:, :-1], d[1:, 1:], d[:-1, 1:]
+    ba, bb, bc, be = band[:-1, :-1], band[1:, :-1], band[1:, 1:], band[:-1, 1:]
+    full = (ba == bb) & (bb == bc) & (bc == be) & (ba > 0)
+    xs, ys = np.diff(cx), np.diff(cy)
+    out, out_band = [], []
+
+    # whole cells, a column's run of them in one band as one rectangle
+    same = np.zeros_like(full)
+    same[:, 1:] = full[:, 1:] & full[:, :-1] & (ba[:, 1:] == ba[:, :-1])
+    ends = np.zeros_like(full)
+    ends[:, :-1] = same[:, 1:]
+    (i0, j0), (_, j1) = np.nonzero(full & ~same), np.nonzero(full & ~ends)
+    if len(i0):
+        x0, x1 = cx[i0], cx[i0 + 1]
+        lo, hi = cy[j0], cy[j1 + 1]
+        out.append(np.stack([x0, hi, x1, hi, lo, lo], axis=1))
+        out_band.append(ba[i0, j0] - 1)
+
+    # the others: two triangles each, over which the density is linear
+    mixed = ~full & (np.maximum(np.maximum(ba, bb), np.maximum(bc, be)) > 0)
+    mi, mj = np.nonzero(mixed)
+    if len(mi):
+        fa, fb, fc, fe = a[mi, mj], b[mi, mj], c[mi, mj], e[mi, mj]
+        ka, kb, kc, ke = ba[mi, mj], bb[mi, mj], bc[mi, mj], be[mi, mj]
+        # in the cell's own units u, v (0 to 1): the lower right triangle (a, b, c) lies
+        # over 0 <= v <= u, its density a + (b - a) u + (c - b) v; the upper left (a, c, e)
+        # over u <= v <= 1, a + (c - e) u + (e - a) v
+        one, zero = np.ones_like(fa), np.zeros_like(fa)
+        tri = {
+            "A": np.r_[fa, fa], "B": np.r_[fb - fa, fc - fe], "C": np.r_[fc - fb, fe - fa],
+            "p": (np.r_[zero, zero], np.r_[zero, one]),  # the bottom: alpha + beta u
+            "q": (np.r_[zero, one], np.r_[one, zero]),  # the top
+            "kmin": np.r_[np.minimum(np.minimum(ka, kb), kc), np.minimum(np.minimum(ka, kc), ke)],
+            "kmax": np.r_[np.maximum(np.maximum(ka, kb), kc), np.maximum(np.maximum(ka, kc), ke)],
+            "i": np.r_[mi, mi], "j": np.r_[mj, mj],
+        }  # fmt: skip
+        first = np.maximum(tri["kmin"], 1)
+        count = np.maximum(tri["kmax"] - first + 1, 0)
+        t = np.repeat(np.arange(len(first)), count)
+        k = first[t] + (np.arange(len(t)) - np.repeat(np.cumsum(count) - count, count))
+        lo = levels[k - 1]
+        hi = np.where(k < nl, levels[np.minimum(k, nl - 1)] + bleed, above)
+        A, B, C = tri["A"][t], tri["B"][t], tri["C"][t]
+        tiny = 1e-12 * max(float(np.max(np.abs(levels))), 1e-300)
+        C = np.where(np.abs(C) < tiny, tiny, C)
+        # where the density is lo and hi, as lines v = alpha + beta u
+        lo_line = ((lo - A) / C, -B / C)
+        hi_line = ((hi - A) / C, -B / C)
+        up = C > 0
+        gl = (np.where(up, lo_line[0], hi_line[0]), lo_line[1])  # the band's bottom
+        gu = (np.where(up, hi_line[0], lo_line[0]), lo_line[1])  # and its top
+        p = (tri["p"][0][t], tri["p"][1][t])
+        q = (tri["q"][0][t], tri["q"][1][t])
+
+        def meet(f: tuple[np.ndarray, np.ndarray], g: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+            slope = f[1] - g[1]
+            with np.errstate(invalid="ignore", divide="ignore"):
+                u = np.where(slope != 0, (g[0] - f[0]) / np.where(slope != 0, slope, 1), 0.0)
+            return np.clip(u, 0.0, 1.0)
+
+        def at(f: tuple[np.ndarray, np.ndarray], u: np.ndarray) -> np.ndarray:
+            return f[0][:, None] + f[1][:, None] * u
+
+        cuts = np.sort(np.stack([np.zeros(len(t)), np.ones(len(t)), meet(p, gl), meet(q, gu),
+                                 meet(p, gu), meet(q, gl)], axis=1), axis=1)  # fmt: skip
+        ua, ub = cuts[:, :-1], cuts[:, 1:]
+        mid = (ua + ub) / 2
+        bottom = lambda u: np.maximum(at(p, u), at(gl, u))  # noqa: E731
+        top = lambda u: np.minimum(at(q, u), at(gu, u))  # noqa: E731
+        keep = (ub - ua > 1e-9) & (top(mid) > bottom(mid))
+        r, s = np.nonzero(keep)
+        u0, u1 = ua[r, s], ub[r, s]
+        b0, b1 = bottom(ua)[r, s], bottom(ub)[r, s]
+        t0, t1 = np.maximum(top(ua)[r, s], b0), np.maximum(top(ub)[r, s], b1)
+        ti, tj = tri["i"][t][r], tri["j"][t][r]
+        x = lambda u: cx[ti] + u * xs[ti]  # noqa: E731
+        y = lambda v: cy[tj] + v * ys[tj]  # noqa: E731
+        out.append(np.stack([x(u0), y(t0), x(u1), y(t1), y(b0), y(b1)], axis=1))
+        out_band.append(k[r] - 1)
+    if not out:
+        return np.zeros((0, 6)), np.zeros(0, np.int64)
+    pieces, which = np.concatenate(out), np.concatenate(out_band).astype(np.int64)
+    gx, gy = CONTOUR_OVERLAP * float(xs[0]), CONTOUR_OVERLAP * float(ys[0])
+    pieces += np.array([-gx, gy, gx, gy, -gy, -gy])
+    order = np.argsort(which, kind="stable")
+    return pieces[order], which[order]
 
 
 def _smoothed(counts: np.ndarray, cx: np.ndarray, cy: np.ndarray, adjust: float) -> np.ndarray:

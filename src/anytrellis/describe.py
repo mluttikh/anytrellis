@@ -17,6 +17,14 @@ from dataclasses import dataclass
 
 from anytrellis.layers import Layer
 
+
+def _noun(layer: Layer) -> str:
+    """What a layer draws, as a noun."""
+    if layer.mark == "contour" and layer.stat_args.get("fill"):
+        return "filled density contours"
+    return NOUNS[layer.mark]
+
+
 NOUNS: dict[str, str] = {
     "line": "lines",
     "points": "points",
@@ -68,7 +76,7 @@ def describe(
     if not drawn:
         return "An empty plot."
     first = drawn[0]
-    nouns = list(dict.fromkeys(NOUNS[lr.mark] for lr in drawn))
+    nouns = list(dict.fromkeys(_noun(lr) for lr in drawn))
     scatter = first.mark == "points" and x.kind != "band" and y.kind != "band"
     if scatter:
         nouns[0] = "scatter"
