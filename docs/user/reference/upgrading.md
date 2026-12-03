@@ -4,6 +4,16 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
+## 0.11.0
+
+Nothing needs changing. One value reads differently now:
+
+- `strip_label=` with braces is a template: `strip_label="{site}"` fills in each panel's
+  `site`. A column whose own name has braces in it can't be named there any more: rename
+  it (`df.rename({"{site}": "site"})`).
+
+`jitter=` takes `"swarm"` as well as a number; any other string is refused.
+
 ## 0.10.0
 
 Nothing needs changing: `tooltip=` still takes a list, and `opacity=` and `width=` still
