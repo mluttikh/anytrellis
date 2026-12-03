@@ -29,7 +29,14 @@ from xml.sax.saxutils import escape
 
 import numpy as np
 
-from anytrellis.channels import arrow_heads, dash_pattern, dash_pieces, shape_paths
+from anytrellis.channels import (
+    SWARM_REACH,
+    arrow_heads,
+    dash_pattern,
+    dash_pieces,
+    shape_paths,
+    swarm,
+)
 from anytrellis.codec import DTYPES, Buffers
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
@@ -1900,6 +1907,39 @@ def _draw_back(svg: _Svg, spec: dict[str, Any], views: list[_View], th: dict[str
         svg.close()
 
 
+def _swarm_marks(spec: dict[str, Any], lay: Layout, marks: list[_Marks]) -> None:
+    """Swarmed points (``jitter="swarm"``) moved across their bands, at each panel's size
+    and initial scales (view.ts: layOutSwarms): their coordinates themselves, so a brush
+    selects them where they are drawn."""
+    on_x = spec["x"]["kind"] == "band"
+    for layer in marks:
+        if not layer.spec.get("swarm"):
+            continue
+        home = layer.coords
+        coords = home.copy()
+        radii = layer.half_width * (layer.base[:, 1] if layer.base is not None
+                                    else np.ones(len(home)))  # fmt: skip
+        a, b = (0, 1) if on_x else (1, 0)
+        for box in lay.panels:
+            p = spec["panels"][box.index]
+            r = box.rect
+            spans, sizes = (
+                ((p["x"], p["y"]), (r.w, r.h)) if on_x else ((p["y"], p["x"]), (r.h, r.w))
+            )
+            # px per unit across the bands, and along the numbers (scene.ts: panelMap)
+            band = abs(sizes[0] / ((spans[0][1] - spans[0][0]) or 1))
+            along = abs(sizes[1] / ((spans[1][1] - spans[1][0]) or 1))
+            lo, hi = int(layer.starts[box.index]), int(layer.starts[box.index + 1])
+            rows = np.arange(lo, hi)
+            rows = rows[np.isfinite(home[rows, 0]) & np.isfinite(home[rows, 1])]
+            for c in dict.fromkeys(home[rows, a].tolist()):
+                members = rows[home[rows, a] == c]
+                off = swarm(home[members, b] * along, radii[members], SWARM_REACH * band)
+                coords[members, a] = home[members, a] + off / band
+                coords[members, a + 2] = coords[members, a]
+        layer.coords = coords
+
+
 def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray,
                 views: list[_View], base_x: np.ndarray, base_y: np.ndarray,
                 source: int | None = None) -> None:  # fmt: skip
@@ -3100,6 +3140,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
 
     views = _views(spec, lay, shown)
     marks, texts = _scene(spec, buffers)
+    _swarm_marks(spec, lay, marks)
     base_x = np.array([p["x"][0] for p in spec["panels"]], dtype=np.float64)
     base_y = np.array([p["y"][0] for p in spec["panels"]], dtype=np.float64)
     _draw_back(svg, spec, views, th)

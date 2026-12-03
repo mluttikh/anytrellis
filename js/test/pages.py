@@ -119,6 +119,10 @@ def main(out: Path) -> None:
     Trellis(arrow, panel_height=200).segments(
         x="x0", y="y0", x2="x1", y2="y1", arrow="end", width=2
     ).axis("x", limits=(0, 100)).save_html(out / "arrows.html")
+    # a beeswarm (channels.mjs): side by side across the bands, laid out at the panel's size
+    Trellis(penguins, panel_height=320).points(
+        x="species", y="body_mass_g", color="sex", jitter="swarm", tooltip=["island"]
+    ).save_html(out / "swarm.html")
     dense_points(out / "dense.html")
     # names at the lines' ends, labels kept apart, notes (labels.mjs)
     some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Nigeria"]))
