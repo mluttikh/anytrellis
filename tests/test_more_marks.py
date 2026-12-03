@@ -157,10 +157,9 @@ def test_contours_select_nothing_and_are_checked() -> None:
 
 
 def test_filled_bands_cover_where_the_density_is_in_them(monkeypatch: Any) -> None:
-    # without the overlaps that hide seams, the pieces tile each band exactly: a point is
-    # in one piece, of the band its density (linear over the cells' halves) is in
+    # without the bleed that hides seams, the pieces tile each band exactly: a point is in
+    # one piece, of the band its density (linear over the cells' halves) is in
     monkeypatch.setattr(stats, "CONTOUR_BLEED", 0.0)
-    monkeypatch.setattr(stats, "CONTOUR_OVERLAP", 0.0)
     cx, cy = np.linspace(0, 1, 25), np.linspace(0, 2, 30)
     gx, gy = np.meshgrid(cx, cy, indexing="ij")
     d = np.exp(-((gx - 0.4) ** 2 + (gy - 1) ** 2) * 8) + 0.7 * np.exp(
