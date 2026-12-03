@@ -11,7 +11,7 @@ import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
 import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "../src/core/selection";
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
-import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners } from "../src/core/channels";
+import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners, swarm } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
 import { deviceClip } from "../src/core/renderers/renderer";
 import { formatHeight, formatNumber, formatValue, minorTicks, niceStep, ticks } from "../src/core/ticks";
@@ -986,6 +986,14 @@ describe("shapes and dashes (channels.ts, as channels.py)", () => {
     // a short segment (3 px): a head of 0.6 of it
     const s = arrowHeads(set([0, 0, 0.3, 0]), 0, 1, 10, 10, "start", 1.5);
     expect(Math.hypot((s.coords[2] - s.coords[0]) * 10, (s.coords[3] - s.coords[1]) * 10)).toBeCloseTo(1.8, 4);
+  });
+
+  it("lays a swarm out as channels.py does: side by side, nearest the middle", () => {
+    const off = Array.from(swarm([0, 0, 0, 3, 10], [2.5, 2.5, 2.5, 2.5, 2.5], 100));
+    const want = [0, 6, -6, 11.196152, 0];
+    off.forEach((o, i) => expect(o).toBeCloseTo(want[i], 5));
+    // a band too full: the rest held at its edge
+    expect(Array.from(swarm([0, 0, 0, 0, 0], [2.5, 2.5, 2.5, 2.5, 2.5], 7))).toEqual([0, 6, -6, 7, -7]);
   });
 
   it("cuts at the panel's scales, in its axis units", () => {

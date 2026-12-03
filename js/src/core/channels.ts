@@ -197,6 +197,64 @@ export function arrowHeads(
   return { coords: new Float32Array(out), colors: new Uint8Array(cols), base: set.base ? new Float32Array(bases) : undefined, count: out.length / 4 };
 }
 
+/** Room left between two points of a swarm (px). */
+export const SWARM_GAP = 1;
+
+/** The furthest a swarm's points go from their band's middle (a share of the band). */
+export const SWARM_REACH = 0.45;
+
+/** A beeswarm across a band (channels.py: swarm): each point's offset (px) from the band's
+ * middle, from its place along the value axis `v` (px) and its radius `r` (px). In value
+ * order, each point goes where it touches no point placed before it, nearest the middle (of
+ * two as near, the positive side); none further than `max` (those held at it, the band
+ * full). */
+export function swarm(v: ArrayLike<number>, r: ArrayLike<number>, max: number): Float64Array {
+  const n = v.length;
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => v[a] - v[b] || a - b);
+  const off = new Float64Array(n);
+  const placed: number[] = [];
+  let widest = 0;
+  for (const i of order) {
+    // the points placed that it could touch: those close enough along the value axis
+    const near: number[] = [];
+    for (let k = placed.length - 1; k >= 0; k--) {
+      const j = placed[k];
+      const dv = v[i] - v[j];
+      if (dv >= r[i] + widest + SWARM_GAP) break;
+      if (dv < r[i] + r[j] + SWARM_GAP) near.push(j);
+    }
+    const spots = [0];
+    for (const j of near) {
+      const d = r[i] + r[j] + SWARM_GAP;
+      const dv = v[i] - v[j];
+      const w = Math.sqrt(d * d - dv * dv);
+      spots.push(off[j] + w, off[j] - w);
+    }
+    spots.sort((a, b) => Math.abs(a) - Math.abs(b) || b - a);
+    let at = spots[spots.length - 1];
+    for (const c of spots) {
+      let free = true;
+      for (const j of near) {
+        const d = r[i] + r[j] + SWARM_GAP;
+        const dv = v[i] - v[j];
+        const dx = c - off[j];
+        if (dx * dx + dv * dv < d * d - 1e-6) {
+          free = false;
+          break;
+        }
+      }
+      if (free) {
+        at = c;
+        break;
+      }
+    }
+    off[i] = Math.max(-max, Math.min(max, at));
+    placed.push(i);
+    widest = Math.max(widest, r[i]);
+  }
+  return off;
+}
+
 /** What a legend entry's swatch shows: a shape, a dash, a size. */
 export interface Glyph {
   color: string;
