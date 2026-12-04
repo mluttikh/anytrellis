@@ -86,6 +86,25 @@ def test_several_columns_one_series_each(cars: pl.DataFrame) -> None:
         t._scene()
 
 
+def test_several_columns_keep_their_order(cars: pl.DataFrame) -> None:
+    given = ["mpg", "acceleration", "horsepower"]  # not by name
+    lines = plot(cars, x="weight", y=given)
+    spec, _ = lines._scene()
+    assert spec["legends"][0]["labels"] == given
+    assert '.order("column", ["mpg", "acceleration", "horsepower"])' in lines.code()
+    boxes = plot(cars, kind="box", y=given)
+    assert boxes._scene()[0]["x"]["levels"] == given
+    every = plot(cars.select("weight", "mpg", "horsepower", "acceleration"), x="weight")
+    assert every._scene()[0]["legends"][0]["labels"] == ["mpg", "horsepower", "acceleration"]
+    hist = plot(cars, kind="hist", y=["weight", "displacement"], bins=10)
+    assert hist._scene()[0]["legends"][0]["labels"] == ["weight", "displacement"]
+    one = plot(cars, x="weight", y="mpg")
+    assert ".order(" not in one.code()
+    rel = duckdb.from_arrow(cars.select("origin", "weight", "mpg", "acceleration").to_arrow())
+    paged = plot(rel, x="weight", y=["mpg", "acceleration"], wrap="origin", load="pages")
+    assert paged._scene()[0]["legends"][0]["labels"] == ["mpg", "acceleration"]
+
+
 def test_pandas_df_plot_draws_with_anytrellis(cars: pl.DataFrame, backend: object) -> None:
     df = cars.to_pandas()
     t = df.plot.scatter(x="weight", y="mpg", by="origin")  # s=None, c=None from pandas
