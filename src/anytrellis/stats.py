@@ -799,36 +799,39 @@ def _errorbar_summary(layer: Layer, table: Table, panel_of: np.ndarray | None,
 def errorbar_parts(g: Keys, mean: np.ndarray, sd: np.ndarray, least: np.ndarray,
                    most: np.ndarray, members: Members) -> list[Part]:  # fmt: skip
     """Error bars of groups ``g``, from their values' means, standard deviations (ddof
-    1), lowest and highest."""
+    1), lowest and highest: one interval each, or one a level (``extent="ci"``)."""
     layer = g.layer
     args = layer.stat_args
     groups = np.arange(len(g.guniq))
     n = g.counts.astype(np.float64)
     sd = np.where(n >= 2, sd, np.nan)
     extent = args["extent"]
+    ends: list[tuple[np.ndarray, np.ndarray]] = []
+    labels: list[str] = []
     if extent == "range":
-        lo, hi = least, most
-        label = "range"
-    else:
-        if extent == "ci":
-            p_hi = 1 - (1 - float(args["level"])) / 2
+        ends.append((least, most))
+        labels.append("range")
+    elif extent == "ci":
+        for level in args["levels"]:
+            p_hi = 1 - (1 - float(level)) / 2
             t = np.array([_t_quantile(p_hi, k - 1) if k >= 2 else np.nan for k in n])
             half = t * sd / np.sqrt(n)
-            label = f"{float(args['level']):.0%} CI"
-        elif extent == "se":
-            half = sd / np.sqrt(n)
-            label = "mean ± SE"
-        else:
-            half = sd
-            label = "mean ± SD"
-        lo, hi = mean - half, mean + half
-    shown_mean, shown_lo, shown_hi = _shown(g.val, mean, lo, hi)
-    text = _ranges(shown_lo, shown_hi, "number", digits=4)
-    text[~np.isfinite(lo)] = ""
-    bars = _table(g.columns(groups, mean), {g.pos.name: g.raw_position(g.gpos), "n": g.counts,
-                                            "mean": shown_mean, label: text})  # fmt: skip
-    tips = [g.pos.name, "n", "mean", label]
-    return _errorbar_parts(layer, bars, g.gp, g.slots(float(args["width"])), mean, lo, hi,
+            ends.append((mean - half, mean + half))
+            labels.append(f"{float(level):.0%} CI")
+    else:
+        half = sd / np.sqrt(n) if extent == "se" else sd
+        ends.append((mean - half, mean + half))
+        labels.append("mean ± SE" if extent == "se" else "mean ± SD")
+    extra: dict[str, np.ndarray] = {g.pos.name: g.raw_position(g.gpos), "n": g.counts,
+                                    "mean": _shown(g.val, mean)[0]}  # fmt: skip
+    for label, (lo, hi) in zip(labels, ends, strict=True):
+        shown_lo, shown_hi = _shown(g.val, lo, hi)
+        text = _ranges(shown_lo, shown_hi, "number", digits=4)
+        text[~np.isfinite(lo)] = ""
+        extra[label] = text
+    bars = _table(g.columns(groups, mean), extra)
+    tips = [g.pos.name, "n", "mean", *labels]
+    return _errorbar_parts(layer, bars, g.gp, g.slots(float(args["width"])), mean, ends,
                            members, tips, g.where(groups))  # fmt: skip
 
 
@@ -840,27 +843,32 @@ def _errorbar_given(layer: Layer, table: Table, panel_of: np.ndarray | None,
     centre_name = layer.x if horizontal else layer.y
     assert pos_name is not None
     pos = table.column(pos_name)
-    ends = [table.column(args["lo"]), table.column(args["hi"])]
-    values = [*ends, *([table.column(centre_name)] if centre_name else [])]
+    pairs = [(table.column(a), table.column(b)) for a, b in zip(args["lo"], args["hi"],
+                                                                  strict=True)]  # fmt: skip
+    values = [*(c for pair in pairs for c in pair),
+              *([table.column(centre_name)] if centre_name else [])]  # fmt: skip
     for col in values:
         if col.kind == "category":
             raise ValueError(f"errorbar(): {col.name!r} holds categories; the ends (and the "
                              "centre) must be numbers or times")  # fmt: skip
     rows, panel = expand(panel_of, table.n, npanels, layer.facet, also)
-    lo, hi = ends[0].values[rows], ends[1].values[rows]
-    keep = np.isfinite(lo) & np.isfinite(hi)
+    widest = pairs[-1]  # a row is drawn when its widest interval is
+    keep = np.isfinite(widest[0].values[rows]) & np.isfinite(widest[1].values[rows])
     keep &= (pos.level_codes()[rows] >= 0) if pos.kind == "category" else \
         np.isfinite(pos.values[rows])  # fmt: skip
-    rows, panel, lo, hi = rows[keep], panel[keep], lo[keep], hi[keep]
+    rows, panel = rows[keep], panel[keep]
+    ends = [(a.values[rows], b.values[rows]) for a, b in pairs]
     centre = table.column(centre_name).values[rows] if centre_name else None
     color = _color(layer, table)
-    value_name = centre_name or ends[0].name
+    value_name = centre_name or widest[0].name
+    value_col = values[-1]
     cols = [Column(PANEL, "number", panel.astype(np.float64)), _take(pos, rows),
-            Column(value_name, values[-1].kind, centre if centre is not None else lo,
-                   scale=values[-1].scale)]  # fmt: skip
+            Column(value_name, value_col.kind, centre if centre is not None else ends[-1][0],
+                   scale=value_col.scale)]  # fmt: skip
     if color is not None:
         cols.append(_take(color, rows))
-    names = [pos_name, *([centre_name] if centre_name else []), ends[0].name, ends[1].name]
+    names = [pos_name, *([centre_name] if centre_name else []),
+             *(c.name for pair in pairs for c in pair)]  # fmt: skip
     raw = {name: table.raw(name)[rows] for name in dict.fromkeys([*names, *layer.tooltip])}
     bars = _table(cols, raw)
     positions = pos.values[rows] if pos.kind != "category" else np.zeros(0)
@@ -877,38 +885,63 @@ def _errorbar_given(layer: Layer, table: Table, panel_of: np.ndarray | None,
         at = pos.values[rows]
         test = Range(pos_name, pos.kind, at, at.copy(), pos.scale)
     labels, ci = _color_codes(color, rows)
-    finite = tuple((e.name, e.scale) for e in ends)
+    finite = tuple((e.name, e.scale) for e in widest)
     where = Where(panel, _color_where(color, labels, ci), [test], finite)
-    return _errorbar_parts(replace(layer, **axes), bars, panel, slots, centre, lo, hi,
+    return _errorbar_parts(replace(layer, **axes), bars, panel, slots, centre, ends,
                            Members.each(rows), tips, where)  # fmt: skip
 
 
+INNER_WIDTH = 2.5
+"""Several intervals: the narrowest one's line width, as a multiple of ``linewidth`` (the
+widest one's); those between, in between."""
+
+
+def interval_widths(width: float, n: int) -> list[float]:
+    """The line widths of ``n`` intervals, from the narrowest to the widest."""
+    if n == 1:
+        return [width]
+    return [width * (1 + (INNER_WIDTH - 1) * (n - 1 - k) / (n - 1)) for k in range(n)]
+
+
 def _errorbar_parts(layer: Layer, bars: Table, panel: np.ndarray, slots: _Slots,
-                    centre: np.ndarray | None, lo: np.ndarray, hi: np.ndarray,
+                    centre: np.ndarray | None, ends: list[tuple[np.ndarray, np.ndarray]],
                     members: Members, tips: list[str], where: Where) -> list[Part]:  # fmt: skip
-    """An error bar per row of ``bars``: a line from ``lo`` to ``hi`` with caps, and its
-    centre as a point."""
+    """An error bar per row of ``bars``, for each interval of ``ends`` (from the narrowest
+    to the widest): a line from its low to its high end, the widest with caps (the
+    narrower drawn thicker, over it); and its centre as a point."""
     args = layer.stat_args
-    rows = np.arange(len(lo))
-    drawn = np.isfinite(lo) & np.isfinite(hi)
+    rows = np.arange(len(bars.column(PANEL).values))
     cap = float(args["cap"])
     width = float(args["width"])
 
-    def build_lines(xl: Levels, yl: Levels, cl: ColorLevels) -> Geometry:
-        c_, h = slots.centres(bars, xl, yl, cl)
-        r = rows[drawn]
-        c, a, b = c_[r], lo[r], hi[r]
-        segs = [(c, a, c, b)]
-        if cap > 0:
-            half = h * cap / width  # a share of the step; dodged, of each one's slot
-            segs += [(c - half, a, c + half, a), (c - half, b, c + half, b)]
-        a0, v0, a1, v1 = (np.concatenate([s[i] for s in segs]) for i in range(4))
-        owners = np.tile(r, len(segs))
-        return slots.oriented(panel[owners], a0, v0, a1, v1, owners, line=True)
+    def build_lines(lo: np.ndarray, hi: np.ndarray, caps: bool) -> Build:
+        drawn = np.isfinite(lo) & np.isfinite(hi)
 
-    lines = replace(layer, mark="line", tooltip=tips)
+        def build(xl: Levels, yl: Levels, cl: ColorLevels) -> Geometry:
+            c_, h = slots.centres(bars, xl, yl, cl)
+            r = rows[drawn]
+            c, a, b = c_[r], lo[r], hi[r]
+            segs = [(c, a, c, b)]
+            if caps and cap > 0:
+                half = h * cap / width  # a share of the step; dodged, of each one's slot
+                segs += [(c - half, a, c + half, a), (c - half, b, c + half, b)]
+            a0, v0, a1, v1 = (np.concatenate([s[i] for s in segs]) for i in range(4))
+            owners = np.tile(r, len(segs))
+            return slots.oriented(panel[owners], a0, v0, a1, v1, owners, line=True)
+
+        return build
+
+    widths = interval_widths(float(layer.width), len(ends))
+    parts = []
+    for k in reversed(range(len(ends))):  # the widest first, under the others
+        line = replace(layer, mark="line", tooltip=tips, width=widths[k])
+        build = build_lines(*ends[k], caps=k == len(ends) - 1)
+        parts.append(Part(line, bars, build, members, hide=("x", "y"), family=True,
+                          where=where))  # fmt: skip
     if centre is None or not args["points"]:
-        return [Part(lines, bars, build_lines, members, hide=("x", "y"), where=where)]
+        if len(parts) == 1:
+            parts[0].family = False
+        return parts
     mid = np.asarray(centre)
     shown = np.isfinite(mid)
 
@@ -919,7 +952,7 @@ def _errorbar_parts(layer: Layer, bars: Table, panel: np.ndarray, slots: _Slots,
 
     points = replace(layer, mark="points", tooltip=tips)
     return [
-        Part(lines, bars, build_lines, members, hide=("x", "y"), family=True, where=where),
+        *parts,
         Part(points, bars, build_points, members, hide=("x", "y"), family=True, where=where),
     ]
 
