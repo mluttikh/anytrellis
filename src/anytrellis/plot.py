@@ -692,6 +692,7 @@ class Trellis:
         opacity: float | str = 0.85,
         opacity_range: tuple[float, float] = OPACITY_RANGE,
         jitter: float | Literal["swarm"] = 0.0,
+        position: Literal["identity", "dodge"] = "identity",
         facet: FacetMode = "auto",
         tooltip: Sequence[str] | Mapping[str, str | None] = (),
         name: str | None = None,
@@ -703,6 +704,7 @@ class Trellis:
         t.points(x="flipper_length_mm", y="body_mass_g", color="sex")
         t.box(x="species", y="body_mass_g").points(x="species", y="body_mass_g", jitter=0.4)
         t.points(x="species", y="body_mass_g", jitter="swarm")  # a beeswarm
+        t.points(x="island", y="body_mass_g", color="sex", jitter="swarm", position="dodge")
         Trellis(gapminder, wrap="year").points(x="fertility", y="life_expect",
                                               color="region", size="pop")
         Trellis(penguins, wrap="island").points(x="bill_length_mm", y="bill_depth_mm",
@@ -732,6 +734,10 @@ class Trellis:
                 touching none, nearest the band's middle, so the spread reads as a shape
                 (seaborn's swarmplot). Laid out at the panel's size; zooming in spreads
                 the points apart. A band too full holds the rest at its edge.
+            position: ``"dodge"``: each colour's points side by side in a slot of their
+                own across the band (``color=`` a category column), as dodged boxes and
+                bars; jittered or swarmed within it. ``"identity"`` (default): all in
+                the band's middle.
             facet: As for ``line``.
             tooltip: Columns shown on hover, besides x and y.
                 A dict gives each its format: ``{"pop": ".2s", "name": None}``.
@@ -743,6 +749,8 @@ class Trellis:
                              f"got {jitter!r}")  # fmt: skip
         if not swarmed and not 0 <= float(jitter) <= 1:
             raise ValueError(f"jitter is a fraction of a category's band, 0 to 1; got {jitter!r}")
+        if position not in ("identity", "dodge"):
+            raise ValueError(f"position must be 'identity' or 'dodge', got {position!r}")
         lo, hi = (float(v) for v in size_range)
         if not 0 < lo <= hi:
             raise ValueError(f"size_range: the smallest and largest diameters (px), 0 < "
@@ -752,7 +760,7 @@ class Trellis:
                       facet, size=hi if by else float(size),
                       **_opacity(opacity, opacity_range), **_tips(tooltip),
                       jitter=0.0 if swarmed else float(jitter), swarm=swarmed,
-                      shape=shape, size_by=by,
+                      position=position, shape=shape, size_by=by,
                       size_range=(lo, hi))  # fmt: skip
         return self._add(layer)
 
@@ -4684,6 +4692,17 @@ class Trellis:
                 raise ValueError(f"{lr.name}: a swarm lays points out across a category's band "
                                  "along numbers: one axis of categories, the other of numbers "
                                  "(as_category() makes a number column categories)")  # fmt: skip
+            if lr.mark == "points" and lr.position == "dodge" and lr.stat is None:
+                if x_levels is None and y_levels is None:
+                    raise ValueError(f"{lr.name}: position='dodge' sets colours side by side "
+                                     "across a category's band; neither axis holds "
+                                     "categories")  # fmt: skip
+                col = lr.color
+                if col is None or col not in table_of(id(lr)) or \
+                        table_of(id(lr)).column(col).kind != "category":  # fmt: skip
+                    raise ValueError(f"{lr.name}: position='dodge' sets each colour's points "
+                                     "side by side: color= must be a column of "
+                                     "categories")  # fmt: skip
             if lr.jitter and x_levels is None and y_levels is None:
                 raise ValueError(f"{lr.name}: jitter spreads points across a category's band; "
                                  "neither axis holds categories (as_category() makes a "
@@ -6196,11 +6215,21 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
         geom = band_geometry(rows, panel, x, y, upper,
                              _series(layer, table, panel_of, len(grid.panels)))  # fmt: skip
     elif layer.mark in ("points", "text"):
-        if layer.jitter:  # within the bands of a category axis
+        dodged = _dodge_slot(layer, colors)
+        slot = 1.0
+        if dodged is not None:  # each colour in its slot of the band
+            name, slot = dodged
+            code = axis_values(table.column(name), colors.levels[name])
+            shift = np.where(np.isfinite(code), (code + 0.5) * slot - DODGE_WIDTH / 2, 0.0)
             if x_levels is not None:
-                x = jittered(x, np.arange(len(x)), layer.jitter, 1)
+                x = x + shift
+            else:
+                y = y + shift
+        if layer.jitter:  # within the bands of a category axis (a dodged colour's slot)
+            if x_levels is not None:
+                x = jittered(x, np.arange(len(x)), layer.jitter * slot, 1)
             if y_levels is not None:
-                y = jittered(y, np.arange(len(y)), layer.jitter, 2)
+                y = jittered(y, np.arange(len(y)), layer.jitter * slot, 2)
         geom = point_geometry(rows, panel, x, y)
     elif layer.mark == "segment":
         x2 = axis_values(table.column(layer.x2), x_levels) if layer.x2 else x
@@ -6230,6 +6259,22 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
     if geom.sizes is not None:  # the largest points first, so they hide no smaller one
         geom = geom.take(np.lexsort((-geom.sizes, geom.panel)))
     return geom
+
+
+DODGE_WIDTH = 0.8
+"""Dodged points (``points(position="dodge")``): the share of a band their colours' slots
+fill, as dodged boxes' and bars' default ``width``."""
+
+
+def _dodge_slot(layer: Layer, colors: _ColorScales) -> tuple[str, float] | None:
+    """A dodged points layer's colour column and each colour's slot (a share of the band);
+    None: not dodged (or coloured by the band's own column: one colour a band)."""
+    if layer.mark != "points" or layer.position != "dodge" or layer.stat is not None:
+        return None  # a summary's points (dodged boxes' outliers) are placed by it
+    name = layer.color
+    if name is None or name not in colors.levels or name in (layer.x, layer.y):
+        return None
+    return name, DODGE_WIDTH / max(len(colors.levels[name]), 1)
 
 
 def _paint(layer: Layer, table: Table, geom: Geometry, colors: _ColorScales) -> None:
@@ -6306,6 +6351,7 @@ def _layer_spec(
         "widths": widths,
         "arrow": layer.arrow,
         "swarm": layer.swarm,
+        "slot": dodged[1] if (dodged := _dodge_slot(layer, colors)) else None,
         "size": layer.size,
         "opacity": layer.opacity,
         "tooltip": bool(layer.tooltip),

@@ -123,6 +123,10 @@ def main(out: Path) -> None:
     Trellis(penguins, panel_height=320).points(
         x="species", y="body_mass_g", color="sex", jitter="swarm", tooltip=["island"]
     ).save_html(out / "swarm.html")
+    # dodged (channels.mjs): each sex's swarm in its own slot of the band
+    Trellis(penguins.drop_nulls("sex"), panel_height=320).points(
+        x="species", y="body_mass_g", color="sex", jitter="swarm", position="dodge"
+    ).save_html(out / "swarm-dodge.html")
     dense_points(out / "dense.html")
     # names at the lines' ends, labels kept apart, notes (labels.mjs)
     some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Nigeria"]))

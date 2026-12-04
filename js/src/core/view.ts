@@ -2250,6 +2250,7 @@ export class TrellisView {
       const had = this.swarms.get(layer);
       if (had?.key === key) continue;
       const home = had?.home ?? layer.coords.slice();
+      const reach = SWARM_REACH * (layer.spec.slot ?? 1); // dodged: a colour's slot
       const coords = home.slice();
       const f32 = new Float32Array(layer.set.coords);
       for (const box of lay.panels) {
@@ -2273,7 +2274,7 @@ export class TrellisView {
         for (const members of bands.values()) {
           const v = members.map((i) => home[i * 4 + (onX ? 1 : 0)] * along);
           const r = members.map((i) => (layer.radii ? layer.radii[i] : layer.halfWidth));
-          const off = swarm(v, r, SWARM_REACH * band);
+          const off = swarm(v, r, reach * band);
           members.forEach((i, k) => {
             const a = onX ? 0 : 1;
             const moved = home[i * 4 + a] + off[k] / band;

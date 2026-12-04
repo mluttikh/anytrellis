@@ -15,6 +15,9 @@ All notable changes to anytrellis. The format follows
   for each level, one over the other: the narrowest thickest, the widest as thin as
   `linewidth`, without caps unless `cap=` asks for them. Given ends take lists too:
   `ymin=["lo50", "lo95"], ymax=["hi50", "hi95"]`. In memory and from a database page.
+- **Colours side by side**: `points(..., color="sex", position="dodge")` gives each colour
+  its own slot across a category's band, as dodged boxes and bars have, and `jitter=` or
+  `jitter="swarm"` spreads each colour's points within it.
 
 ## [0.11.0] - 2026-12-03
 
