@@ -4,6 +4,18 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
+## 0.12.0
+
+Nothing needs changing. Two things look different:
+
+- `df.plot` (and `anytrellis.shortcuts.plot`) with several columns as series,
+  `y=["mpg", "acceleration"]` or every number column, keeps them in the order given (or
+  the table's) in the legend, the colours and a box plot's axis; they were sorted by
+  name. So `mpg` now takes the first colour. To have them by name, sort the list, or call
+  `.order("column", sorted(columns))` on the plot.
+- `errorbar()` with several intervals (`level=(0.66, 0.95)`, or lists of ends) has no
+  caps unless `cap=` asks for them. One interval still has caps of 0.25.
+
 ## 0.11.0
 
 Nothing needs changing. One value reads differently now:
