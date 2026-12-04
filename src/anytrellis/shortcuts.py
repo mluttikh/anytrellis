@@ -159,17 +159,18 @@ def _kind_plot(mark: str, kind: str, data: Any, x: Any, y: Any,
         return cols
 
     if mark in ONE_AXIS:  # along x: x, else y's columns, coloured by column
+        cols = []
         if x is None:
             cols = series([])
             if len(cols) > 1:
                 data = _longer(data, cols)
                 kwargs.setdefault("color", "column")
             x = "value" if len(cols) > 1 else cols[0]
-        return _shortcut(mark)(data, x=x, **kwargs)
+        return _as_given(_shortcut(mark)(data, x=x, **kwargs), cols)
     if mark == "box" and x is None:  # a box a column, as pandas' df.plot.box()
         cols = series([])
         if len(cols) > 1:
-            return box(_longer(data, cols), x="column", y="value", **kwargs)
+            return _as_given(box(_longer(data, cols), x="column", y="value", **kwargs), cols)
         return box(data, y=cols[0], **kwargs)
     if x is None and _is_pandas(data):
         data, x = _with_index(data)
@@ -179,8 +180,16 @@ def _kind_plot(mark: str, kind: str, data: Any, x: Any, y: Any,
         kwargs.setdefault("color", "column")
     y_col = "value" if len(cols) > 1 else cols[0]
     if kind == "barh":  # the categories (x in pandas) up the side
-        return bars(data, x=y_col, y=x, **kwargs)
-    return _shortcut(mark)(data, x=x, y=y_col, **kwargs)
+        return _as_given(bars(data, x=y_col, y=x, **kwargs), cols)
+    return _as_given(_shortcut(mark)(data, x=x, y=y_col, **kwargs), cols)
+
+
+def _as_given(plot: Trellis, columns: list[str]) -> Trellis:
+    """Several columns as series (``column``): in their given order (the table's, when
+    every number column), in boxes, legends and colours, not by name."""
+    if len(columns) > 1:
+        plot.order("column", columns)
+    return plot
 
 
 def _from_pandas(kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:

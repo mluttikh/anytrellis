@@ -19,6 +19,12 @@ All notable changes to anytrellis. The format follows
   its own slot across a category's band, as dodged boxes and bars have, and `jitter=` or
   `jitter="swarm"` spreads each colour's points within it.
 
+### Changed
+
+- **`df.plot` keeps its columns' order**: several columns drawn as series (`y=[...]`, or
+  every number column) are in the order given, or the table's, in the legend, the colours
+  and a box plot's axis, as pandas draws them; they were sorted by name.
+
 ## [0.11.0] - 2026-12-03
 
 ### Added
