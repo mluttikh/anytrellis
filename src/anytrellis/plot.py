@@ -1299,6 +1299,7 @@ class Trellis:
         levels: int = 6,
         bw_adjust: float = 1.0,
         gridsize: int = 100,
+        fill: bool = False,
         width: float = 1.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
@@ -1311,6 +1312,7 @@ class Trellis:
         ```python
         Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm",
                                                  color="species")
+        Trellis(penguins).contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
         ```
 
         Args:
@@ -1321,6 +1323,9 @@ class Trellis:
             levels: How many levels: evenly spaced up to the highest density of any panel.
             bw_adjust: The bandwidth, as a multiple of Scott's rule's (each way).
             gridsize: Bins each way the rows are counted in before smoothing.
+            fill: Fill the bands between the levels instead of drawing lines: coloured
+                by density on the plot's colour scale, or with ``color``, each group's
+                colour, fainter in the lower bands.
             width: Line width in CSS pixels.
             opacity: 0 to 1.
             facet: As for ``line``; ``"exclude"``: the other panels' contours, in grey.
@@ -1335,7 +1340,7 @@ class Trellis:
             raise ValueError(f"levels must be a whole number, at least 1; got {levels!r}")
         if isinstance(gridsize, bool) or not isinstance(gridsize, int) or gridsize < 4:
             raise ValueError(f"gridsize must be a whole number, at least 4; got {gridsize!r}")
-        args = {"levels": levels, "bw_adjust": bw_adjust, "gridsize": gridsize}
+        args = {"levels": levels, "bw_adjust": bw_adjust, "gridsize": gridsize, "fill": bool(fill)}
         return self._add(Layer("contour", name or self._name("contour"), data, x, y, color, (),
                                facet, width=width, opacity=opacity,
                                stat_args=args))  # fmt: skip

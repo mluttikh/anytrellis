@@ -54,5 +54,5 @@ in memory, and be drawn by the three renderers and by `figure.py` alike (0002, 0
 ## Known limits
 
 - A segments plot's y title names `y`, not `y2`.
-- Contours have no fill (bands between the levels).
+- Contours have no fill (bands between the levels): since 0035, `fill=True`.
 - Hexagons colour only by their count or percent, not by another column's mean.
