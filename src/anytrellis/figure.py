@@ -1920,6 +1920,7 @@ def _swarm_marks(spec: dict[str, Any], lay: Layout, marks: list[_Marks]) -> None
         radii = layer.half_width * (layer.base[:, 1] if layer.base is not None
                                     else np.ones(len(home)))  # fmt: skip
         a, b = (0, 1) if on_x else (1, 0)
+        reach = SWARM_REACH * float(layer.spec.get("slot") or 1)  # dodged: a colour's slot
         for box in lay.panels:
             p = spec["panels"][box.index]
             r = box.rect
@@ -1934,7 +1935,7 @@ def _swarm_marks(spec: dict[str, Any], lay: Layout, marks: list[_Marks]) -> None
             rows = rows[np.isfinite(home[rows, 0]) & np.isfinite(home[rows, 1])]
             for c in dict.fromkeys(home[rows, a].tolist()):
                 members = rows[home[rows, a] == c]
-                off = swarm(home[members, b] * along, radii[members], SWARM_REACH * band)
+                off = swarm(home[members, b] * along, radii[members], reach * band)
                 coords[members, a] = home[members, a] + off / band
                 coords[members, a + 2] = coords[members, a]
         layer.coords = coords

@@ -263,6 +263,40 @@ const narrow = await swarmed();
 check(narrow.band < bees.band && narrow.least > -0.05, `narrower (bands ${bees.band.toFixed(0)} → ${narrow.band.toFixed(0)} px): laid out again, none touching (least room ${narrow.least.toFixed(2)} px)`);
 await page.setViewportSize({ width: 1000, height: 800 });
 
+// dodged: each colour's swarm in its slot (two colours: centred at ∓0.2, reaching 0.45 of
+// its 0.4), none touching
+await open("swarm-dodge.html");
+const slots = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const w = v.views[0];
+  const layer = v.scene.layers[0];
+  const c = layer.coords;
+  const codes = layer.codes;
+  let outside = 0;
+  let wrong = 0;
+  let n = 0;
+  const pts = [];
+  for (let i = layer.starts[0]; i < layer.starts[1]; i++) {
+    if (!Number.isFinite(c[i * 4])) continue;
+    const off = c[i * 4] - Math.round(c[i * 4]);
+    const centre = codes ? (codes[i] + 0.5) * 0.4 - 0.4 : NaN;
+    n++;
+    if (Math.abs(off - centre) > 0.45 * 0.4 + 1e-6) outside++;
+    if (Math.sign(off) !== Math.sign(centre)) wrong++;
+    pts.push({ x: c[i * 4] * w.map.sx, y: c[i * 4 + 1] * w.map.sy, r: layer.halfWidth, edge: Math.abs(Math.abs(off - centre) - 0.18) < 1e-6 });
+  }
+  let least = Infinity;
+  for (let a = 0; a < pts.length; a++) {
+    for (let b = 0; b < a; b++) {
+      if (pts[a].edge || pts[b].edge) continue;
+      least = Math.min(least, Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y) - pts[a].r - pts[b].r - 1);
+    }
+  }
+  return { n, outside, wrong, least, codes: !!codes };
+});
+check(slots.codes && slots.n > 300 && slots.outside === 0 && slots.wrong === 0 && slots.least > -0.05, `dodged: ${slots.n} points, each colour's in its own slot (${slots.outside} outside, ${slots.wrong} on the wrong side), none touching (least room ${slots.least.toFixed(2)} px)`);
+await page.screenshot({ path: join(out, `channels-swarm-dodge-${tag}.png`) });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);

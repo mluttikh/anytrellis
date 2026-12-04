@@ -40,6 +40,7 @@ redo well-known figures of both.
 | `geom_col()` with a discrete y, `coord_flip()` | `.bars(x="value", y="category")` |
 | `geom_jitter()`, `sns.stripplot()` | `.points(x="category", y="value", jitter=0.4)` |
 | `ggbeeswarm::geom_beeswarm()`, `sns.swarmplot()` | `.points(x="category", y="value", jitter="swarm")` |
+| `geom_beeswarm(dodge.width=)`, `sns.swarmplot(hue=, dodge=True)` | `.points(..., color="group", jitter="swarm", position="dodge")` |
 | `geom_hline(data = targets, aes(yintercept = target))` | `.rule(targets, y="target")` |
 | `gghighlight()` | a layer with `facet="exclude"` |
 | `fct_reorder(f, x, median)` | `.order("f", by="median", of="x")` |
