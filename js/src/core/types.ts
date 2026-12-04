@@ -134,6 +134,9 @@ export interface MarkLayerSpec {
   widths?: BufferRef | null;
   /** Points laid out as a beeswarm across their category's band (view.ts: layOutSwarms). */
   swarm?: boolean;
+  /** Dodged points (`points(position="dodge")`): each colour's slot, a share of the band
+   * (a swarm reaches across its slot, not the band). */
+  slot?: number | null;
   /** Segments' arrowheads: at their end (x2, y2), start or both (channels.ts: arrowHeads). */
   arrow?: "start" | "end" | "both" | null;
   /** Point diameter (px). */

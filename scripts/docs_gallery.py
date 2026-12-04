@@ -236,6 +236,11 @@ def _gallery() -> list[Entry]:
               "how-to/distributions.md#cumulative-distributions",
               lambda: Trellis(penguins, wrap="island", cols=3).ecdf(
                   x="body_mass_g", color="species")),
+        Entry("Distributions", "beeswarm", "Beeswarms by colour",
+              "how-to/distributions.md#colours-side-by-side",
+              lambda: Trellis(known, wrap="island", cols=3).points(
+                  x="species", y="body_mass_g", color="sex", jitter="swarm", position="dodge",
+                  size=4)),
         Entry("Distributions", "error-bars", "Error bars",
               "how-to/distributions.md#error-bars",
               lambda: Trellis(known, wrap="species", cols=3).errorbar(
