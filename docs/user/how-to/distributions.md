@@ -199,11 +199,29 @@ print(plot._embed_html())  # markdown-exec: hide
 | Argument | Sets |
 | --- | --- |
 | `extent="ci"` | the confidence interval for the mean; `"se"`, the mean ± its standard error; `"sd"`, ± the standard deviation; `"range"`, the lowest to the highest value |
-| `level=0.95` | the confidence interval's level |
+| `level=0.95` | the confidence interval's level, or several: `(0.66, 0.95)` |
 | `cap=0.25` | the caps' width, as a share of the step between positions (`0`: no caps) |
 | `points=False` | leaves the means' points out |
 
 Hover a bar for its count, its mean and its ends.
+
+### Several levels
+
+Give `level=` more than one level and each gets its interval, one over the other: the
+narrowest thickest, the widest as thin as `linewidth`. A thick 66% bar over a thin 95%
+one shows both how sure the mean is and how far it might be, without caps to clutter it
+(ggdist's point-interval).
+
+```python exec="on" source="above" session="dist" html="true"
+plot = Trellis(cars, wrap="origin", cols=3, panel_height=170)
+plot.errorbar(x="year", y="mpg", level=(0.66, 0.95))
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+Europe's 1982 has two cars, so its 95% interval is far wider than the rest. Several
+levels are for `extent="ci"`. With several, there are no caps unless you ask for
+them with `cap=`; then only the widest interval has them.
 
 ### Ends you computed
 
@@ -224,7 +242,9 @@ plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
-Each row is one bar, and brushing it selects that row.
+Each row is one bar, and brushing it selects that row. For several intervals, give lists
+of ends from the narrowest to the widest, `ymin=["lo50", "lo95"]` and
+`ymax=["hi50", "hi95"]`: each pair is drawn as one interval, the first thickest.
 
 ## Two columns at once
 

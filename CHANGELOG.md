@@ -11,6 +11,10 @@ All notable changes to anytrellis. The format follows
 - **Filled contours**: `contour(..., fill=True)` fills the bands between the levels,
   coloured by density with a colour bar, or with `color=`, in each group's colour, fainter
   in the lower bands. The same from a database page, in the browser and in saved images.
+- **Intervals at several levels**: `errorbar(..., level=(0.66, 0.95))` draws an interval
+  for each level, one over the other: the narrowest thickest, the widest as thin as
+  `linewidth`, without caps unless `cap=` asks for them. Given ends take lists too:
+  `ymin=["lo50", "lo95"], ymax=["hi50", "hi95"]`. In memory and from a database page.
 
 ## [0.11.0] - 2026-12-03
 
