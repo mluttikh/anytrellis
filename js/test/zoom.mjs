@@ -88,11 +88,21 @@ await page.mouse.move(ay[0], ay[1] + 40, { steps: 4 });
 await page.mouse.up();
 s = await state();
 check(s.y[0][0] > start.y[0][0] && same(s.x, start.x), "dragging the y axis pans y alone");
+// the pan can widen the y labels, and the panels then move to their new places (250 ms,
+// slower in software WebGL): double-click once they are there, so it lands on the axis
+await page.waitForFunction(() => !window.anytrellisViews[0].motion, null, { timeout: 5000 });
 await page.mouse.dblclick(...ay);
-await wait();
+const y0 = start.y.map((r) => [...r]);
+await page
+  .waitForFunction(
+    (y) => window.anytrellisViews[0].views.every((w, i) => Math.abs(w.y[0] - y[i][0]) < 1e-9 && Math.abs(w.y[1] - y[i][1]) < 1e-9),
+    y0,
+    { timeout: 3000 },
+  )
+  .catch(() => {});
 s = await state();
 const opened = await page.evaluate(() => window.anytrellisViews[0].focusName);
-check(same(s.y, start.y) && opened === null, "double-clicking the y axis resets y, and opens no panel");
+check(same(s.y, start.y) && opened === null, `double-clicking the y axis resets y, and opens no panel (y ${s.y[0].map((v) => v.toFixed(3))} of ${start.y[0].map((v) => v.toFixed(3))}; opened ${opened})`);
 
 // Shift+drag: a mostly sideways box zooms x alone, to the box
 const drag = async (from, to, shift = true) => {
