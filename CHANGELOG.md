@@ -6,6 +6,12 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Filled contours**: `contour(..., fill=True)` fills the bands between the levels,
+  coloured by density with a colour bar, or with `color=`, in each group's colour, fainter
+  in the lower bands. The same from a database page, in the browser and in saved images.
+
 ## [0.11.0] - 2026-12-03
 
 ### Added

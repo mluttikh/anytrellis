@@ -254,6 +254,10 @@ def _gallery() -> list[Entry]:
               lambda: Trellis(penguins, wrap="island", cols=3)
               .points(x="bill_length_mm", y="bill_depth_mm", color="species", opacity=0.4)
               .contour(x="bill_length_mm", y="bill_depth_mm", color="species", levels=4)),
+        Entry("Two columns at once", "filled-contours", "Filled density contours",
+              "how-to/distributions.md#two-columns-at-once",
+              lambda: Trellis(penguins, wrap="island", cols=3)
+              .contour(x="bill_length_mm", y="bill_depth_mm", fill=True)),
         Entry("Two columns at once", "pairs", "Every pair of columns", "how-to/pairs.md",
               lambda: pairs(penguins, ["bill_length_mm", "bill_depth_mm", "flipper_length_mm"],
                             color="species")),

@@ -1256,6 +1256,8 @@ def contour_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
     top = max((float(d.max()) for d in densities), default=0.0)
     count = int(args["levels"])
     levels = top * np.arange(1, count + 1) / (count + 1)
+    if args.get("fill") and top > 0:
+        return _filled_parts(layer, xc, yc, color, labels, groups, densities, cx, cy, levels)
     seg_group, seg_level, ends = [], [], []
     for k, d in enumerate(densities):
         for i, level in enumerate(levels):
@@ -1287,6 +1289,220 @@ def contour_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
 
     drawn = replace(layer, mark="line", tooltip=tips)
     return [Part(drawn, out, build, no_members(n), hide=("x", "y"))]
+
+
+def _filled_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
+                  labels: np.ndarray, groups: np.ndarray, densities: list[np.ndarray],
+                  cx: np.ndarray, cy: np.ndarray, levels: np.ndarray) -> list[Part]:  # fmt: skip
+    """Filled contours: each group's bands between the levels as trapezoids, each a
+    summary row at its band's lowest density. Without a colour column the bands take the
+    plot's colour scale by density; with one (or one colour), each group's colour, fainter
+    in the lower bands."""
+    nc = len(labels)
+    pieces, piece_group, piece_band = [], [], []
+    for k, d in enumerate(densities):
+        p, band = _isobands(d, cx, cy, levels)
+        pieces.append(p)
+        piece_group.append(np.full(len(p), k))
+        piece_band.append(band)
+    p = np.concatenate(pieces) if pieces else np.zeros((0, 6))
+    g = np.concatenate(piece_group).astype(np.int64) if pieces else np.zeros(0, np.int64)
+    band = np.concatenate(piece_band) if pieces else np.zeros(0, np.int64)
+    panel, ci = groups[g] // nc, groups[g] % nc
+    n = len(p)
+    cols = [Column(PANEL, "number", panel.astype(np.float64)),
+            Column(xc.name, xc.kind, (p[:, 0] + p[:, 2]) / 2, scale=xc.scale),
+            Column(yc.name, yc.kind, (p[:, 1] + p[:, 4]) / 2, scale=yc.scale),
+            Column("density", "number", levels[band] if n else np.zeros(0)),
+            Column("level", "number", (band + 1).astype(np.float64))]  # fmt: skip
+    if color is not None:
+        cols.append(Column(color.name, "category", labels[ci], color.levels))
+    out = _table(cols, {})
+    tips = ["level", "density"] + ([color.name] if color is not None else [])
+
+    def build(_x: Levels, _y: Levels, _c: ColorLevels) -> Geometry:
+        k = np.arange(n)
+        geom = Geometry(panel, p[:, 0], p[:, 1], p[:, 2], p[:, 3], k)
+        geom.base0, geom.base1 = p[:, 4], p[:, 5]
+        return _sorted(geom)
+
+    if layer.color is None:  # the plot's colour scale, by density, with a colour bar
+        drawn = replace(layer, mark="band", color="density", tooltip=tips)
+    else:  # the group's colour, fainter in the lower bands
+        drawn = replace(layer, mark="band", tooltip=tips, opacity_by="density",
+                        opacity_range=FILL_OPACITY)  # fmt: skip
+    return [Part(drawn, out, build, no_members(n), hide=("x", "y"))]
+
+
+FILL_OPACITY = (0.2, 0.85)
+"""Filled contours of a colour: the lowest band's opacity and the highest's."""
+
+CONTOUR_BLEED = 0.02
+"""A filled band reaches this share of the step between levels into the band above it,
+which is drawn over it: no seam of the background shows where their smoothed edges meet."""
+
+
+def _isobands(d: np.ndarray, cx: np.ndarray, cy: np.ndarray,
+              levels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """Filled contours of ``d`` (over x, y centres ``cx``, ``cy``): trapezoids with vertical
+    sides (x0, top0, x1, top1, base0, base1 a row) covering where ``d`` is in each band, at
+    or above ``levels[k]`` and below the next (the last band unbounded), and each one's
+    ``k``, in order of band. A cell of the grid wholly in one band is a rectangle (a
+    column's run of them, one); any other is cut along its diagonal into two triangles,
+    over which the density is linear, and a band's part of each is cut where its corners
+    are into trapezoids."""
+    nl = len(levels)
+    if nl == 0 or len(cx) < 2 or len(cy) < 2:
+        return np.zeros((0, 6)), np.zeros(0, np.int64)
+    bleed = CONTOUR_BLEED * (float(levels[1] - levels[0]) if nl > 1 else float(levels[0]))
+    band = np.searchsorted(levels, d, side="right")  # 0: below the first level
+    a, b, c, e = d[:-1, :-1], d[1:, :-1], d[1:, 1:], d[:-1, 1:]
+    ba, bb, bc, be = band[:-1, :-1], band[1:, :-1], band[1:, 1:], band[:-1, 1:]
+    full = (ba == bb) & (bb == bc) & (bc == be) & (ba > 0)
+    xs, ys = np.diff(cx), np.diff(cy)
+    out, out_band = [], []
+
+    # whole cells, a column's run of them in one band as one rectangle
+    same = np.zeros_like(full)
+    same[:, 1:] = full[:, 1:] & full[:, :-1] & (ba[:, 1:] == ba[:, :-1])
+    ends = np.zeros_like(full)
+    ends[:, :-1] = same[:, 1:]
+    (i0, j0), (_, j1) = np.nonzero(full & ~same), np.nonzero(full & ~ends)
+    if len(i0):
+        x0, x1 = cx[i0], cx[i0 + 1]
+        lo, hi = cy[j0], cy[j1 + 1]
+        out.append(np.stack([x0, hi, x1, hi, lo, lo], axis=1))
+        out_band.append(ba[i0, j0] - 1)
+
+    # the others: two triangles each, over which the density is linear
+    mixed = ~full & (np.maximum(np.maximum(ba, bb), np.maximum(bc, be)) > 0)
+    mi, mj = np.nonzero(mixed)
+    if len(mi):
+        pieces, which = _cut_cells(a[mi, mj], b[mi, mj], c[mi, mj], e[mi, mj],
+                                   (ba[mi, mj], bb[mi, mj], bc[mi, mj], be[mi, mj]),
+                                   levels, bleed)  # fmt: skip
+        cell, u0, t0, u1, t1, b0, b1 = pieces
+        ci, cj = mi[cell], mj[cell]
+
+        # a cell's sides are the grid's own x and y, so pieces either side meet exactly
+        def x(u: np.ndarray) -> np.ndarray:
+            return np.where(u >= 1, cx[ci + 1], cx[ci] + u * xs[ci])
+
+        def y(v: np.ndarray) -> np.ndarray:
+            return np.where(v >= 1, cy[cj + 1], cy[cj] + v * ys[cj])
+
+        out.append(np.stack([x(u0), y(t0), x(u1), y(t1), y(b0), y(b1)], axis=1))
+        out_band.append(which)
+    if not out:
+        return np.zeros((0, 6)), np.zeros(0, np.int64)
+    pieces, which = np.concatenate(out), np.concatenate(out_band).astype(np.int64)
+    order = np.argsort(which, kind="stable")
+    return pieces[order], which[order]
+
+
+type _Line = tuple[np.ndarray, np.ndarray]
+"""A line ``v = alpha + beta u`` in a cell's own units, per row: (alpha, beta)."""
+
+
+def _cut_cells(a: np.ndarray, b: np.ndarray, c: np.ndarray, e: np.ndarray,
+               bands: tuple[np.ndarray, ...], levels: np.ndarray,
+               bleed: float) -> tuple[tuple[np.ndarray, ...], np.ndarray]:  # fmt: skip
+    """The bands' parts of grid cells with corners ``a`` (x, y), ``b`` (x+1, y), ``c``
+    (x+1, y+1), ``e`` (x, y+1) and these corners' bands: (cell, u0, top0, u1, top1, base0,
+    base1) per piece, in the cell's own units (0 to 1), and each piece's band (0-based).
+
+    In units u, v, the lower right triangle (a, b, c) lies over 0 <= v <= u, its density
+    a + (b - a) u + (c - b) v; the upper left (a, c, e) over u <= v <= 1, a + (c - e) u +
+    (e - a) v. Every piece of a cell is cut at the same u: wherever a level's line (or a
+    band's top, ``bleed`` past the next level) meets either triangle's sides. So the
+    pieces either side of the diagonal, or of a band's edge, share their corners: no
+    rounding opens a gap between them where one meets two."""
+    nl, m = len(levels), len(a)
+    above = float(max(np.max(a), np.max(b), np.max(c), np.max(e)))
+    above += abs(above) + 1.0  # past every value: the last band's top
+    tiny = 1e-12 * max(float(np.max(np.abs(levels))), 1e-300)
+    zero, one = np.zeros(m), np.ones(m)
+    # each triangle's density A + B u + C v, and its bottom p and top q
+    tris = [(a, b - a, c - b, (zero, zero), (zero, one)),
+            (a, c - e, e - a, (zero, one), (one, zero))]  # fmt: skip
+    tris = [(A, B, np.where(np.abs(C) < tiny, tiny, C), p, q) for A, B, C, p, q in tris]
+
+    def line(A: np.ndarray, B: np.ndarray, C: np.ndarray, value: np.ndarray) -> _Line:
+        """Where the density is ``value``."""
+        return (value - A) / C, -B / C
+
+    def meet(f: _Line, g: _Line) -> np.ndarray:
+        slope = f[1] - g[1]
+        with np.errstate(invalid="ignore", divide="ignore"):
+            u = np.where(slope != 0, (g[0] - f[0]) / np.where(slope != 0, slope, 1), 0.0)
+        return np.clip(np.nan_to_num(u, nan=0.0), 0.0, 1.0)
+
+    def at(f: _Line, u: np.ndarray) -> np.ndarray:
+        return f[0][:, None] + f[1][:, None] * u
+
+    # the cuts: each line a level (or a band's top) draws across the cell, where it meets
+    # the triangles' sides
+    kmin = np.minimum(np.minimum(bands[0], bands[1]), np.minimum(bands[2], bands[3]))
+    kmax = np.maximum(np.maximum(bands[0], bands[1]), np.maximum(bands[2], bands[3]))
+    first = np.maximum(kmin - 1, 0)
+    count = np.minimum(kmax, nl - 1) - first + 1
+    cell = np.repeat(np.arange(m), count)
+    li = first[cell] + (np.arange(len(cell)) - np.repeat(np.cumsum(count) - count, count))
+    values = np.r_[levels[li], levels[li] + bleed]
+    cell = np.r_[cell, cell]
+    found = []
+    for A, B, C, p, q in tris:
+        g = line(A[cell], B[cell], C[cell], values)
+        found.extend(meet((side[0][cell], side[1][cell]), g) for side in (p, q))
+    cut_cell = np.tile(cell, 4)
+    cut_u = np.concatenate(found)
+    width = int(np.bincount(cut_cell, minlength=m).max()) + 2
+    order = np.argsort(cut_cell, kind="stable")
+    cut_cell, cut_u = cut_cell[order], cut_u[order]
+    slot = np.arange(len(cut_cell)) - np.searchsorted(cut_cell, cut_cell)
+    cuts = np.ones((m, width))
+    cuts[:, 0] = 0.0
+    cuts[cut_cell, slot + 1] = cut_u
+    cuts.sort(axis=1)
+    for k in range(1, width):  # cuts a hair apart, one: no sliver between them
+        near = cuts[:, k] - cuts[:, k - 1] < 1e-9
+        cuts[near, k] = cuts[near, k - 1]
+
+    out: list[np.ndarray] = []
+    out_band: list[np.ndarray] = []
+    for lower, (A, B, C, p, q) in zip((True, False), tris, strict=True):
+        corners = (bands[0], bands[1], bands[2]) if lower else (bands[0], bands[2], bands[3])
+        lo_k = np.maximum(np.minimum(np.minimum(*corners[:2]), corners[2]), 1)
+        hi_k = np.maximum(np.maximum(*corners[:2]), corners[2])
+        n = np.maximum(hi_k - lo_k + 1, 0)
+        t = np.repeat(np.arange(m), n)
+        k = lo_k[t] + (np.arange(len(t)) - np.repeat(np.cumsum(n) - n, n))
+        lo = levels[k - 1]
+        hi = np.where(k < nl, levels[np.minimum(k, nl - 1)] + bleed, above)
+        At, Bt, Ct = A[t], B[t], C[t]
+        lo_line, hi_line = line(At, Bt, Ct, lo), line(At, Bt, Ct, hi)
+        up = Ct > 0
+        gl = (np.where(up, lo_line[0], hi_line[0]), lo_line[1])  # the band's bottom
+        gu = (np.where(up, hi_line[0], lo_line[0]), lo_line[1])  # and its top
+        pt, qt = (p[0][t], p[1][t]), (q[0][t], q[1][t])
+        ua, ub = cuts[t, :-1], cuts[t, 1:]
+
+        def bottom(u: np.ndarray, pt: _Line = pt, gl: _Line = gl) -> np.ndarray:
+            return np.maximum(at(pt, u), at(gl, u))
+
+        def top(u: np.ndarray, qt: _Line = qt, gu: _Line = gu) -> np.ndarray:
+            return np.minimum(at(qt, u), at(gu, u))
+
+        mid = (ua + ub) / 2
+        keep = (ub > ua) & (top(mid) > bottom(mid))
+        r, s = np.nonzero(keep)
+        b0, b1 = bottom(ua)[r, s], bottom(ub)[r, s]
+        t0, t1 = np.maximum(top(ua)[r, s], b0), np.maximum(top(ub)[r, s], b1)
+        out.append(np.stack([t[r], ua[r, s], t0, ub[r, s], t1, b0, b1]))
+        out_band.append(k[r] - 1)
+    got = np.concatenate(out, axis=1)
+    pieces = (got[0].astype(np.int64), *got[1:])
+    return pieces, np.concatenate(out_band)
 
 
 def _smoothed(counts: np.ndarray, cx: np.ndarray, cy: np.ndarray, adjust: float) -> np.ndarray:

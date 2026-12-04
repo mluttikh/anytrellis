@@ -13,7 +13,7 @@ import polars as pl
 import pytest
 from test_page_summaries import ids, readings
 
-from anytrellis import Trellis
+from anytrellis import Trellis, stats
 from anytrellis.datasets import load
 from anytrellis.stats import HexGrid
 
@@ -154,6 +154,61 @@ def test_contours_select_nothing_and_are_checked() -> None:
         Trellis(df).contour(x="x", y="y", levels=0)
     with pytest.raises(ValueError, match="gridsize"):
         Trellis(df).contour(x="x", y="y", gridsize=2)
+
+
+def test_filled_bands_cover_where_the_density_is_in_them(monkeypatch: Any) -> None:
+    # without the bleed that hides seams, the pieces tile each band exactly: a point is in
+    # one piece, of the band its density (linear over the cells' halves) is in
+    monkeypatch.setattr(stats, "CONTOUR_BLEED", 0.0)
+    cx, cy = np.linspace(0, 1, 25), np.linspace(0, 2, 30)
+    gx, gy = np.meshgrid(cx, cy, indexing="ij")
+    d = np.exp(-((gx - 0.4) ** 2 + (gy - 1) ** 2) * 8) + 0.7 * np.exp(
+        -((gx - 0.8) ** 2 + (gy - 0.5) ** 2) * 20)  # fmt: skip
+    levels = np.array([0.15, 0.3, 0.45, 0.6, 0.75])
+    p, band = stats._isobands(d, cx, cy, levels)
+    assert (np.diff(band) >= 0).all()  # drawn from the lowest band up
+    assert (p[:, 2] > p[:, 0]).all()  # left to right
+    assert (p[:, 1] >= p[:, 4]).all()  # tops over bases
+    assert (p[:, 3] >= p[:, 5]).all()
+    rng = np.random.default_rng(3)
+    x, y = rng.uniform(0, 1, 4000), rng.uniform(0, 2, 4000)
+    i = np.minimum(np.searchsorted(cx, x, side="right") - 1, len(cx) - 2)
+    j = np.minimum(np.searchsorted(cy, y, side="right") - 1, len(cy) - 2)
+    u, v = (x - cx[i]) / (cx[i + 1] - cx[i]), (y - cy[j]) / (cy[j + 1] - cy[j])
+    a, b, c, e = d[i, j], d[i + 1, j], d[i + 1, j + 1], d[i, j + 1]
+    f = np.where(v <= u, a + (b - a) * u + (c - b) * v, a + (c - e) * u + (e - a) * v)
+    want = np.searchsorted(levels, f, side="right") - 1  # -1: below the first, unfilled
+    w = (x[:, None] - p[:, 0]) / (p[:, 2] - p[:, 0])
+    top, bottom = p[:, 1] + w * (p[:, 3] - p[:, 1]), p[:, 4] + w * (p[:, 5] - p[:, 4])
+    inside = (w >= 0) & (w < 1) & (y[:, None] >= bottom) & (y[:, None] < top)
+    assert inside.sum(axis=1).max() == 1  # no point in two pieces
+    got = np.where(inside.any(axis=1), band[inside.argmax(axis=1)], -1)
+    assert (got == want).all()
+
+
+def test_filled_contours_by_density_or_fainter_by_level_in_a_colour(tmp_path: Path) -> None:
+    p = load("penguins")
+    t = Trellis(p, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
+    spec = layer_spec(t, "contour")
+    assert spec["type"] == "band"
+    assert spec["count"] > 100
+    assert spec["color"].get("values") is not None  # on the colour scale
+    legends = t._scene()[0]["legends"]
+    assert [(lg["title"], lg["kind"]) for lg in legends] == [("density", "number")]
+    assert "fill=True" in t.code()
+    for color in ("species", "teal"):
+        t = Trellis(p).contour(x="bill_length_mm", y="bill_depth_mm", color=color, fill=True)
+        spec = layer_spec(t, "contour")
+        assert spec["type"] == "band"
+        assert spec["color"].get("alphas") is not None  # fainter in the lower bands
+        kinds = [lg["kind"] for lg in t._scene()[0]["legends"]]
+        assert kinds == (["category", "opacity"] if color == "species" else ["opacity"])
+    t.select(x=(30, 60))
+    assert t.selected().height == 0  # the bands stand for no rows
+    t.save_svg(tmp_path / "filled.svg")
+    fills = re.findall(r'<path d="M[^"]*z" fill="#[0-9a-f]{6}" fill-opacity="([0-9.]+)"',
+                       (tmp_path / "filled.svg").read_text())  # fmt: skip
+    assert len(set(fills)) >= 4  # a band each, fainter below
 
 
 # ---- rugs ------------------------------------------------------------------------------------

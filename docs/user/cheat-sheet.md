@@ -180,6 +180,7 @@ Trellis(cars, wrap="origin").smooth(x="weight", y="mpg", method="linear", se=Fal
 Trellis(penguins, wrap="island").density(x="body_mass_g").rug(x="body_mass_g")  # y=, both
 Trellis(gapminder, wrap="region").hexbin(x="fertility", y="life_expect", bins=20)
 Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm", levels=5)
+Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
 ```
 
 See [Show distributions](how-to/distributions.md) and [Fit a smooth line](how-to/smooth.md).
