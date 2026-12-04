@@ -53,7 +53,8 @@ df.groupby("origin")["mpg"].mean().plot.barh()
 pandas' kinds map to marks: `line`, `scatter` (points), `bar` and `barh` (bars), `area`,
 `hist`, `kde` and `density`, `box` and `hexbin`; `pie` is not drawn. As in pandas, no `x`
 uses the index, and no `y`, or a list of them, draws every number column, one coloured
-series each (their names in a column called `column`, their values in `value`). pandas'
+series each (their names in a column called `column`, their values in `value`), in the
+order given (or the table's), in the legend and along a box plot's axis. pandas'
 `by=` facets the plot (`wrap=`), and `logx=`, `logy=`, `loglog=`, `xlabel=`, `ylabel=`,
 `legend=False`, `stacked=` and `figsize=` (its height) do what they do there. Any
 `Trellis` or mark argument works too, and the axes are set on the plot it returns:
