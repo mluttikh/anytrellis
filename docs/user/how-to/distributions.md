@@ -98,6 +98,23 @@ swarm. A band too full for its points (many of them, or large ones) holds the re
 edge: make the panel larger, the points smaller, or use `jitter=` or a violin. A swarm
 suits up to a few hundred points a band.
 
+### Colours side by side
+
+Points of every colour share their band's middle. `position="dodge"` gives each colour a
+slot of its own across the band instead, as dodged boxes and bars have, and jitters or
+swarms each colour's points within it:
+
+```python exec="on" source="above" session="dist" html="true"
+plot = Trellis(penguins.drop_nulls("sex"), wrap="island", cols=3, panel_height=240)
+plot.points(x="species", y="body_mass_g", color="sex", jitter="swarm", position="dodge")
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+The slots line up with a dodged `box()`, `violin()` or `errorbar()` of the same colour
+column, so points over boxes sit over their own box. `color=` must be a column of
+categories; coloured by the band's own column, the points stay in its middle.
+
 ## Violins
 
 A violin is a box plot with the shape of the values: each side is the values' density,

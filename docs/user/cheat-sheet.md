@@ -125,6 +125,8 @@ Trellis(cars, wrap="origin").points(x="weight", y="mpg", color="cylinders", size
 Trellis(cars).points(x="weight", y="mpg", tooltip={"name": None, "horsepower": ".0f"})
 Trellis(barley, wrap="year").points(x="site", y="yield", jitter=0.3)  # spread in its band
 Trellis(barley, wrap="year").points(x="site", y="yield", jitter="swarm")  # side by side
+Trellis(barley, wrap="year").points(x="site", y="yield", color="variety", jitter="swarm",
+                                    position="dodge")  # each colour in its own slot
 Trellis(penguins, wrap="island").points(x="bill_length_mm", y="bill_depth_mm",
                                         color="species", shape="species",
                                         size="body_mass_g")  # size_range=(2, 14)

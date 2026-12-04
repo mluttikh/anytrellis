@@ -39,5 +39,5 @@ by side, so the band's outline is the values' shape and each point is still one 
 
 - The layout is O(n·k) per band (k: a point's near neighbours), meant for up to a few
   hundred points a band; dense data reads better as a violin.
-- No `dodge` by colour within a band, and no other arrangements (ggbeeswarm's
-  quasirandom, sina): one layout answers the common need.
+- No other arrangements (ggbeeswarm's quasirandom, sina): one layout answers the common
+  need. (Each colour in its own slot of the band: 0037.)

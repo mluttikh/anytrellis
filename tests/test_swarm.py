@@ -98,3 +98,53 @@ def test_points_of_one_value_line_up_across_the_band(tmp_path: Path) -> None:
     xs = np.sort(marks[0].coords[:, 0])
     assert len(set(np.round(xs, 6))) == 9  # all in one row, none on another
     t.save_svg(tmp_path / "s.svg", width=400)
+
+
+def test_dodged_points_each_colour_in_its_slot() -> None:
+    known = PENGUINS.drop_nulls("sex")
+    t = Trellis(known, panel_height=300).points(
+        x="species", y="body_mass_g", color="sex", jitter="swarm", position="dodge")  # fmt: skip
+    spec, marks, home = swarmed(t)
+    assert spec["layers"][0]["slot"] == pytest.approx(0.4)
+    codes = marks[0].codes  # female 0, male 1
+    assert codes is not None
+    centre = np.where(codes == 0, -0.2, 0.2)
+    np.testing.assert_allclose(home[:, 0] - np.round(home[:, 0]), centre)  # the slots' middles
+    moved = marks[0].coords[:, 0] - home[:, 0]
+    assert abs(moved).max() <= SWARM_REACH * 0.4 + 1e-9  # each swarm within its slot
+    assert (abs(moved) > 0.01).mean() > 0.6
+    jit = Trellis(known).points(x="species", y="body_mass_g", color="sex", jitter=0.5,
+                                position="dodge")  # fmt: skip
+    spec, buffers = jit._scene()
+    assert spec["layers"][0]["slot"] == pytest.approx(0.4)
+    m = _scene(spec, buffers)[0][0]
+    off = m.coords[:, 0] - np.round(m.coords[:, 0])
+    assert (abs(off) <= 0.2 + 0.25 * 0.4 + 1e-9).all()  # a slot's middle ± half its jitter
+    assert m.codes is not None
+    assert ((off < 0) == (m.codes == 0)).all()
+
+
+def test_dodge_needs_a_colour_of_categories() -> None:
+    plain = Trellis(PENGUINS).points(x="species", y="body_mass_g", jitter=0.3)
+    assert plain._scene()[0]["layers"][0]["slot"] is None
+    same = Trellis(PENGUINS).points(x="species", y="body_mass_g", color="species",
+                                    position="dodge")  # fmt: skip
+    x = _scene(*same._scene())[0][0].coords[:, 0]
+    np.testing.assert_array_equal(x, np.round(x))  # coloured by the band: in its middle
+    assert 'position="dodge"' in same.code()
+    # a summary's own points (dodged boxes' outliers, error bars' means) are not moved again
+    for t in (
+        Trellis(PENGUINS).box(x="species", y="body_mass_g", color="sex"),
+        Trellis(PENGUINS).errorbar(x="species", y="body_mass_g", color="sex"),
+    ):
+        assert all(lr["slot"] is None for lr in t._scene()[0]["layers"])
+    with pytest.raises(ValueError, match="color= must be a column of categories"):
+        Trellis(PENGUINS).points(x="species", y="body_mass_g", position="dodge")._scene()
+    with pytest.raises(ValueError, match="color= must be a column of categories"):
+        Trellis(PENGUINS).points(x="species", y="body_mass_g", color="flipper_length_mm",
+                                 position="dodge")._scene()  # fmt: skip
+    with pytest.raises(ValueError, match="neither axis holds categories"):
+        Trellis(PENGUINS).points(x="bill_length_mm", y="body_mass_g", color="sex",
+                                 position="dodge")._scene()  # fmt: skip
+    with pytest.raises(ValueError, match="'identity' or 'dodge'"):
+        Trellis(PENGUINS).points(x="species", y="body_mass_g", position="stack")  # ty: ignore[invalid-argument-type]
