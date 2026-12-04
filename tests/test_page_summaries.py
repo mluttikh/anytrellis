@@ -63,6 +63,7 @@ MARKS: list[tuple[str, dict[str, Any], dict[str, str]]] = [
      {"x": "log", "y": "log"}),
     ("errorbar", {"x": "sensor", "y": "v"}, {}),
     ("errorbar", {"x": "sensor", "y": "v", "extent": "range", "color": "sensor"}, {}),
+    ("errorbar", {"x": "sensor", "y": "v", "level": (0.66, 0.95)}, {}),
     ("bars", {"x": "sensor", "stat": "count"}, {}),
     ("bars", {"y": "sensor", "stat": "count", "color": "sensor"}, {}),
     ("bars", {"x": "sensor", "y": "v", "stat": "mean"}, {}),
@@ -241,6 +242,7 @@ BRUSHES: list[tuple[str, dict[str, Any], dict[str, Any], dict[str, str]]] = [
     ("density", {"x": "v", "color": "sensor"}, {"x": (0, 1)}, {}),
     ("smooth", {"x": "t", "y": "v"}, {"x": (2, 3)}, {}),
     ("errorbar", {"x": "sensor", "y": "v"}, {"x": ["a"]}, {}),
+    ("errorbar", {"x": "sensor", "y": "v", "level": (0.5, 0.9)}, {"x": ["b"]}, {}),
     ("bars", {"x": "sensor", "stat": "count"}, {"x": ["b"]}, {}),
     ("bars", {"y": "sensor", "x": "v", "stat": "mean"}, {"y": ["c"]}, {}),
     ("hexbin", {"x": "t", "y": "v", "bins": 12}, {"x": (2, 4), "y": (-1, 1)}, {}),
@@ -268,6 +270,7 @@ def test_a_brush_selects_the_rows_summarised(kind: str, mark: str, kw: dict[str,
 @pytest.mark.parametrize(("mark", "kw"), [
     ("violin", {"x": "sensor", "y": "v", "inner": "points"}),
     ("errorbar", {"x": "sensor", "y": "v", "ymin": "w", "ymax": "w"}),
+    ("errorbar", {"x": "sensor", "y": "v", "ymin": ["v", "w"], "ymax": ["w", "w"]}),
 ])  # fmt: skip
 def test_what_the_database_does_not_summarise_comes_from_the_rows(mark: str, kw: dict[str, Any],
                                                                   monkeypatch) -> None:  # fmt: skip

@@ -1618,16 +1618,16 @@ class Trellis:
         *,
         x: str | None = None,
         y: str | None = None,
-        ymin: str | None = None,
-        ymax: str | None = None,
-        xmin: str | None = None,
-        xmax: str | None = None,
+        ymin: str | Sequence[str] | None = None,
+        ymax: str | Sequence[str] | None = None,
+        xmin: str | Sequence[str] | None = None,
+        xmax: str | Sequence[str] | None = None,
         extent: str = "ci",
-        level: float = 0.95,
+        level: float | Sequence[float] = 0.95,
         color: str | None = None,
         position: Position = "dodge",
         width: float = 0.8,
-        cap: float = 0.25,
+        cap: float | None = None,
         points: bool = True,
         linewidth: float = 1.5,
         size: float = 6.0,
@@ -1644,8 +1644,12 @@ class Trellis:
 
         ```python
         Trellis(penguins, wrap="island").errorbar(x="species", y="body_mass_g")  # mean, 95% CI
+        Trellis(penguins).errorbar(x="species", y="body_mass_g", level=(0.66, 0.95))
         Trellis(fits, wrap="site").errorbar(x="dose", y="effect", ymin="lo", ymax="hi")
         ```
+
+        Several levels (or several pairs of ends) draw an interval for each, one over the
+        other: the narrowest thickest, the widest as thin as ``linewidth``.
 
         Args:
             data: The layer's table (default: the plot's).
@@ -1653,21 +1657,24 @@ class Trellis:
                 ``xmin`` and ``xmax``).
             y: The values (a category or number ``x``); or the centres (with ``ymin`` and
                 ``ymax``), or the positions (with ``xmin`` and ``xmax``).
-            ymin: Each vertical bar's low end (with ``ymax``).
-            ymax: Its high end.
-            xmin: Each horizontal bar's low end (with ``xmax``).
-            xmax: Its high end.
+            ymin: Each vertical bar's low end (with ``ymax``); or a list of them, one an
+                interval, from the narrowest to the widest.
+            ymax: Its high end (a list: as many as ``ymin``, in the same order).
+            xmin: Each horizontal bar's low end (with ``xmax``), or a list of them.
+            xmax: Its high end, or a list of them.
             extent: From the values: ``"ci"`` (the mean's ``level`` confidence interval),
                 ``"se"`` (the mean ± its standard error), ``"sd"`` (± one standard
                 deviation) or ``"range"`` (the lowest value to the highest). On a log axis,
                 of the logs (the centre is the geometric mean).
-            level: The confidence level of ``extent="ci"``.
+            level: The confidence level of ``extent="ci"``, or several:
+                ``(0.66, 0.95)`` draws a thick 66% interval over a thin 95% one.
             color: A category column (its bars side by side) or one colour.
             position: With a colour: ``"dodge"`` (default, side by side) or ``"identity"``.
             width: The room the bars of a position share (dodged), as a fraction of the
                 step between positions.
             cap: The caps' width, as a fraction of each bar's room: the step between
-                positions, or its share of it when dodged (0: no caps).
+                positions, or its share of it when dodged (0: no caps). Default: 0.25 for
+                one interval; none for several (given, the widest has them).
             points: Draw the centre as a point.
             linewidth: In CSS pixels.
             size: The centre's diameter in CSS pixels.
@@ -1679,6 +1686,8 @@ class Trellis:
         """
         from anytrellis.stats import EXTENTS
 
+        ymin, ymax, xmin, xmax = (None if e is None else _names(e)
+                                  for e in (ymin, ymax, xmin, xmax))  # fmt: skip
         vertical = ymin is not None or ymax is not None
         horizontal = xmin is not None or xmax is not None
         if vertical and horizontal:
@@ -1693,23 +1702,35 @@ class Trellis:
         if not (vertical or horizontal) and (x is None or y is None):
             raise ValueError("errorbar(): x and y (the positions and the values), or the ends "
                              "with ymin and ymax (xmin and xmax)")  # fmt: skip
+        lows, highs = (ymin, ymax) if vertical else (xmin, xmax)
+        if lows is not None and not lows:
+            raise ValueError("errorbar(): give both ends: ymin and ymax (or xmin and xmax)")
+        if lows is not None and highs is not None and len(lows) != len(highs):
+            raise ValueError(f"errorbar(): as many high ends as low ends ({len(lows)}), "
+                             f"got {len(highs)}")  # fmt: skip
         if extent not in EXTENTS:
             raise ValueError(f"extent must be one of {EXTENTS}, got {extent!r}")
-        if not 0 < level < 1:
-            raise ValueError("level must be between 0 and 1")
+        levels = (level,) if isinstance(level, int | float) else tuple(level)
+        if not levels or not all(0 < float(v) < 1 for v in levels):
+            raise ValueError("level must be between 0 and 1 (or a list of such levels)")
+        if len(set(levels)) != len(levels):
+            raise ValueError(f"level: each level once, got {level!r}")
+        if len(levels) > 1 and extent != "ci":
+            raise ValueError(f"errorbar(): several levels are of extent='ci', not {extent!r}")
+        intervals = len(lows) if lows is not None else len(levels)
+        if cap is None:
+            cap = 0.25 if intervals == 1 else 0.0
         if position not in ("dodge", "identity"):
             raise ValueError(f"position must be 'dodge' or 'identity', got {position!r}")
         if not 0 < width <= 1:
             raise ValueError("width must be in (0, 1]")
         if not cap >= 0:
             raise ValueError("cap must be at least 0")
-        args: dict[str, Any] = {"extent": extent, "level": level, "width": width, "cap": cap,
-                                "points": points, "horizontal": horizontal,
-                                "lo": ymin or xmin, "hi": ymax or xmax}  # fmt: skip
-        if vertical:
-            args["y_columns"] = (ymin, ymax)
-        if horizontal:
-            args["x_columns"] = (xmin, xmax)
+        args: dict[str, Any] = {"extent": extent, "levels": tuple(sorted(map(float, levels))),
+                                "width": width, "cap": cap, "points": points,
+                                "horizontal": horizontal, "lo": lows, "hi": highs}  # fmt: skip
+        if lows is not None and highs is not None:
+            args[f"{'y' if vertical else 'x'}_columns"] = (*lows, *highs)
         return self._add(Layer("errorbar", name or self._name("errorbar"), data, x, y, color,
                                (), facet, width=linewidth, size=size, opacity=opacity,
                                position=position, **_tips(tooltip),

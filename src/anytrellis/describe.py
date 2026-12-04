@@ -22,7 +22,22 @@ def _noun(layer: Layer) -> str:
     """What a layer draws, as a noun."""
     if layer.mark == "contour" and layer.stat_args.get("fill"):
         return "filled density contours"
+    if layer.mark == "errorbar":
+        return _intervals(layer)
     return NOUNS[layer.mark]
+
+
+def _intervals(layer: Layer) -> str:
+    """Error bars, and their levels when several (or how many intervals given)."""
+    args = layer.stat_args
+    if args.get("lo") is not None:
+        n = len(args["lo"])
+        return "error bars" if n == 1 else f"error bars ({n} intervals each)"
+    levels = args.get("levels", ())
+    if len(levels) < 2:
+        return "error bars"
+    shown = [f"{v:.0%}" for v in levels]
+    return f"error bars ({', '.join(shown[:-1])} and {shown[-1]})"
 
 
 NOUNS: dict[str, str] = {
