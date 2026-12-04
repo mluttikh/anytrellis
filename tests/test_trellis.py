@@ -1027,6 +1027,42 @@ def test_errorbar_draws_given_ends():
     assert np.allclose(coords(h, 0)[:3, [0, 2]], np.log10([[1, 3], [10, 30], [100, 300]]))
 
 
+def test_errorbar_draws_an_interval_a_level():
+    t = Trellis(DIST).errorbar(x="g", y="v", level=(0.95, 0.66), linewidth=2)
+    spec, _ = scene(t)
+    assert [lr["type"] for lr in spec["layers"]] == ["line", "line", "points"]
+    assert [lr["width"] for lr in spec["layers"][:2]] == [2, 5]  # the widest thin, under
+    wide, narrow = coords(t, 0), coords(t, 1)
+    assert len(wide) == len(narrow) == 2  # a bar a position, no caps
+    a = np.asarray(DIST["v"][:200])
+    mean, se = a.mean(), a.std(ddof=1) / np.sqrt(200)
+    t83 = 0.9563  # Student's t at 0.83, 199 degrees of freedom
+    assert np.allclose(narrow[0, [1, 3]], [mean - t83 * se, mean + t83 * se], rtol=1e-3)
+    assert np.ptp(wide[0, [1, 3]]) > np.ptp(narrow[0, [1, 3]])
+    assert spec["layers"][0]["tips"]["names"] == ["g", "n", "mean", "66% CI", "95% CI"]
+    t.select(x=["b"])
+    assert len(t.selected()["g"]) == 100
+    capped = Trellis(DIST).errorbar(x="g", y="v", level=(0.5, 0.8, 0.95), cap=0.25)
+    spec, _ = scene(capped)
+    assert [lr["width"] for lr in spec["layers"][:3]] == [1.5, 2.625, 3.75]
+    assert [len(coords(capped, i)) for i in range(3)] == [6, 2, 2]  # caps on the widest
+    assert spec["description"].startswith("Error bars (50%, 80% and 95%) of v by g.")
+
+
+def test_errorbar_draws_several_given_intervals():
+    given = {**GIVEN, "lo2": [0.0, 5.0, 50.0], "hi2": [4.0, 40.0, float("nan")]}
+    t = Trellis(given).errorbar(x="k", y="m", ymin=["lo", "lo2"], ymax=["hi", "hi2"])
+    spec, _ = scene(t)
+    assert [lr["type"] for lr in spec["layers"]] == ["line", "line", "points"]
+    assert coords(t, 0).tolist() == [[0, 0, 0, 4], [1, 5, 1, 40]]  # the widest; c has no end
+    assert coords(t, 1).tolist() == [[0, 1, 0, 3], [1, 10, 1, 30]]
+    assert t._tooltip(0, 1) == [["k", "b"], ["m", "20"], ["lo", "10"], ["hi", "30"],
+                                ["lo2", "5"], ["hi2", "40"]]  # fmt: skip
+    assert spec["description"].startswith("Error bars (2 intervals each) of m by k.")
+    with pytest.raises(ValueError, match="as many high ends"):
+        Trellis(given).errorbar(x="k", ymin=["lo", "lo2"], ymax="hi")
+
+
 def test_errorbar_checks_its_arguments():
     e = Trellis(GIVEN).errorbar
     for bad, match in [
@@ -1037,6 +1073,9 @@ def test_errorbar_checks_its_arguments():
         (lambda: e(x="k"), "x and y"),
         (lambda: e(x="k", y="m", extent="iqr"), "extent"),
         (lambda: e(x="k", y="m", level=1.5), "level"),
+        (lambda: e(x="k", y="m", level=(0.5, 0.5)), "each level once"),
+        (lambda: e(x="k", y="m", level=(0.5, 0.9), extent="sd"), "several levels"),
+        (lambda: e(x="k", ymin=[], ymax=[]), "both ends"),
     ]:
         with pytest.raises(ValueError, match=match):
             bad()

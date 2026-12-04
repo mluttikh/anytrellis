@@ -240,6 +240,10 @@ def _gallery() -> list[Entry]:
               "how-to/distributions.md#error-bars",
               lambda: Trellis(known, wrap="species", cols=3).errorbar(
                   x="sex", y="body_mass_g", color="sex")),
+        Entry("Distributions", "intervals", "Intervals at two levels",
+              "how-to/distributions.md#several-levels",
+              lambda: Trellis(cars, wrap="origin", cols=3).errorbar(
+                  x="year", y="mpg", level=(0.66, 0.95))),
 
         Entry("Two columns at once", "smooth", "Smooth fits", "how-to/smooth.md",
               lambda: Trellis(cars, wrap="origin", cols=3)
