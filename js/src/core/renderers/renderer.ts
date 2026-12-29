@@ -72,6 +72,16 @@ export interface Renderer {
   onFailure: ((reason: string) => void) | null;
 }
 
+/** The most pixels a 2D canvas has along a side (Chrome's and Firefox's limit). */
+export const CANVAS_MOST = 32767;
+
+/** Pixels per CSS pixel for a canvas `w` by `h` CSS px: `dpr`, or as many as keep both
+ * sides within `most`. A canvas over its limit is drawn in part or not at all, so a very
+ * large plot is drawn less sharp instead. */
+export function fitDpr(w: number, h: number, dpr: number, most: number): number {
+  return Math.min(dpr, most / Math.max(1, w, h));
+}
+
 /** A draw's clip in device pixels, inside the canvas (null: nothing to draw). */
 export function deviceClip(clip: Rect, dpr: number, width: number, height: number): [number, number, number, number] | null {
   const x0 = Math.max(0, Math.floor(clip.x * dpr));

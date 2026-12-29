@@ -23,6 +23,14 @@ of the number of panels. When the last row is not full, the legend goes in its e
 A wrap of more than 100 panels shows them a page at a time; `rows=` sets a page's rows
 (see [Page through many panels](pages.md)).
 
+### More columns than fit
+
+A panel gets no narrower than 24 pixels. When a row needs more than the plot's width, the
+panels scroll sideways: with a trackpad or the scrollbar, or with the arrow keys, which move
+from panel to panel. The side they go on past is shaded. A saved image is as wide as its
+panels need, with a warning when that is more than the `width=` you gave. Fewer columns
+(`cols=`), or [pages](pages.md), give each panel more room.
+
 ### The direction a wrap fills
 
 A wrap fills its cells row by row from the top left, as text runs. `direction="v"` fills

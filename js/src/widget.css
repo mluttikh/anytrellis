@@ -74,6 +74,38 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   width: 100%;
   overflow: hidden;
 }
+/* the stage's window: more columns than fit scroll sideways in it, the side they go on past
+   shaded */
+.atr-frame {
+  position: relative;
+}
+.atr-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.atr-frame::before,
+.atr-frame::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+}
+.atr-frame::before {
+  left: 0;
+  background: linear-gradient(to right, var(--atr-axis), transparent);
+}
+.atr-frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--atr-axis), transparent);
+}
+.atr-frame.atr-more-left::before,
+.atr-frame.atr-more-right::after {
+  opacity: 0.55;
+}
 .atr-canvas {
   position: absolute;
   left: 0;
