@@ -149,6 +149,7 @@ jobs:
             node test/tooltip.mjs "$pages" "$shots" "$r"
             node test/marks.mjs "$pages" "$shots" "$r"
             node test/layout.mjs "$pages" "$shots" "$r"
+            node test/wide.mjs "$pages" "$shots" "$r"
             node test/lasso.mjs "$pages" "$shots" "$r"
             node test/savedlink.mjs "$pages" "$shots" "$r"
             node test/views.mjs "$pages" "$shots" "$r"

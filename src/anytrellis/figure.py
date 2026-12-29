@@ -20,6 +20,7 @@ import json
 import math
 import re
 import struct
+import warnings
 import zlib
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -1348,8 +1349,10 @@ def _layout_at(spec: dict[str, Any], width: float, height: float | None,
 
     centre_x = plot_right if look["x_title"] == "end" else (col_x[0] + plot_right) / 2
     centre_y = (top + top_strip + plot_bottom) / 2
+    # more columns than fit at MIN_PANEL: as wide as they need, never cut off (layout.ts)
+    needed = plot_right + (GAP + right_strip if right_strip else 0) + 10
     return Layout(
-        width=width,
+        width=math.ceil(needed) if needed > width + 0.5 else width,
         height=math.ceil(plot_bottom + bottom + 2),
         panels=boxes,
         strips=strips,
@@ -2989,13 +2992,16 @@ class Placed:
     height: float
     free: bool
     total: float
+    width: float
+    """The image's width: the one asked for, or what the panels need when that is more."""
 
 
 def _arrange(plot: Trellis, width: float | None, height: float | None,
              page_label: str | None, frame: Frame | None,
              legends: bool = True) -> _Arranged:  # fmt: skip
     """``figure_svg``'s arrangement of ``plot``, ``frame`` (in the image) lining up its
-    panels with other plots'; ``legends``: False, none (a figure shows them)."""
+    panels with other plots'; ``legends``: False, none (a figure shows them). Wider than
+    ``width`` when its columns don't fit in it (``MIN_PANEL``)."""
     spec, buffers = plot._shown_scene()
     shown = _shown(plot)
     width = float(width or shown["width"] or DEFAULT_WIDTH)
@@ -3054,6 +3060,7 @@ def _arrange(plot: Trellis, width: float | None, height: float | None,
                       frame=framed(w, above_h))  # fmt: skip
 
     right = None
+    beside = 0.0  # the width a legend right of the panels takes
     above = position == "top" and bool(groups)
     if above:  # over the panels, under the title, as wide as the plot
         placed, legend_h = _legend_below(groups, width)
@@ -3064,6 +3071,7 @@ def _arrange(plot: Trellis, width: float | None, height: float | None,
         lay = plot_layout(width - lw, 0.0)
         right = _legend_inset(groups, Rect(width - lw, 0, lw, lay.height))
         placed = right or []
+        beside = lw if right is not None else 0.0
     if above or right is not None:
         pass  # placed
     elif focused is None:
@@ -3080,6 +3088,8 @@ def _arrange(plot: Trellis, width: float | None, height: float | None,
         if groups:
             placed, legend_h = _legend_below(groups, width)
         lay = plot_layout(width, legend_h)
+    if lay.width > width - beside:  # everything as wide as the panels need: title, legend
+        return _arrange(plot, math.ceil(lay.width + beside), height, page_label, frame, legends)
     if focused is None:
         pages = spec.get("pages") or {}
         pins = pins_of(plot._pin_indices(pages), pages["rows"] * pages["cols"]) if pages else []
@@ -3100,7 +3110,7 @@ def figure_box(plot: Trellis, width: float | None = None, height: float | None =
     free = (a.focused is None and not spec.get("height") and not spec.get("panel_height")
             and not panel_shape(spec))  # fmt: skip
     return Placed(box.x, a.plot_top + box.y, a.width - box.x - box.w, box.h, free,
-                  float(a.total))  # fmt: skip
+                  float(a.total), a.width)  # fmt: skip
 
 
 def figure_svg(plot: Trellis, *, width: float | None = None, height: float | None = None,
@@ -3293,6 +3303,17 @@ def print_size(svg: str, unit: str | None) -> str:
     head, rest = svg.split(">", 1)
     size = lambda m: f'{m[1]}="{float(m[2]) / UNITS[unit]:.4g}{unit}"'  # noqa: E731
     return re.sub(r'\b(width|height)="([\d.]+)"', size, head, count=2) + ">" + rest
+
+
+def note_widened(svg: str, width: float | None, stacklevel: int = 4) -> None:
+    """Warn when ``svg`` is wider than the ``width`` asked for (None: none was)."""
+    got = float(svg.split('width="', 1)[1].split('"', 1)[0])
+    if width is not None and got > width + 0.5:
+        warnings.warn(
+            f"the image is {got:.0f} px wide, not {width:.0f}: its panels need that to be "
+            f"{MIN_PANEL} px wide each. Give a larger width, or fewer columns (cols=, or pages)",
+            stacklevel=stacklevel,
+        )
 
 
 def png_scale(scale: float | None, dpi: float | None) -> float:

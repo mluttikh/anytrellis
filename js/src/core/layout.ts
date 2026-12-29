@@ -550,8 +550,11 @@ function layoutAt(spec: TrellisSpec, opts: LayoutOptions): Omit<Layout, "fontSiz
   const centreX = (colX[0] + plotRight) / 2;
   const centreY = (top + topStrip + plotBottom) / 2;
   const height = Math.ceil(plotBottom + bottom + 2);
+  // more columns than fit at MIN_PANEL: as wide as they need (the browser scrolls it, an
+  // image is widened), never cut off
+  const needed = plotRight + (rightStrip ? GAP + rightStrip : 0) + 10;
   return {
-    width: opts.width,
+    width: needed > opts.width + 0.5 ? Math.ceil(needed) : opts.width,
     height,
     panels: boxes,
     strips,

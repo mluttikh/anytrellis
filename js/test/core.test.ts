@@ -13,11 +13,20 @@ import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selecti
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
 import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners, swarm } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
-import { deviceClip } from "../src/core/renderers/renderer";
+import { deviceClip, fitDpr } from "../src/core/renderers/renderer";
 import { formatHeight, formatNumber, formatValue, minorTicks, niceStep, ticks } from "../src/core/ticks";
 import type { MarkLayerSpec, PanelSpec, PanelStat, Paging, TrellisSpec } from "../src/core/types";
 
 const DAY = 86_400_000;
+
+describe("fitDpr", () => {
+  it("draws at the screen's resolution, or as sharp as the canvas may be", () => {
+    expect(fitDpr(900, 600, 2, 8192)).toBe(2);
+    expect(fitDpr(900, 12_590, 2, 8192) * 12_590).toBeCloseTo(8192);
+    expect(fitDpr(9000, 600, 3, 16_384) * 9000).toBeCloseTo(16_384);
+    expect(fitDpr(0, 0, 1.5, 8192)).toBe(1.5);
+  });
+});
 
 describe("ticks", () => {
   it("steps by 1, 2 or 5 times a power of ten", () => {
