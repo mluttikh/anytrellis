@@ -2,7 +2,7 @@
 <dir>``, then ``node js/test/select.mjs <dir>/years.html`` (and legend.mjs, zoom.mjs,
 many.mjs, details.mjs, paging.mjs, levels.mjs, reverse.mjs, tooltip.mjs, legends.mjs,
 channels.mjs, labels.mjs, panels.mjs, settings.mjs, marks.mjs, layout.mjs, lasso.mjs,
-savedlink.mjs, views.mjs, keys.mjs, concat.mjs)."""
+savedlink.mjs, views.mjs, keys.mjs, concat.mjs, wide.mjs)."""
 
 from __future__ import annotations
 
@@ -166,6 +166,7 @@ def main(out: Path) -> None:
         x="fertility_1955", y="life_expect_1955", x2="fertility_2005", y2="life_expect_2005",
         tooltip=["country"]).save_html(out / "segments.html")  # fmt: skip
     layouts(out)
+    many_columns(out)
     lassos(out)
     saved_links(out)
     views(out)
@@ -331,6 +332,23 @@ def saved_links(out: Path) -> None:
     db.save_html(out / "link-db.html")
     lit = gapminder.filter(pl.col("country").is_in(chosen) & pl.col("pop").is_not_null()).height
     (out / "link-db.json").write_text(json.dumps({"countries": len(chosen), "rows": lit}))
+
+
+def many_columns(out: Path) -> None:
+    """Grids of more panels than fit: 40 columns, the same with a legend on the right, and
+    100 rows (wide.mjs). A mark in the middle of every panel."""
+
+    def grid(rows: int, cols: int) -> pl.DataFrame:
+        cells = [(f"row {r}", f"c{c:02d}", x, 0.5 + (x - 0.5) * (c % 3 - 1))
+                 for r in range(rows) for c in range(cols) for x in (0.0, 0.5, 1.0)]  # fmt: skip
+        return pl.DataFrame(cells, schema=["r", "c", "x", "y"], orient="row")
+
+    wide = Trellis(grid(2, 40), row="r", col="c", panel_height=120)
+    wide.points(x="x", y="y").save_html(out / "wide.html")
+    named = Trellis(grid(2, 40), row="r", col="c", panel_height=120).legend("right")
+    named.points(x="x", y="y", color="r").save_html(out / "wide-legend.html")
+    tall = Trellis(grid(100, 2), row="r", col="c", panel_height=120)
+    tall.points(x="x", y="y").save_html(out / "tall.html")
 
 
 def layouts(out: Path) -> None:

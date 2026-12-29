@@ -46,7 +46,7 @@ import { pageLabels, pageList, panelOrder, pinsOf } from "./pages";
 import { createRenderer } from "./renderers/select";
 import type { Draw, InstanceSet, Renderer } from "./renderers/renderer";
 import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "./selection";
-import { KIND_RECT } from "./renderers/renderer";
+import { CANVAS_MOST, fitDpr, KIND_RECT } from "./renderers/renderer";
 
 export type { Highlight } from "./selection";
 import { type Hit, type HitPoint, type LayerData, type PanelMap, type Scene, barsAlongY, buildScene, bufferIds, hitPoint, layerMap, panelMap, pick, xUnits, yExtent, yUnits } from "./scene";
@@ -226,6 +226,8 @@ const FOCUS_MIN = 320;
 const FOCUS_MAX_SCREEN = 0.85;
 /** A legend right of the plot takes at most this share of its width (figure.py: RIGHT_MOST). */
 const RIGHT_MOST = 0.35;
+/** Beside a panel scrolled into view (px): some of the next one shows. */
+const REVEAL = 30;
 /** A box flipping between two widths at most this far apart (px) keeps the narrower: a
  * scrollbar that comes and goes with the plot's height (17 px on Windows). */
 const FLIP_MAX = 30;
@@ -279,6 +281,10 @@ export class TrellisView {
   private readonly subtitle: HTMLDivElement;
   private readonly caption: HTMLDivElement;
   private readonly stage: HTMLDivElement;
+  /** Holds the stage, scrolled sideways when its panels need more than the plot's width. */
+  private readonly scroller: HTMLDivElement;
+  /** Holds the scroller and what is said over the plot (status, notices). */
+  private readonly frame: HTMLDivElement;
   private readonly back: HTMLCanvasElement;
   private readonly front: HTMLCanvasElement;
   private readonly tip: HTMLDivElement;
@@ -423,6 +429,8 @@ export class TrellisView {
   private readonly themeObserver: MutationObserver;
   private readonly abort = new AbortController();
   private width = 0;
+  /** The stage's width: the plot's, or what its panels need when that is more. */
+  private stageWidth = 0;
   /** The width laid out before `width`, and two widths the plot's box flips between (the
    * narrower first), while it does: see steadyWidth. */
   private widthBefore = 0;
@@ -544,8 +552,15 @@ export class TrellisView {
     this.compareTool = button(ICONS.compare, "Compare with this: its marks in every panel (c)", () => this.toolPanel !== null && this.toggleCompare(this.toolPanel));
     this.tools.append(this.openTool, this.pinTool, this.compareTool);
     for (const type of ["pointerdown", "pointermove", "pointerup", "dblclick", "wheel"]) this.tools.addEventListener(type, (e) => e.stopPropagation());
-    this.stage.append(this.back, this.front, this.tools, this.tip, this.status, this.notice, this.empty);
-    this.root.append(this.header, this.subtitle, this.pager.el, this.stage, this.legend, this.caption, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
+    // the stage scrolls sideways when its panels need more than the plot's width; what is
+    // said over the plot stays in view
+    this.stage.append(this.back, this.front, this.tools, this.tip);
+    this.scroller = el("div", "atr-scroll");
+    this.scroller.append(this.stage);
+    this.scroller.addEventListener("scroll", () => this.markEdges(), { passive: true });
+    this.frame = el("div", "atr-frame");
+    this.frame.append(this.scroller, this.status, this.notice, this.empty);
+    this.root.append(this.header, this.subtitle, this.pager.el, this.frame, this.legend, this.caption, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
     host.append(this.root);
     this.host = host;
     this.theme = readTheme(this.root);
@@ -1570,7 +1585,7 @@ export class TrellisView {
 
   private relayout(): void {
     if (!this.spec) return;
-    const box = Math.floor(this.stage.clientWidth || this.root.clientWidth);
+    const box = Math.floor(this.scroller.clientWidth || this.root.clientWidth);
     if (box <= 0) return;
     const width = this.steadyWidth(box);
     this.width = width;
@@ -1598,6 +1613,8 @@ export class TrellisView {
     const right = position === "right" && this.ownLegends() > 0;
     const legendW = right ? this.legendWidth(width) : 0;
     let lay: Layout | null = null;
+    // the legend's width beside the panels, when it is there
+    let beside = 0;
     // in a figure: lined up with its other plots, unless full screen or a panel is open
     const member = this.figure;
     if (member && (this.focused !== null || height !== null)) member.setNatural(null);
@@ -1609,7 +1626,11 @@ export class TrellisView {
         if (right) {
           const narrowed = frame && { ...frame, right: frame.right - legendW };
           const lay = computeLayout(this.spec!, { ...base, width: width - legendW, height, page, frame: narrowed });
-          if (this.placeLegend({ x: width - legendW, y: 0, w: legendW, h: lay.height })) return lay;
+            if (this.placeLegend({ x: lay.width, y: 0, w: legendW, h: lay.height })) {
+            beside = legendW;
+            return lay;
+          }
+          beside = 0;
         }
         let lay = computeLayout(this.spec!, { ...base, height, page, frame });
         const spare = position === "auto" ? lay.spare : null;
@@ -1634,6 +1655,7 @@ export class TrellisView {
       if (right) {
         lay = computeLayout(this.spec, { ...base, width: width - legendW, height: focusH(0), focused: this.focused });
         placed = this.placeLegend({ x: width - legendW, y: 0, w: legendW, h: lay.height });
+        if (placed) beside = legendW;
       }
       if (!placed) {
         this.placeLegend(null);
@@ -1649,15 +1671,21 @@ export class TrellisView {
       this.motion = from && { from, start: performance.now() };
     }
     const h = this.lay.height;
+    // more columns than fit: wider than the plot, scrolled sideways
+    const w = Math.max(width, this.lay.width + beside);
+    this.stageWidth = w;
+    this.dpr = fitDpr(w, h, this.dpr, CANVAS_MOST);
     this.stage.style.height = `${h}px`;
+    this.stage.style.width = w > width ? `${w}px` : "";
+    this.markEdges();
     // the ring and the tools: on a panel still shown
     if (this.ring !== null && !this.lay.panels.some((b) => b.index === this.ring)) this.ring = null;
     this.updateTools();
     let resized = false;
-    for (const c of [this.back, this.front]) resized = sizeCanvas(c, width, h, this.dpr) || resized;
-    this.renderer?.resize(width, h, this.dpr);
+    for (const c of [this.back, this.front]) resized = sizeCanvas(c, w, h, this.dpr) || resized;
+    this.renderer?.resize(w, h, this.dpr);
     if (this.renderer) {
-      this.renderer.canvas.style.width = `${width}px`;
+      this.renderer.canvas.style.width = `${w}px`;
       this.renderer.canvas.style.height = `${h}px`;
     }
     if (!resized) {
@@ -1679,7 +1707,7 @@ export class TrellisView {
     const spec = this.spec!;
     // where the plot's canvas is in its cell
     const cell = this.host.getBoundingClientRect();
-    const stage = this.stage.getBoundingClientRect();
+    const stage = this.scroller.getBoundingClientRect();
     const at = { x: stage.left - cell.left, y: stage.top - cell.top, r: cell.right - stage.left - lay.width };
     const own = panelsBox(lay);
     const free = !spec.height && !spec.panel_height && !panelShape(spec);
@@ -1788,12 +1816,12 @@ export class TrellisView {
     if (this.pinned && this.viewsKey() !== this.pinnedAt) this.unpin(false);
     const back = this.back.getContext("2d")!;
     back.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    back.clearRect(0, 0, this.width, this.lay.height);
+    back.clearRect(0, 0, this.stageWidth, this.lay.height);
     drawBack(back, this.spec, views, this.panelTheme());
     if (this.renderer) this.renderer.render({ draws: this.markDraws(views) });
     const front = this.front.getContext("2d")!;
     front.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    front.clearRect(0, 0, this.width, this.lay.height);
+    front.clearRect(0, 0, this.stageWidth, this.lay.height);
     this.front_.texts = this.scene.texts;
     this.front_.ends = this.endsOf(views, front);
     const ringed = this.focused === null ? views.find((v) => v.panel === this.ring) : undefined;
@@ -2843,6 +2871,28 @@ export class TrellisView {
     this.tools.style.top = `${top}px`;
   }
 
+  /** Scroll the stage sideways, if it scrolls, until `r` is in view (to its ends: with the
+   * axes on the left, the strips on the right). */
+  private reveal(r: Rect): void {
+    const s = this.scroller;
+    if (this.stageWidth <= s.clientWidth) return;
+    const boxes = this.lay?.panels ?? [];
+    const first = Math.min(...boxes.map((b) => b.rect.x));
+    const last = Math.max(...boxes.map((b) => b.rect.x + b.rect.w));
+    if (r.x <= first) s.scrollLeft = 0;
+    else if (r.x + r.w >= last) s.scrollLeft = this.stageWidth;
+    else if (r.x < s.scrollLeft) s.scrollLeft = r.x - REVEAL;
+    else if (r.x + r.w > s.scrollLeft + s.clientWidth) s.scrollLeft = r.x + r.w + REVEAL - s.clientWidth;
+  }
+
+  /** Shade the sides the stage goes on past (a scrollbar may be hidden until it moves). */
+  private markEdges(): void {
+    const s = this.scroller;
+    const over = this.stageWidth - this.width;
+    this.frame.classList.toggle("atr-more-left", over > 0 && s.scrollLeft > 1);
+    this.frame.classList.toggle("atr-more-right", over > 0 && s.scrollLeft < over - 1);
+  }
+
   /** Move the arrow keys' ring to the next panel that way (from none: the first shown). */
   private moveRing(dx: number, dy: number): void {
     const boxes = this.lay?.panels ?? [];
@@ -2875,6 +2925,7 @@ export class TrellisView {
     }
     this.ring = next.index;
     this.toolPanel = next.index;
+    this.reveal(next.rect);
     this.updateTools();
     const pinned = this.pins().includes(next.index) ? " · pinned" : "";
     this.notify(`${panelName(this.spec, next.index)}${pinned} · Enter opens, p pins, c compares`);
@@ -3244,9 +3295,10 @@ export class TrellisView {
   private placeTip(px: number, py: number): void {
     const w = this.tip.offsetWidth;
     const h = this.tip.offsetHeight;
-    const left = px + 14 + w > this.width ? px - 14 - w : px + 14;
+    const from = this.scroller.scrollLeft; // what is in view of a stage scrolled sideways
+    const left = px + 14 + w > from + this.width ? px - 14 - w : px + 14;
     const top = Math.max(0, py - h - 10);
-    this.tip.style.left = `${Math.max(0, left)}px`;
+    this.tip.style.left = `${Math.max(from, left)}px`;
     this.tip.style.top = `${top}px`;
   }
 
@@ -3321,9 +3373,9 @@ export class TrellisView {
     lg.classList.remove("atr-inset", "atr-inset-rows");
     Object.assign(lg.style, { left: "", top: "", width: "", height: "" });
     // under the plot, or (legend("top")) over it
-    const before = this.spec?.legend_position === "top" ? this.stage : this.caption;
+    const before = this.spec?.legend_position === "top" ? this.frame : this.caption;
     if (lg.parentElement !== this.root || lg.nextSibling !== before) this.root.insertBefore(lg, before);
-    lg.classList.toggle("atr-legend-top", before === this.stage);
+    lg.classList.toggle("atr-legend-top", before === this.frame);
     return false;
   }
 
@@ -3475,7 +3527,8 @@ export class TrellisView {
    * its place stays). */
   private imageSize(): { width: number; height: number } {
     const r = this.root.getBoundingClientRect();
-    return { width: Math.max(1, Math.round(r.width)), height: Math.max(1, Math.round(r.height)) };
+    const over = Math.max(0, this.stageWidth - this.width); // every panel, those scrolled out of view too
+    return { width: Math.max(1, Math.round(r.width + over)), height: Math.max(1, Math.round(r.height)) };
   }
 
   /**
@@ -3485,6 +3538,9 @@ export class TrellisView {
    */
   paint(ctx: CanvasRenderingContext2D): void {
     if (!this.spec || !this.scene || !this.lay) return;
+    // from the stage's left end, wherever it is scrolled to
+    const scrolled = this.scroller.scrollLeft;
+    this.scroller.scrollLeft = 0;
     const origin = this.root.getBoundingClientRect();
     // the title; an opened panel's name is in its strip (the header's way back is left out)
     for (const e of Array.from(this.heading.querySelectorAll(".atr-title"))) paintHtml(ctx, e, origin);
@@ -3503,6 +3559,7 @@ export class TrellisView {
     ctx.restore();
     if (this.ownLegends() && this.legendPosition() !== "none") paintHtml(ctx, this.legend, origin);
     paintHtml(ctx, this.caption, origin);
+    this.scroller.scrollLeft = scrolled;
   }
 
   /** The theme the panels are drawn in: the page's, in the layout's text size. */
@@ -3510,9 +3567,10 @@ export class TrellisView {
     return { ...this.theme, fontSize: this.lay?.fontSize ?? this.theme.fontSize };
   }
 
-  /** A PNG of the plot as shown, `scale` pixels per CSS pixel. */
-  async pngImage(scale = PNG_SCALE): Promise<Blob> {
+  /** A PNG of the plot as shown, `most` pixels per CSS pixel (fewer for one too large). */
+  async pngImage(most = PNG_SCALE): Promise<Blob> {
     const { width, height } = this.imageSize();
+    const scale = fitDpr(width, height, most, CANVAS_MOST);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);

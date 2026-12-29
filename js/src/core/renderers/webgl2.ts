@@ -2,7 +2,7 @@
 // attribute pointers moved to the draw's first instance.
 
 import type { RendererKind } from "../types";
-import { type Frame, type InstanceSet, type Renderer, deviceClip } from "./renderer";
+import { type Frame, type InstanceSet, type Renderer, deviceClip, fitDpr } from "./renderer";
 import { GLSL_FS, GLSL_VS } from "./shaders";
 
 interface Cached {
@@ -30,6 +30,8 @@ export class WebGL2Renderer implements Renderer {
   private cssW = 1;
   private cssH = 1;
   private lost = false;
+  /** The most pixels its canvas has along a side. */
+  private readonly most: number;
 
   static create(canvas: HTMLCanvasElement, allowSoftware: boolean): WebGL2Renderer | null {
     const gl = canvas.getContext("webgl2", { premultipliedAlpha: true, antialias: false, alpha: true, preserveDrawingBuffer: true });
@@ -47,6 +49,8 @@ export class WebGL2Renderer implements Renderer {
   ) {
     this.gl = gl;
     this.description = `WebGL2 (${name})`;
+    const view = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | null;
+    this.most = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096, view?.[0] || 4096, view?.[1] || 4096);
     this.program = link(gl, GLSL_VS, GLSL_FS);
     this.vao = gl.createVertexArray()!;
     this.aCoords = gl.getAttribLocation(this.program, "a_coords");
@@ -61,14 +65,21 @@ export class WebGL2Renderer implements Renderer {
     });
   }
 
-  resize(cssWidth: number, cssHeight: number, dpr: number): void {
-    this.dpr = dpr;
+  resize(cssWidth: number, cssHeight: number, screen: number): void {
     this.cssW = cssWidth;
     this.cssH = cssHeight;
-    const w = Math.max(1, Math.round(cssWidth * dpr));
-    const h = Math.max(1, Math.round(cssHeight * dpr));
-    if (this.canvas.width !== w) this.canvas.width = w;
-    if (this.canvas.height !== h) this.canvas.height = h;
+    const gl = this.gl;
+    const size = (dpr: number): void => {
+      this.dpr = dpr;
+      const w = Math.max(1, Math.round(cssWidth * dpr));
+      const h = Math.max(1, Math.round(cssHeight * dpr));
+      if (this.canvas.width !== w) this.canvas.width = w;
+      if (this.canvas.height !== h) this.canvas.height = h;
+    };
+    size(fitDpr(cssWidth, cssHeight, screen, this.most));
+    // the browser may give fewer pixels than asked (its own limit on their number): ask for those
+    const got = Math.min(gl.drawingBufferWidth / this.canvas.width, gl.drawingBufferHeight / this.canvas.height);
+    if (got > 0 && got < 1) size(this.dpr * got);
   }
 
   private upload(set: InstanceSet): Cached {

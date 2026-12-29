@@ -33,6 +33,7 @@ period) one plot gives, those that don't give their own take (the first in the f
 from __future__ import annotations
 
 import html
+import math
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
@@ -529,6 +530,35 @@ class Concat:
             out[i] = (frames[i], height)
         return out
 
+    def _columns_px(self, width: float) -> list[float]:
+        """Its columns' widths in ``width`` px."""
+        room = width - GAP * (self.cols - 1)
+        return [room * w / sum(self.widths) for w in self.widths]
+
+    def _fitting(self, width: float, collected: bool = False) -> float:
+        """``width``, or as much more as gives each plot the width its panels need, the
+        columns' shares kept."""
+        from anytrellis.figure import figure_box
+
+        legends = not (collected or self._collects(collected))
+        for _ in range(5):  # (a wider figure may line up a little differently)
+            col_w = self._columns_px(width)
+            aligned = self._aligned(col_w, legends)
+            more = 1.0
+            for i, item in enumerate(self.items):
+                w = col_w[i % self.cols]
+                if isinstance(item, Concat):
+                    need = item._fitting(w, not legends)
+                else:
+                    frame, height = aligned.get(i, (None, None))
+                    need = figure_box(item, w, height, frame, legends).width
+                more = max(more, need / w)
+            if more <= 1:
+                break
+            gaps = GAP * (self.cols - 1)
+            width = math.ceil((width - gaps) * more + gaps)
+        return width
+
     def _svg_parts(self, width: float, theme: str, ids: str,
                    collected: bool = False) -> tuple[list[str], float]:  # fmt: skip
         """Its plots' SVGs, placed (``<svg x y>`` elements), and the height they take, with
@@ -546,8 +576,7 @@ class Concat:
         )
 
         th = THEMES[theme]
-        room = width - GAP * (self.cols - 1)
-        col_w = [room * w / sum(self.widths) for w in self.widths]
+        col_w = self._columns_px(width)
         col_x = [sum(col_w[:c]) + GAP * c for c in range(self.cols)]
         collects = self._collects(collected)
         legends = not (collected or collects)
@@ -602,6 +631,7 @@ class Concat:
                 f"width must be at least {least} px for {self.cols} columns, got {width}"
             )
         self._share_scales()
+        width = self._fitting(width)
         parts, height = self._svg_parts(width, theme, "")
         names = [p.title for p in self.plots if p.title]
         label = self.title or "; ".join(names) or f"{len(self.plots)} plots"
@@ -615,10 +645,12 @@ class Concat:
     def _image_svg(self, width: float | str | None, theme: str) -> tuple[str, str | None]:
         """The figure's SVG at a width in CSS pixels or a length (``"180mm"``), and the
         unit for print it was given in (None: pixels)."""
-        from anytrellis.figure import length
+        from anytrellis.figure import length, note_widened
 
         w, unit = length(width, "width")
-        return self._svg(w, theme), unit
+        svg = self._svg(w, theme)
+        note_widened(svg, w)
+        return svg, unit
 
     def save_svg(self, path: str | Path, *, width: float | str | None = None,
                  theme: str = "light") -> Path:  # fmt: skip

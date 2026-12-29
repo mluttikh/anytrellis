@@ -3,7 +3,7 @@
 
 import { shapePath } from "../channels";
 import type { RendererKind } from "../types";
-import { type Draw, type Frame, KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP, type Renderer } from "./renderer";
+import { CANVAS_MOST, type Draw, type Frame, KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP, type Renderer, fitDpr } from "./renderer";
 
 export class Canvas2DRenderer implements Renderer {
   readonly kind: RendererKind = "canvas2d";
@@ -24,7 +24,8 @@ export class Canvas2DRenderer implements Renderer {
     this.ctx = ctx;
   }
 
-  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+  resize(cssWidth: number, cssHeight: number, screen: number): void {
+    const dpr = fitDpr(cssWidth, cssHeight, screen, CANVAS_MOST);
     this.dpr = dpr;
     const w = Math.max(1, Math.round(cssWidth * dpr));
     const h = Math.max(1, Math.round(cssHeight * dpr));

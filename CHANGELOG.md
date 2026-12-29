@@ -6,6 +6,22 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A plot of more columns than fit scrolls sideways**, the side it goes on past shaded; the
+  arrow keys bring the panel they reach into view. An image drawn in Python is as wide as
+  its panels need (24 px each), with a warning when that is more than the `width=` given; a
+  figure of several plots widens as a whole, and the Export menu's images have every panel.
+
+### Fixed
+
+- **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and
+  its row labels, on screen and in saved images, without a word.
+- **Tall grids lost their marks** on high-resolution screens: a plot of more pixels than a
+  GPU's canvas may have (from about 4,000 px high with WebGPU) drew its axes, but none or few
+  of its marks. The canvas now has as many pixels as the GPU allows, and a taller plot is
+  drawn less sharp.
+
 ## [0.12.0] - 2026-12-04
 
 ### Added

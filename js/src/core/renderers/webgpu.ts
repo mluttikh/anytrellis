@@ -4,7 +4,7 @@
 // number of canvases), so many plots cost no extra contexts.
 
 import type { RendererKind } from "../types";
-import { type Frame, type InstanceSet, type Renderer, deviceClip } from "./renderer";
+import { type Frame, type InstanceSet, type Renderer, deviceClip, fitDpr } from "./renderer";
 import { WGSL } from "./shaders";
 
 const STRIDE = 256; // minUniformBufferOffsetAlignment
@@ -30,7 +30,9 @@ async function device(allowSoftware: boolean): Promise<Shared | null> {
       const name = [info?.vendor, info?.architecture, info?.description].filter(Boolean).join(" ") || "WebGPU";
       const fallback = (adapter as GPUAdapter & { isFallbackAdapter?: boolean }).isFallbackAdapter ?? info?.isFallbackAdapter ?? false;
       if (fallback && !allowSoftware) return null;
-      const dev = await adapter.requestDevice();
+      // the largest canvas the GPU allows: by default 8192 px a side, 33 rows of panels on
+      // a screen of 2 pixels per CSS pixel
+      const dev = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: adapter.limits.maxTextureDimension2D } });
       dev.lost.then(() => {
         shared = null;
       });
@@ -127,7 +129,8 @@ export class WebGPURenderer implements Renderer {
     });
   }
 
-  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+  resize(cssWidth: number, cssHeight: number, screen: number): void {
+    const dpr = fitDpr(cssWidth, cssHeight, screen, this.s.device.limits.maxTextureDimension2D);
     this.dpr = dpr;
     this.cssW = cssWidth;
     this.cssH = cssHeight;

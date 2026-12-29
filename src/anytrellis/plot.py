@@ -4102,11 +4102,13 @@ class Trellis:
                    theme: str) -> tuple[str, str | None]:  # fmt: skip
         """The plot's SVG at a size in CSS pixels or a length (``"180mm"``), and the unit
         for print it was given in (None: pixels)."""
-        from anytrellis.figure import figure_svg, length
+        from anytrellis.figure import figure_svg, length, note_widened
 
         w, w_unit = length(width, "width")
         h, h_unit = length(height, "height")
-        return figure_svg(self, width=w, height=h, theme=theme), w_unit or h_unit
+        svg = figure_svg(self, width=w, height=h, theme=theme)
+        note_widened(svg, w)
+        return svg, w_unit or h_unit
 
     def save_svg(self, path: str | Path, *, width: float | str | None = None,
                  height: float | str | None = None, theme: str = "light") -> Path:  # fmt: skip
@@ -4125,7 +4127,8 @@ class Trellis:
             width: The image's width in CSS pixels (default: the width the plot was last
                 shown at, else 800), or a length for print: ``"180mm"``, ``"18cm"``,
                 ``"7in"``, ``"500pt"``. A CSS pixel is 1/96 inch, so 12 px text prints at
-                9 pt; a length is written as the image's printed size.
+                9 pt; a length is written as the image's printed size. An image is wider
+                than this, with a warning, when its columns need more (24 px a panel).
             height: The image's height, as ``width`` (default: as the plot lays out);
                 panels with an ``aspect`` keep their shape within it.
             theme: ``"light"`` or ``"dark"``.
@@ -4193,7 +4196,7 @@ class Trellis:
                 PDF. Default: the plot as shown, one page. With ``load="pages"``, the rows
                 are read a page at a time.
         """
-        from anytrellis.figure import figure_svg, length, pdf_pages, svg_to_pdf
+        from anytrellis.figure import figure_svg, length, note_widened, pdf_pages, svg_to_pdf
 
         out = Path(path)
         paged = self._scene()[0].get("pages") is not None
@@ -4217,6 +4220,7 @@ class Trellis:
             turner._send_detail()  # (turned: the page's rows read, with load="pages")
             label = self._page_label(k)
             svg = figure_svg(turner, width=w, height=h, theme=theme, page_label=label)
+            note_widened(svg, w, stacklevel=3)
             drawn.append((label, svg_to_pdf(svg)))
         out.write_bytes(pdf_pages(drawn))
         return out
