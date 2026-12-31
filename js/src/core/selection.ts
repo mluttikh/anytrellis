@@ -21,6 +21,7 @@
 
 import { KIND_RECT } from "./renderers/renderer";
 import type { LayerData, Scene } from "./scene";
+import type { LegendSpec } from "./types";
 
 export type Range = [number, number];
 
@@ -41,10 +42,40 @@ export interface Brush {
   near?: [number, number] | null;
 }
 
+/** A range of a number legend's values; an end null: no end (past the scale's limits; JSON
+ * has no infinity). */
+export type LegendRange = [number | null, number | null];
+
 export interface LegendChoice {
   index: number;
   levels: number[];
-  range?: Range | null;
+  range?: LegendRange | null;
+}
+
+/** A legend's range as numbers, low to high: an end null is infinite (selection.py:
+ * legend_range). */
+export function legendRange(r: LegendRange): Range {
+  return sorted([r[0] ?? -Infinity, r[1] ?? Infinity]);
+}
+
+/** The range of values bin `bin` of a stepped legend stands for: an end bin of a scale
+ * with limits, also those beyond. */
+export function binRange(lg: LegendSpec, bin: number): LegendRange {
+  const breaks = lg.breaks!;
+  const last = breaks.length - 2;
+  return [bin === 0 && lg.open?.[0] ? null : breaks[bin], bin === last && lg.open?.[1] ? null : breaks[bin + 1]];
+}
+
+/** The range after a click on a bin, `have` chosen before: the bin's (again: none), or with
+ * `add` the range widened to it. */
+export function toggleBin(have: LegendRange | null, lg: LegendSpec, bin: number, add: boolean): LegendRange | null {
+  const range = binRange(lg, bin);
+  if (!have) return range;
+  const [a, b] = legendRange(have);
+  const [c, d] = legendRange(range);
+  const end = (v: number): number | null => (Number.isFinite(v) ? v : null);
+  if (add) return [end(Math.min(a, c)), end(Math.max(b, d))];
+  return a === c && b === d ? null : range;
 }
 
 /** Whether a legend choice chooses anything: entries, or a range. */
@@ -160,7 +191,7 @@ export function select(scene: Scene, brush: Brush): Selection {
   const legend = chooses(brush.legend) ? brush.legend! : null;
   const chosen = new Uint8Array(65536);
   for (const l of legend?.levels ?? []) chosen[l] = 1;
-  const [v0, v1] = legend?.range ? sorted(legend.range) : [-Infinity, Infinity];
+  const [v0, v1] = legend?.range ? legendRange(legend.range) : [-Infinity, Infinity];
   const masks: (Uint8Array | null)[] = [];
   const keys = new Set<number>();
   let linked = false;

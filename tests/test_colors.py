@@ -1,5 +1,5 @@
 """Colour scales: ``colormap()`` picks a number column's colormap and how its values take
-it (linear, diverging around a midpoint, binned in round steps, quantile), and
+it (linear, diverging around a midpoint, binned in round steps, quantile; between limits), and
 ``palette=`` names a category palette or gives categories their own colours."""
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import pytest
 
 from anytrellis import Trellis
 from anytrellis.datasets import load
-from anytrellis.figure import figure_svg
+from anytrellis.figure import figure_legend, figure_svg
 from anytrellis.styling import COLORMAPS, PALETTES, NumberScale, colormap_rgba, hex_of, ramp_rgba
 
 
@@ -147,6 +147,131 @@ def test_a_stepped_legend_is_drawn_as_entries_in_images(cars) -> None:
     words = re.findall(r"<text[^>]*>([^<]*)</text>", figure_svg(t))
     assert "10–20" in words
     assert "40–50" in words
+
+
+# ---- limits (decision 0039) --------------------------------------------------------------------
+
+
+def deviations(*extra: float, **settings) -> Trellis:
+    dev = [-1.0, -0.4, 0.0, 0.5, 1.0, *extra]
+    t = Trellis(pl.DataFrame({"x": range(len(dev)), "dev": dev}))
+    return t.points(x="x", y="dev", color="dev").colormap(**settings)
+
+
+def colour(t: Trellis, value: float) -> str:
+    t._scene()
+    return hex_of(t._colors.paint("dev", np.array([value]))[0])
+
+
+@pytest.mark.parametrize("scale", ["linear", "diverging", "binned"])
+def test_limits_keep_the_colours_whatever_the_data(scale) -> None:
+    plain, outlier = (deviations(*e, scale=scale, limits=(-2, 2)) for e in ((), (9.0,)))
+    assert legend(plain) == legend(outlier)
+    for v in (-1.0, 0.0, 1.0):
+        assert colour(plain, v) == colour(outlier, v)
+    # values outside take the end colours, missing ones stay grey
+    assert colour(outlier, 9.0) == colour(outlier, 2.0)
+    assert colour(outlier, -9.0) == colour(outlier, -2.0)
+    assert colour(outlier, np.nan) not in (colour(outlier, 2.0), colour(outlier, -2.0))
+
+
+def test_the_legend_marks_the_ends_that_are_limits() -> None:
+    words = lambda t: re.findall(r"<text[^>]*>([^<]*)</text>", figure_svg(t))  # noqa: E731
+    both = deviations(9.0, scale="diverging", limits=(-2, 2))
+    assert (legend(both)["lo"], legend(both)["hi"], legend(both)["open"]) == (-2, 2, [True, True])
+    assert {"≤ -2", "≥ 2"} <= set(words(both))
+    low = deviations(limits=(0, None))
+    assert (legend(low)["lo"], legend(low)["hi"], legend(low)["open"]) == (0, 1, [True, False])
+    assert "≤ 0" in words(low)
+    assert not any("≥" in w for w in words(low))
+    assert "open" not in legend(deviations())
+
+
+def test_a_gradient_keeps_its_ends_beside_it() -> None:
+    from anytrellis.figure import _legend_groups, _wrapped
+
+    t = deviations(limits=(-2, 2)).legend(title="A long title")
+    (group,) = _legend_groups(t._shown_scene()[0], None)
+    whole = _wrapped(group, 1000)[1]
+    assert len({p.y for p in _wrapped(group, whole)[0]}) == 1
+    title, *scale = _wrapped(group, whole - 5)[0]  # the title above, not one end below
+    assert len({p.y for p in scale}) == 1
+    assert scale[0].y > title.y
+    assert scale[0].x == 0
+
+
+def test_binned_limits_are_edges() -> None:
+    lg = legend(deviations(scale="binned", bins=8, limits=(-2.2, 2.2)))
+    assert len(lg["labels"]) == 8
+    assert (lg["breaks"][0], lg["breaks"][4], lg["breaks"][-1]) == (-2.2, 0.0, 2.2)
+    assert lg["labels"][:2] == ["< −1.65", "−1.65 – −1.10"]
+    assert lg["labels"][-1] == "≥ 1.65"
+    # one end: round steps from it
+    lg = legend(deviations(scale="binned", bins=4, limits=(-0.7, None)))
+    assert np.allclose(np.diff(lg["breaks"]), 0.5)
+    assert lg["breaks"][0] == -0.7
+    assert lg["breaks"][-1] >= 1.0
+    lg = legend(deviations(scale="binned", bins=4, limits=(None, 0.7)))
+    assert lg["breaks"][-1] == 0.7
+    assert lg["breaks"][0] <= -1.0
+
+
+@pytest.mark.parametrize("scale", ["linear", "diverging", "binned"])
+@pytest.mark.parametrize("limits", [(5, None), (None, -5)])
+def test_data_all_beyond_the_one_limit(scale, limits) -> None:
+    lg = legend(deviations(scale=scale, limits=limits))
+    assert lg["lo"] < lg["hi"]
+
+
+def test_limits_are_kept_and_taken_away() -> None:
+    t = deviations(limits=(-2, 2)).colormap("Blues")
+    assert t._number_scale.limits == (-2.0, 2.0)
+    assert "limits=(-2, 2)" in t.code()
+    assert t.colormap(limits="auto")._number_scale.limits is None
+    assert legend(t)["hi"] == 1.0
+
+
+@pytest.mark.parametrize("bad", [(2, -2), (1, 1), (0, np.nan), (0, np.inf), 2, (1, 2, 3), "x",
+                                 ("a", "b"), (True, 2)])  # fmt: skip
+def test_limits_that_are_not_a_range(bad) -> None:
+    with pytest.raises(ValueError, match=r"colormap\(limits="):
+        deviations(limits=bad)
+
+
+def test_limits_refused_where_they_have_no_meaning(cars) -> None:
+    with pytest.raises(ValueError, match="quantile"):
+        deviations(scale="quantile", limits=(0, 1))
+    two = Trellis(cars).points(x="weight", y="mpg", color="mpg")
+    two.points(x="weight", y="mpg", color="horsepower").colormap(limits=(0, 10))
+    with pytest.raises(ValueError, match="'mpg', 'horsepower'"):
+        two._scene()
+    times = Trellis(pl.DataFrame({"x": [1, 2], "t": pl.Series(["2024-01-01", "2024-01-02"])
+                                  .str.to_datetime()}))  # fmt: skip
+    with pytest.raises(ValueError, match="holds times"):
+        times.points(x="x", y="x", color="t").colormap(limits=(0, 1))._scene()
+
+
+def test_a_selection_past_a_limit() -> None:
+    t = deviations(5.0, 9.0, limits=(-2, 2))
+    t.select(color=(1, None))  # as a drag to the gradient's end
+    assert t.selected()["dev"].to_list() == [1.0, 5.0, 9.0]
+    assert t.selection is not None
+    chosen = t.selection["color"]
+    assert chosen == (1.0, np.inf)
+    assert t._selection is not None
+    assert t._selection["legend"]["range"] == [1.0, None]  # JSON has no infinity
+    figure_svg(t)
+    assert t.select(color=chosen).selected().height == 3  # what it gives, it takes
+    assert t.select(color=(1, 2)).selected()["dev"].to_list() == [1.0]  # a range as given
+
+
+def test_plots_with_the_same_limits_share_a_legend() -> None:
+    def legends(**settings) -> int:
+        plots = [deviations(**settings), deviations(9.0, **settings)]
+        return figure_legend(plots, 600, "light")[0].count(">dev</text>")
+
+    assert legends() == 2
+    assert legends(limits=(-2, 2)) == 1
 
 
 # ---- category palettes ------------------------------------------------------------------------

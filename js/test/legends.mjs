@@ -159,6 +159,33 @@ on = await page.$$eval(".atr-legend-pick", (els) => els.map((e) => e.classList.c
 check(on[1] && on[2] && on.filter(Boolean).length === 2, "the bins in it are pressed");
 await page.keyboard.press("Escape");
 
+// ---- limits: the ends stand for the values beyond them ---------------------------------------
+await open("legend-limits.html");
+const ends = await page.$$eval(".atr-legend-item", (els) => els.map((e) => e.textContent));
+check(JSON.stringify(ends) === JSON.stringify(["≤ 50", "≥ 70"]), `the ends say so: ${ends.join(", ")}`);
+const tops = await page.$$eval(".atr-legend-scale > *", (els) => els.map((e) => e.getBoundingClientRect()).map((r) => r.top + r.height / 2));
+check(tops.length === 3 && Math.max(...tops) - Math.min(...tops) < 2, "the gradient and its ends are on one line");
+const beyond = (from) => page.evaluate((v) => window.anytrellisViews[0].scene.layers[0].values.filter((x) => x >= v).length, from);
+const h = await page.locator(".atr-gradient").boundingBox();
+await page.mouse.move(h.x + h.width * 0.5, h.y + h.height / 2);
+await page.mouse.down();
+await page.mouse.move(h.x + h.width + 5, h.y + h.height / 2, { steps: 5 });
+await page.mouse.up();
+await settle();
+s = await state();
+const [from, to] = s.legend?.range ?? [];
+check(to === null && s.sel?.selected === (await beyond(from)) && (await beyond(70)) > 0, `a drag to the end takes in the values beyond: ${s.sel?.selected}`);
+await plot.screenshot({ path: join(out, `legend-limits-${tag}.png`) });
+await open("legend-limits-bins.html");
+const heldBins = page.locator(".atr-legend-pick");
+check((await heldBins.count()) === 5 && (await heldBins.last().textContent()) === "≥ 66", "as many bins as asked for, the last one open");
+await heldBins.last().click();
+s = await state();
+check(JSON.stringify(s.legend?.range) === "[66,null]" && s.sel?.selected === (await beyond(66)), `a click on it selects those beyond too: ${s.sel?.selected}`);
+on = await page.$$eval(".atr-legend-pick", (els) => els.map((e) => e.classList.contains("atr-legend-on")));
+check(on[4] && on.filter(Boolean).length === 1, "its entry is pressed");
+await page.keyboard.press("Escape");
+
 // ---- a long legend over the panels ----------------------------------------------------------
 await open("legend-many.html");
 const legendBox = await page.locator(".atr-legend").boundingBox();

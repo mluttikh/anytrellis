@@ -53,6 +53,7 @@ redo well-known figures of both.
 | `theme(legend.position = "right")`, `guides(colour = "none")` | `.legend("right")`, `.legend("none")` |
 | `scale_colour_viridis_c(option = "cividis")`, `scale_colour_distiller(palette = "Blues")` | `.colormap("cividis")`, `.colormap("Blues")` |
 | `scale_colour_gradient2(midpoint = 0)` | `.colormap(scale="diverging", midpoint=0)` |
+| `scale_colour_gradient2(limits = c(-2, 2), oob = scales::squish)`, seaborn's `vmin=`, `vmax=` | `.colormap(scale="diverging", limits=(-2, 2))` |
 | `scale_colour_binned()`, `scale_colour_viridis_b()` | `.colormap(scale="binned")` |
 | `scale_colour_manual(values = c(USA = "red"))` | `Trellis(..., palette={"USA": "red"})` |
 

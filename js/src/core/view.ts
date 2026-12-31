@@ -45,7 +45,7 @@ import { Pager } from "./pager";
 import { pageLabels, pageList, panelOrder, pinsOf } from "./pages";
 import { createRenderer } from "./renderers/select";
 import type { Draw, InstanceSet, Renderer } from "./renderers/renderer";
-import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "./selection";
+import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "./selection";
 import { CANVAS_MOST, fitDpr, KIND_RECT } from "./renderers/renderer";
 
 export type { Highlight } from "./selection";
@@ -3454,13 +3454,11 @@ export class TrellisView {
   /** A click on a stepped scale's bin: select its range of values (again: none; with
    * `add`: the range widened to it). */
   private pickBin(index: number, bin: number, add: boolean): void {
-    const breaks = this.spec?.legends[index]?.breaks;
-    if (!breaks) return;
+    const lg = this.spec?.legends[index];
+    if (!lg?.breaks) return;
     const b = this.brush;
     const have = b?.legend?.index === index ? (b.legend.range ?? null) : null;
-    let range: [number, number] | null = [breaks[bin], breaks[bin + 1]];
-    if (add && have) range = [Math.min(have[0], range[0]), Math.max(have[1], range[1])];
-    else if (have && have[0] === range[0] && have[1] === range[1]) range = null;
+    const range = toggleBin(have, lg, bin, add);
     const legend = range ? { index, levels: [], range } : null;
     this.setBrush({ x: b?.x ?? null, y: b?.y ?? null, panel: b?.panel ?? null, legend }, true);
   }

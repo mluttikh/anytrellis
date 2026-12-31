@@ -57,6 +57,11 @@ def main(out: Path) -> None:
     bins = Trellis(gapminder, wrap="year", cols=4, panel_height=150)
     bins.points(x="fertility", y="life_expect", color="life_expect", size=6)
     bins.colormap(scale="binned", bins=5).save_html(out / "legend-bins.html")
+    # the same between limits the data passes: the ends stand for the values beyond
+    for name, scale in (("legend-limits", "linear"), ("legend-limits-bins", "binned")):
+        held = Trellis(gapminder, wrap="year", cols=4, panel_height=150)
+        held.points(x="fertility", y="life_expect", color="life_expect", size=6)
+        held.colormap(scale=scale, limits=(50, 70)).save_html(out / f"{name}.html")
     countries = gapminder["country"].unique(maintain_order=True).head(30).to_list()
     many = Trellis(gapminder.filter(pl.col("country").is_in(countries)), wrap="region", cols=3,
                    panel_height=150, title="Life expectancy")  # fmt: skip

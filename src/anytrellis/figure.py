@@ -42,7 +42,7 @@ from anytrellis.codec import DTYPES, Buffers
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
 from anytrellis.pages import page_list, pins_of
-from anytrellis.selection import boxes_meet_polygon, in_polygon
+from anytrellis.selection import boxes_meet_polygon, in_polygon, legend_range
 from anytrellis.theme import CONTEXTS, NARROW, PRESETS
 from anytrellis.transforms import TRANSFORMS, forward, inverse
 
@@ -1642,7 +1642,7 @@ def select(marks: list[_Marks], brush: dict[str, Any]) -> list[np.ndarray | None
             if codes is not None and legend is not None:
                 hit &= np.isin(codes[lo:hi], legend["levels"])
             if values is not None and legend is not None:
-                a, b = sorted(legend["range"])
+                a, b = legend_range(legend["range"])
                 v = values[lo:hi]
                 hit &= (v >= a) & (v <= b)
             mask[lo:hi] |= hit
@@ -2728,8 +2728,11 @@ def _legend_groups(spec: dict[str, Any], brush: dict[str, Any] | None) -> list[l
                     and chosen.get("range")
                     and lg.get("breaks")
                 ):  # a stepped scale's bins: those in the range
-                    a, b = sorted(chosen["range"])
-                    inside = lg["breaks"][i] < b and lg["breaks"][i + 1] > a
+                    a, b = legend_range(chosen["range"])
+                    below, above = lg.get("open") or (False, False)
+                    low = -np.inf if below and i == 0 else lg["breaks"][i]
+                    high = np.inf if above and i == len(labels) - 1 else lg["breaks"][i + 1]
+                    inside = low < b and high > a
                     state = "on" if inside else "off"
                 alpha = lg["opacities"][i] if lg.get("opacities") else 1.0
                 entries.append(_Entry("item", label, color, state=state, size=size,
@@ -2738,9 +2741,11 @@ def _legend_groups(spec: dict[str, Any], brush: dict[str, Any] | None) -> list[l
                 entries.append(_Entry("text", f"{len(labels) - LEGEND_ROWS} more", size=size))
         else:
             end = number_format(lg["format"]) if lg.get("format") else _legend_label
-            entries += [_Entry("text", end(lg.get("lo", 0)), size=size),
+            opened = lg.get("open") or (False, False)  # an end that is a limit: and beyond
+            below, above = "≤ " if opened[0] else "", "≥ " if opened[1] else ""
+            entries += [_Entry("text", below + end(lg.get("lo", 0)), size=size),
                         _Entry("gradient", colors=tuple(lg["colors"]), size=size),
-                        _Entry("text", end(lg.get("hi", 1)), size=size)]  # fmt: skip
+                        _Entry("text", above + end(lg.get("hi", 1)), size=size)]  # fmt: skip
         groups.append(entries)
     return groups
 
@@ -2808,8 +2813,17 @@ class _Placed:
 
 
 def _wrapped(entries: list[_Entry], room: float) -> tuple[list[_Placed], float, float]:
-    """A group as a flex row that wraps: its pieces, width and height."""
-    lines = _flow([e.width for e in entries], room, 10)
+    """A group as a flex row that wraps: its pieces, width and height. A gradient and its
+    ends stay in one piece where the room has it (legendbox.ts: atr-legend-scale)."""
+    widths = [e.width for e in entries]
+    lines = _flow(widths, room, 10)
+    if len(entries) == 4 and entries[2].kind == "gradient":
+        scale = _flow(widths[1:], room, 10)
+        whole = max(x + widths[1 + i] for line in scale for i, x in line)
+        (first, *rest) = _flow([widths[0], whole], room, 10)
+        dx = first[1][1] if not rest else 0.0  # beside the title, or on the next line
+        inner = [[(1 + i, x + dx) for i, x in line] for line in scale]
+        lines = [[(0, 0.0), *inner[0]], *inner[1:]] if not rest else [[(0, 0.0)], *inner]
     line_h = entries[0].size * LINE
     placed = []
     width = 0.0

@@ -9,7 +9,7 @@ import { BufferStore } from "../src/core/transport";
 import { LinkGroup, chosenKeys, linkHighlight, readLink } from "../src/core/savedlink";
 import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
-import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleLegend } from "../src/core/selection";
+import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "../src/core/selection";
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
 import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners, swarm } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
@@ -492,6 +492,26 @@ describe("legend entries", () => {
     expect([...s.masks[1]!]).toEqual([0]); // no colour column: faded
     expect([...s.masks[2]!]).toEqual([0]); // another legend's colours: faded
     expect(selects({ x: null, y: null, legend: { index: 0, levels: [], range: [1, 2] } })).toBe(true);
+  });
+
+  it("a range with no end: the values beyond a scale's limits, not the missing ones", () => {
+    const scene = coloured();
+    const points = scene.layers[0] as unknown as { values: Float64Array | null; codes: Uint16Array | null };
+    points.values = new Float64Array([-9, 9, Number.NaN]);
+    points.codes = null;
+    const of = (range: [number | null, number | null]) => [...select(scene, { x: null, y: null, legend: { index: 0, levels: [], range } }).masks[0]!];
+    expect(of([1, null])).toEqual([0, 1, 0]);
+    expect(of([null, 1])).toEqual([1, 0, 0]);
+    expect(of([null, null])).toEqual([1, 1, 0]);
+  });
+
+  it("toggle a bin: an end bin of a scale with limits has no end", () => {
+    const lg = { title: "v", kind: "bins" as const, colors: [], breaks: [-2, -1, 1, 2], open: [true, true] as [boolean, boolean] };
+    expect(toggleBin(null, lg, 2, false)).toEqual([1, null]);
+    expect(toggleBin([1, null], lg, 2, false)).toBeNull();
+    expect(toggleBin([1, null], lg, 1, true)).toEqual([-1, null]);
+    expect(toggleBin([1, null], lg, 0, true)).toEqual([null, null]);
+    expect(toggleBin(null, { ...lg, open: undefined }, 2, false)).toEqual([1, 2]);
   });
 
   it("toggle: a click picks one (again: none), Shift adds and takes away", () => {

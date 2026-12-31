@@ -6,6 +6,15 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **`colormap(limits=(low, high))`** holds a number colour's scale to a range, so an outlier
+  doesn't change every colour and plots of different data compare by colour. Values outside
+  take the end colours; the legend marks those ends (`≤ -2`, `≥ 2`), and dragging or
+  clicking there selects the values beyond too. Either end may be `None`; a binned scale has
+  exactly `bins=` even steps between two limits.
+- **`select(color=(low, None))`**: a range of a number colour with no end.
+
 ### Changed
 
 - **A plot of more columns than fit scrolls sideways**, the side it goes on past shaded; the
@@ -15,6 +24,8 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- **A gradient legend short of room** put its high end on a line of its own; the gradient and
+  its two ends now stay together, under the title.
 - **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and
   its row labels, on screen and in saved images, without a word.
 - **Tall grids lost their marks** on high-resolution screens: a plot of more pixels than a

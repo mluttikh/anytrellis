@@ -202,12 +202,15 @@ class NumberScale:
 
     ``linear``: lowest to highest along the colormap. ``diverging``: both sides of
     ``midpoint`` equally deep, the middle colour at it. ``binned``: about ``bins`` steps of
-    round width, a colour each. ``quantile``: ``bins`` steps holding as many values each."""
+    round width, a colour each. ``quantile``: ``bins`` steps holding as many values each.
+    ``limits``: the scale's ends in place of the data's (either None: the data's); values
+    outside take the end colours."""
 
     colormap: str | tuple[str, ...] | None = None
     scale: str = "linear"
     midpoint: float = 0.0
     bins: int = 5
+    limits: tuple[float | None, float | None] | None = None
 
     def __post_init__(self) -> None:
         if self.scale not in COLOR_SCALES:
@@ -220,6 +223,9 @@ class NumberScale:
             raise ValueError(f"bins must be a whole number from 2 to 20, got {self.bins!r}")
         if not np.isfinite(self.midpoint):
             raise ValueError(f"midpoint must be a number, got {self.midpoint!r}")
+        if self.limits is not None and self.scale == "quantile":
+            raise ValueError("a quantile scale's steps come from the values, so it takes no "
+                             "limits: use scale='binned', or limits='auto'")  # fmt: skip
         if self.colormap is not None:
             colormap_of(self.colormap)
 
@@ -230,8 +236,39 @@ class NumberScale:
             return colormap_of("RdBu_r" if self.scale == "diverging" else "viridis")
         return colormap_of(self.colormap)
 
+    @property
+    def open(self) -> tuple[bool, bool]:
+        """Whether the scale's low and high end also stand for the values beyond them."""
+        lo, hi = self.limits or (None, None)
+        return lo is not None, hi is not None
+
+    def span(self, lo: float, hi: float) -> tuple[float, float]:
+        """The scale's ends: ``limits``, else the data's ``lo`` and ``hi``. Data all beyond
+        the one end given: a scale 1 long from it."""
+        low, high = self.limits or (None, None)
+        if low is not None and high is not None:
+            return low, high
+        if low is not None:
+            return low, hi if hi > low else low + 1.0
+        if high is not None:
+            return lo if lo < high else high - 1.0, high
+        return lo, hi
+
     def breaks(self, lo: float, hi: float, values: np.ndarray | None) -> list[float] | None:
-        """A stepped scale's bin edges, lowest first (others: None)."""
+        """A stepped scale's bin edges, lowest first (others: None), over its ``span``. With
+        limits its end is an edge: both given, ``bins`` even steps between them; one, steps
+        of round width from it."""
+        if self.scale == "binned" and self.limits is not None:
+            below, above = self.open
+            if below and above:
+                step = (hi - lo) / self.bins
+                edges = np.linspace(lo, hi, self.bins + 1)
+            else:
+                step = _nice_step(hi - lo, self.bins)
+                steps = np.arange(max(np.ceil((hi - lo) / step - 1e-9), 2) + 1) * step
+                edges = lo + steps if below else (hi - steps)[::-1]
+            edges[np.abs(edges) < step * 1e-9] = 0.0
+            return edges.tolist()
         if self.scale == "binned":
             if not hi > lo:
                 return [lo, lo + 1.0]
@@ -268,31 +305,48 @@ class NumberScale:
 
     def legend(self, lo: float, hi: float, breaks: list[float] | None,
                fmt: Callable[[float], str] | None) -> dict[str, Any]:  # fmt: skip
-        """A legend's look: a gradient over lo..hi, or a stepped scale's bins as entries."""
+        """A legend's look: a gradient over lo..hi, or a stepped scale's bins as entries;
+        ``open``: its ends that also stand for the values beyond them."""
+        ends = {"open": list(self.open)} if any(self.open) else {}
         if breaks is None:
             if self.scale == "diverging":  # the gradient as the values take it
                 stops = np.linspace(lo, hi, 17)
                 return {
+                    **ends,
                     "kind": "number",
                     "colors": [hex_of(c) for c in self.rgba(stops, lo, hi, None)],
                 }
-            return {"kind": "number", "colors": self.colors}
+            return {**ends, "kind": "number", "colors": self.colors}
         if fmt is None:
             if self.scale == "binned":
-                step = breaks[1] - breaks[0]
-                digits = max(0, -int(np.floor(np.log10(step) + 1e-9)))
-                fmt = number_format(f",.{digits}f")
+                fmt = number_format(f",.{_digits(breaks)}f")
             else:
                 fmt = number_format(",.3~r")
         mids = [(a + b) / 2 for a, b in pairwise(breaks)]
         colors = [hex_of(c) for c in self.rgba(np.array(mids), lo, hi, breaks)]
         labels = [_span(fmt(a), fmt(b)) for a, b in pairwise(breaks)]
+        if self.open[0]:
+            labels[0] = f"< {fmt(breaks[1])}"
+        if self.open[1]:
+            labels[-1] = f"≥ {fmt(breaks[-2])}"
         return {
+            **ends,
             "kind": "bins",
             "labels": labels,
             "colors": colors,
             "breaks": [float(b) for b in breaks],
         }
+
+
+def _digits(breaks: list[float]) -> int:
+    """The decimals that write a binned scale's edges: those of its step, up to three more
+    where the edges need them (steps between limits need not be round)."""
+    step = breaks[1] - breaks[0]
+    least = max(0, -int(np.floor(np.log10(step) + 1e-9)))
+    for digits in range(least, least + 3):
+        if all(abs(round(b, digits) - b) < step * 1e-6 for b in breaks):
+            return digits
+    return least + 3
 
 
 def _span(a: str, b: str) -> str:

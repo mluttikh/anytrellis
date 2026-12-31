@@ -5,7 +5,7 @@
 // is given (the entries chosen, a range, an entry shown alone).
 import { type Glyph, drawGlyph, glyphBox } from "./channels";
 import { numberFormat } from "./format";
-import { type LegendChoice, chooses } from "./selection";
+import { type LegendChoice, type LegendRange, binRange, chooses, legendRange } from "./selection";
 import type { LegendSpec } from "./types";
 
 /** The most entries a legend shows at once (then a search for the rest). */
@@ -22,7 +22,7 @@ export interface LegendActions {
   /** Hovering or focusing an entry (null: no more). */
   preview(choice: LegendChoice | null): void;
   /** A range dragged on a gradient, on release (null: a click, clearing it). */
-  range(index: number, range: [number, number] | null): void;
+  range(index: number, range: LegendRange | null): void;
 }
 
 /** What may be chosen on a legend: its entries (`selectable`) or a range of its values. */
@@ -55,7 +55,9 @@ export class LegendBox {
       const box = el("div", lg.kind === "number" ? "atr-legend-group" : "atr-legend-group atr-legend-cat");
       box.append(el("span", "atr-legend-title", lg.title));
       if (lg.kind === "number") {
-        box.append(...this.gradient(lg, index, picks.ranged(index), act));
+        const scale = el("span", "atr-legend-scale"); // the gradient and its ends: one piece
+        scale.append(...this.gradient(lg, index, picks.ranged(index), act));
+        box.append(scale);
         this.el.append(box);
         return;
       }
@@ -113,7 +115,11 @@ export class LegendBox {
       const lg = this.legends[index];
       const mine = legend?.index === index;
       let on = mine && legend!.levels.includes(level);
-      if (mine && legend!.range && lg?.breaks) on = lg.breaks[level] < legend!.range[1] && lg.breaks[level + 1] > legend!.range[0];
+      if (mine && legend!.range && lg?.breaks) {
+        const [a, b] = legendRange(legend!.range);
+        const [lo, hi] = legendRange(binRange(lg, level));
+        on = lo < b && hi > a;
+      }
       const chosen = mine && chooses(legend);
       item.classList.toggle("atr-legend-on", on);
       item.classList.toggle("atr-legend-off", chosen && !on);
@@ -124,25 +130,26 @@ export class LegendBox {
   }
 
   /** A range of a gradient's values, shown on it (null: none). */
-  showRange(index: number, range: [number, number] | null): void {
+  showRange(index: number, range: LegendRange | null): void {
     for (const g of this.gradients) {
       if (g.index !== index) continue;
       if (!range || !(g.hi > g.lo)) {
         g.window.style.display = "none";
         continue;
       }
-      const [a, b] = [Math.min(...range), Math.max(...range)].map((v) => Math.max(0, Math.min(1, (v - g.lo) / (g.hi - g.lo))));
+      const [a, b] = legendRange(range).map((v) => Math.max(0, Math.min(1, (v - g.lo) / (g.hi - g.lo))));
       Object.assign(g.window.style, { display: "block", left: `${a * 100}%`, width: `${(b - a) * 100}%` });
     }
   }
 
   /** A number colour's gradient, between its ends; dragging on it selects a range of its
-   * values (a click clears it). */
+   * values (a click clears it): to an end that is a limit, also those beyond it. */
   private gradient(lg: LegendSpec, index: number, ranged: boolean, act: LegendActions): HTMLElement[] {
     const bar = el("span", "atr-gradient");
     bar.style.background = `linear-gradient(to right, ${lg.colors.join(", ")})`;
     const end = lg.format ? numberFormat(lg.format) : fmt;
-    const parts = [el("span", "atr-legend-item", end(lg.lo ?? 0)), bar, el("span", "atr-legend-item", end(lg.hi ?? 1))];
+    const [below, above] = lg.open ?? [false, false];
+    const parts = [el("span", "atr-legend-item", (below ? "≤ " : "") + end(lg.lo ?? 0)), bar, el("span", "atr-legend-item", (above ? "≥ " : "") + end(lg.hi ?? 1))];
     const lo = lg.lo ?? 0;
     const hi = lg.hi ?? 1;
     const window_ = el("span", "atr-gradient-window");
@@ -174,8 +181,10 @@ export class LegendBox {
       if (from === null) return;
       const start = from;
       from = null;
-      const range: [number, number] | null = moved && e.type === "pointerup" ? ([start, valueAt(e.clientX)].sort((a, c) => a - c) as [number, number]) : null;
-      act.range(index, range && range[1] > range[0] ? range : null);
+      const [a, b] = [start, valueAt(e.clientX)].sort((p, q) => p - q);
+      const near = (2 / Math.max(1, bar.getBoundingClientRect().width)) * (hi - lo); // 2 px from an end: at it
+      const range: LegendRange = [below && a <= lo + near ? null : a, above && b >= hi - near ? null : b];
+      act.range(index, moved && e.type === "pointerup" && b > a ? range : null);
     };
     bar.addEventListener("pointerup", done);
     bar.addEventListener("pointercancel", done);
