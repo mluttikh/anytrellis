@@ -231,6 +231,13 @@ def figures(out: Path) -> None:
     alone = Trellis(cars, title="All").points(x="horsepower", y="mpg")
     shared = concat(light, heavy, share_x=True, share_y=True)
     concat(shared, alone, widths=[2, 1]).save_html(out / "concat-shared.html")
+    # colours shared (concat-colors.html): origins that differ, and mpg's range, one legend each
+    west, east = (Trellis(cars.filter(pl.col("origin") != o), title=f"Without {o}").points(
+        x="weight", y="mpg", color="origin") for o in ("Japan", "Europe"))  # fmt: skip
+    low, high = (Trellis(cars.filter(keep)).points(x="weight", y="horsepower", color="mpg")
+                 for keep in (pl.col("mpg") < 25, pl.col("mpg") >= 20))  # fmt: skip
+    concat(west, east, low, high, cols=2, share_color=True, legend="collect").save_html(
+        out / "concat-colors.html")  # fmt: skip
 
 
 def keyboard(out: Path) -> None:

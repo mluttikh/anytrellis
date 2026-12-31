@@ -161,7 +161,7 @@ from anytrellis.theme import Theme, theme_of
 from anytrellis.transforms import SCALES, TRANSFORMS, forward, inverse, on_scale_expr, scalar
 
 if TYPE_CHECKING:
-    from anytrellis.compose import Concat, Shared
+    from anytrellis.compose import ColorJoin, Concat, Shared, SharedColors
     from anytrellis.widget import TrellisWidget
 
 SPEC_VERSION = 1
@@ -523,12 +523,15 @@ class Trellis:
         self._join_keys: dict[str, str] = {}
         """The names of the ranges in ``_joined``, which the plots sharing one zoom by
         together in the browser (the spec's axis ``joined``)."""
-        self._sharing: dict[str, Shared] = {}
-        """The plots it shares an axis's range with, in the figure last shown or saved."""
+        self._sharing: dict[str, Shared | SharedColors] = {}
+        """The plots it shares an axis's range with, or its colours (``"color"``), in the
+        figure last shown or saved."""
         self._own: dict[str, Range] = {}
         """Its range on each axis over every panel, as last built (before ``_joined``)."""
         self._looked: dict[str, dict[str, Any]] = {}
         """Each shared axis's settings as last given it in a figure (``_axis_look``)."""
+        self._joined_colors: dict[str, ColorJoin] = {}
+        """A figure's scale for each colour column it shares (``compose.SharedColors``)."""
         self._formats: dict[str, str] = {}
         self._notes: list[dict[str, Any]] = []
         """``annotate()``'s notes, as given."""
@@ -2183,17 +2186,19 @@ class Trellis:
                 self._formats["color"] = format
         return self._changed()
 
-    def _color_format(self) -> Callable[[float], str] | None:
-        spec = self._formats.get("color")
-        return number_format(spec) if spec else None
+    def _color_format(self, name: str) -> str | None:
+        """How the legend of number column ``name`` writes its values: as given, else as the
+        figure sharing the colours has it."""
+        join = self._joined_colors.get(name)
+        return self._formats.get("color") or (join.format if join is not None else None)
 
     def _legends(self, colors: _ColorScales) -> list[dict[str, Any]]:
         """The legends: a colour column's each (with its shapes and dashes, when the same
         column draws them), then the other shape, dash and size columns'. Each with its
         column's name (``select(color=...)``) and its title as shown."""
-        shown = colors.legends(self._color_format())
+        shown = colors.legends(self._color_format)
         out = [{**lg, "name": lg["title"], "title": self._legend_title(i, lg["title"]),
-                **({"format": self._formats.get("color")} if lg["kind"] == "number" else {})}
+                **({"format": self._color_format(lg["title"])} if lg["kind"] == "number" else {})}
                for i, lg in enumerate(shown)]  # fmt: skip
         for lg in out:  # its levels name the lines at their ends: no legend
             users = [lr for lr in self._layers if lr.color == lg["name"]]
@@ -2214,6 +2219,11 @@ class Trellis:
 
     def _legend_title(self, index: int, name: str) -> str:
         """A legend's title: given with ``legend(title=)``, else its column's label."""
+        own = self._own_legend_title(index, name)
+        join = self._joined_colors.get(name)
+        return own if join is None or own != name else join.title  # none given: the figure's
+
+    def _own_legend_title(self, index: int, name: str) -> str:
         given = self._legend["title"]
         if isinstance(given, str) and index == 0:
             return given
@@ -4734,8 +4744,12 @@ class Trellis:
                                  "neither axis holds categories (as_category() makes a "
                                  "number column one)")  # fmt: skip
         colors = _ColorScales(shown, lambda lr: table_of(id(lr)), self._palette(), given,
-                              self._named_colors, self._number_scale)  # fmt: skip
+                              self._named_colors, self._number_scale,
+                              self._joined_colors)  # fmt: skip
         colors.channels = Channels(shown, lambda lr: table_of(id(lr)), given, _reorder)
+        for scale in (colors.channels.shapes, colors.channels.dashes):  # as its colours
+            scale.update({n: colors.levels[n] for n in colors.joined
+                          if n in scale and n in colors.levels})  # fmt: skip
         extents = {"x": Extent.empty(npanels), "y": Extent.empty(npanels)}
         plain = [lr for lr in marks if lr.mark not in SUMMARIES]
         bars_step = step_of([axis_values(table_of(id(lr)).column(lr.x), x_levels)  # ty: ignore[invalid-argument-type]
@@ -5930,6 +5944,14 @@ def _color_limits(value: Any) -> tuple[float | None, float | None] | None:
     return lo, hi
 
 
+class Own(NamedTuple):
+    """A plot's own colour columns: each one's categories, or its lowest and highest value
+    (before ``colormap(limits=)``)."""
+
+    levels: dict[str, tuple[str, ...]]
+    ranges: dict[str, tuple[float, float]]
+
+
 class _ColorScales:
     """The colour scales of the layers' colour columns, shared by column name."""
 
@@ -5941,6 +5963,7 @@ class _ColorScales:
         given: dict[str, tuple[str, ...]],
         named: dict[str, str] | None = None,
         numbers: NumberScale | None = None,
+        joined: dict[str, ColorJoin] | None = None,
     ) -> None:
         self.palette = palette
         self.named = named or {}
@@ -5948,7 +5971,13 @@ class _ColorScales:
         self.numbers = numbers or NumberScale()
         self.channels: Channels | None = None
         """The shape, dash and size columns' scales."""
-        values: dict[str, list[np.ndarray]] = {}
+        self.kinds: dict[str, str] = {}
+        """Each colour column's kind (``Column.kind``)."""
+        self.unread: set[str] = set()
+        """Number columns whose values are not all read (``load="pages"``)."""
+        self.values: dict[str, list[np.ndarray]] = {}
+        """Each number column's finite values, a layer each (a quantile scale's)."""
+        values = self.values
         self.levels: dict[str, list[str]] = {}
         self.ranges: dict[str, tuple[float, float]] = {}
         self.order: list[str] = []
@@ -5962,6 +5991,7 @@ class _ColorScales:
             column = table.column(name)
             if name not in self.order:
                 self.order.append(name)
+            self.kinds[name] = column.kind
             if column.kind == "category":
                 if layer.colors:
                     self.fixed.setdefault(name, {}).update(
@@ -5978,6 +6008,7 @@ class _ColorScales:
                 if self.numbers.scale == "quantile":
                     raise ValueError("colormap(scale='quantile') needs every row's value; with "
                                      "load='pages' use scale='binned'")  # fmt: skip
+                self.unread.add(name)
                 lo, hi = self.ranges.get(name, (np.inf, -np.inf))
                 self.ranges[name] = (min(lo, whole[0]), max(hi, whole[1]))
             else:
@@ -5989,6 +6020,8 @@ class _ColorScales:
         # a legend each: numbers with no values have none
         self.order = [n for n in self.order if n in self.levels or n in self.ranges]
         self.colored = bool(self.order)
+        self.own = Own({n: tuple(v) for n, v in self.levels.items()}, dict(self.ranges))
+        """Its columns' categories and ranges, before a figure's."""
         if self.numbers.limits is not None:
             if len(self.ranges) > 1:
                 raise ValueError(
@@ -6002,11 +6035,25 @@ class _ColorScales:
                                       else None)
             for name, (lo, hi) in self.ranges.items()
         }  # fmt: skip
+        self.joined = {n: j for n, j in (joined or {}).items() if self.kinds.get(n) == j.kind}
+        """The scales a figure shares among its plots, in place of its own."""
+        for name, join in self.joined.items():
+            if name in self.levels:
+                own = self.levels[name]  # (changed since: any the figure hasn't yet, last)
+                self.levels[name] = [*join.levels, *(v for v in own if v not in join.levels)]
+            elif name in self.ranges:
+                self.ranges[name] = join.range
+                self.breaks[name] = None if join.breaks is None else list(join.breaks)
+
+    def scale_of(self, name: str) -> NumberScale:
+        """How a number column takes its colours: the figure's way, or the plot's."""
+        join = self.joined.get(name)
+        return self.numbers if join is None else join.numbers
 
     def paint(self, name: str, values: np.ndarray) -> np.ndarray:
         """A number column's values as RGBA bytes on its colour scale."""
         lo, hi = self.ranges.get(name, (0.0, 1.0))
-        return self.numbers.rgba(values, lo, hi, self.breaks.get(name))
+        return self.scale_of(name).rgba(values, lo, hi, self.breaks.get(name))
 
     def key(self) -> tuple[Any, ...]:
         """What the colours are made from: the same key, the same colours."""
@@ -6015,29 +6062,34 @@ class _ColorScales:
                 tuple((k, tuple(v.items())) for k, v in self.fixed.items()),
                 tuple(self.named.items()), self.numbers,
                 tuple((k, tuple(v or ())) for k, v in self.breaks.items()),
+                tuple(self.joined.items()),
                 None if self.channels is None else self.channels.key())  # fmt: skip
 
     def colors(self, name: str) -> list[str]:
         """A category column's colours, a level each: a layer's own (a horizon's bands),
         the one ``palette={...}`` gives it, or the palette's next, cycling (without the
-        colours given to categories)."""
+        colours given to categories). Shared in a figure: the figure's palettes."""
         levels = self.levels[name]
         fixed = self.fixed.get(name, {})
-        given = set(self.named.values())
-        palette = [c for c in self.palette if c not in given] or self.palette
+        join = self.joined.get(name)
+        named = self.named if join is None else dict(join.named)
+        whole = self.palette if join is None else list(join.palette)
+        given = set(named.values())
+        palette = [c for c in whole if c not in given] or whole
         out, k = [], 0
         for level in levels:
             if level in fixed:
                 out.append(fixed[level])
-            elif level in self.named:
-                out.append(self.named[level])
+            elif level in named:
+                out.append(named[level])
             else:
                 out.append(palette[k % len(palette)])
                 k += 1
         return out
 
-    def legends(self, fmt: Callable[[float], str] | None = None) -> list[dict[str, Any]]:
-        """A legend per colour column; ``fmt``: a stepped scale's ranges (``format(color=)``)."""
+    def legends(self, format_of: Callable[[str], str | None]) -> list[dict[str, Any]]:
+        """A legend per colour column; ``format_of``: how a column's stepped scale writes its
+        ranges (``legend(format=)``)."""
         out: list[dict[str, Any]] = []
         for name in self.order:
             if name in self.levels:
@@ -6045,7 +6097,9 @@ class _ColorScales:
                             "colors": self.colors(name)})  # fmt: skip
             elif name in self.ranges:
                 lo, hi = self.ranges[name]
-                look = self.numbers.legend(lo, hi, self.breaks.get(name), fmt)
+                spec = format_of(name)
+                fmt = number_format(spec) if spec else None
+                look = self.scale_of(name).legend(lo, hi, self.breaks.get(name), fmt)
                 out.append({"title": name, **look, "lo": float(lo), "hi": float(hi)})
         return out
 
