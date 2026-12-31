@@ -274,6 +274,60 @@ def test_plots_with_the_same_limits_share_a_legend() -> None:
     assert legends(limits=(-2, 2)) == 1
 
 
+# ---- a binned scale around a midpoint (decision 0040) ------------------------------------------
+
+
+def side(color: str) -> str:
+    """Which side of RdBu_r a colour is on."""
+    r, b = int(color[1:3], 16), int(color[5:7], 16)
+    return "middle" if abs(r - b) < 3 else "above" if r > b else "below"
+
+
+@pytest.mark.parametrize("midpoint", [0, 0.25, -0.3])
+def test_bins_are_coloured_by_their_side_of_the_midpoint(midpoint) -> None:
+    # an outlier far on one side: the colours still say which side a value is on
+    t = deviations(9.0, scale="binned", bins=8, midpoint=midpoint)
+    lg = legend(t)
+    assert midpoint in lg["breaks"]
+    for color, a, b in zip(lg["colors"], lg["breaks"], lg["breaks"][1:], strict=False):
+        assert side(color) == ("above" if a >= midpoint else "below"), (a, b)
+    for v in (-1.0, -0.4, 0.0, 0.5, 1.0, 9.0):
+        assert side(colour(t, v)) == ("above" if v >= midpoint else "below")
+
+
+def test_a_binned_midpoint_is_as_deep_on_both_sides() -> None:
+    s = NumberScale(scale="binned", midpoint=0)
+    t = s.positions(np.array([-0.5, 0.5, 3.5]), -1, 4, [-1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
+    assert t.tolist() == [0.4375, 0.5625, 0.9375]
+    # even limits: the colours as spread over the bins
+    even = NumberScale("RdBu_r", scale="binned", bins=8, limits=(-2, 2))
+    around = NumberScale(scale="binned", bins=8, limits=(-2, 2), midpoint=0)
+    v = np.linspace(-3, 3, 50)
+    breaks = even.breaks(-2, 2, None)
+    assert np.allclose(even.positions(v, -2, 2, breaks), around.positions(v, -2, 2, breaks))
+
+
+def test_a_bin_across_the_midpoint_is_the_middle_colour() -> None:
+    lg = legend(deviations(scale="binned", bins=5, limits=(-1, 3), midpoint=0))
+    assert [side(c) for c in lg["colors"]] == ["below", "middle", "above", "above", "above"]
+
+
+def test_bins_without_a_midpoint_are_as_they_were() -> None:
+    lg = legend(deviations(scale="binned", bins=4))
+    ends = NumberScale("viridis", scale="binned").rgba(np.array([-1.0, 1.0]), -1, 1, lg["breaks"])
+    assert [lg["colors"][0], lg["colors"][-1]] == [hex_of(c) for c in ends]
+    t = deviations(scale="binned", midpoint=0)
+    assert t._number_scale.colors == COLORMAPS["RdBu_r"]
+    assert t.colormap(midpoint="auto")._number_scale.colors == COLORMAPS["viridis"]
+
+
+@pytest.mark.parametrize("value", [-0.5, 0.0, 3.0])
+def test_one_value_is_still_on_its_side_of_the_midpoint(value) -> None:
+    t = Trellis(pl.DataFrame({"x": [1, 2], "dev": [value, value]}))
+    t.points(x="x", y="dev", color="dev").colormap(scale="binned", midpoint=0)
+    assert side(colour(t, value)) == ("above" if value >= 0 else "below")
+
+
 # ---- category palettes ------------------------------------------------------------------------
 
 

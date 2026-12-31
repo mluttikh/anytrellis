@@ -38,7 +38,5 @@ the data.
 ## Known limits
 
 - No limits per column, for a plot with several number colours.
-- `midpoint=` doesn't reach a binned scale: its colours are spread evenly over the bins, so a
-  diverging colormap is centred only between limits as far on both sides.
 - Points drawn as cells take the colour of their mean: a lone value outside may not show
   until zoomed in.

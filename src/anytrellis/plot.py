@@ -4425,7 +4425,7 @@ class Trellis:
 
     @recorded
     def colormap(self, colormap: str | Sequence[str] | None = None, *, scale: str | None = None,
-                 midpoint: float | None = None, bins: int | None = None,
+                 midpoint: float | str | None = None, bins: int | None = None,
                  limits: tuple[float | None, float | None] | str | None = None,
                  ) -> Self:  # fmt: skip
         """How number colour columns take their colours.
@@ -4434,6 +4434,7 @@ class Trellis:
         t.colormap("cividis")                              # another colormap
         t.colormap(scale="diverging", midpoint=0)          # change from zero: RdBu, red high
         t.colormap("Blues", scale="binned", bins=6)        # about six steps of round width
+        t.colormap(scale="binned", midpoint=0)             # steps either side of zero
         t.colormap(scale="quantile", bins=4)               # four steps, as many values each
         t.colormap(scale="diverging", limits=(-2, 2))      # the same colours in every plot
         ```
@@ -4447,7 +4448,10 @@ class Trellis:
                 middle at it (default colormap: ``"RdBu_r"``); ``"binned"``: steps of
                 round width, a colour each, read back from the legend's ranges;
                 ``"quantile"``: steps holding as many values each.
-            midpoint: The value a diverging scale centres on (default 0).
+            midpoint: The value a diverging scale centres on (default 0). Given, a binned
+                scale centres on it too: steps from it, both sides equally deep (default
+                colormap: ``"RdBu_r"``); a linear or quantile scale has none. ``"auto"``:
+                as if not given.
             bins: About how many steps a binned scale has, and how many a quantile one
                 has (2 to 20, default 5). A binned scale with both ``limits`` has exactly
                 this many, of even width.
@@ -4462,7 +4466,8 @@ class Trellis:
             colormap=old.colormap if colormap is None else
             (colormap if isinstance(colormap, str) else tuple(colormap)),
             scale=old.scale if scale is None else scale,
-            midpoint=old.midpoint if midpoint is None else float(midpoint),
+            midpoint=old.midpoint if midpoint is None else
+            (None if midpoint == "auto" else float(midpoint)),
             bins=old.bins if bins is None else bins,
             limits=old.limits if limits is None else _color_limits(limits),
         )  # fmt: skip

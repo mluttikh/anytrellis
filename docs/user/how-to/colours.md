@@ -155,9 +155,8 @@ it; from Python, that is `select(color=(10, None))`. Tooltips show the values as
 - Either end may be `None`, for the data's own: `limits=(0, None)`. `limits="auto"` goes
   back to the data's range.
 - With `scale="binned"` and both limits, there are exactly `bins=` steps of even width
-  between them. Any `midpoint=` is only for a diverging scale: for steps that diverge from
-  zero, give limits as far on both sides of it and a diverging colormap:
-  `colormap("RdBu_r", scale="binned", bins=8, limits=(-2, 2))`.
+  between them. Add `midpoint=0` to colour them by their side of zero; a step with the
+  midpoint inside it takes the middle colour.
 - The limits hold for one number colour column. A plot with several refuses them, as does
   a quantile scale, whose steps come from the values.
 - Plots with the same limits and colour column share one legend in
@@ -168,6 +167,24 @@ it; from Python, that is `select(color=(10, None))`. Tooltips show the values as
     A panel of more than 100,000 points is drawn as cells, each in the colour of the mean of
     its points, so a single value outside the limits may not show until you zoom in. See
     [Large data](large.md).
+
+### Steps around a midpoint
+
+A binned scale spreads its colours over its steps, lowest to highest, whatever the
+colormap: with `"RdBu_r"` alone, the light middle is halfway along the data, not at zero.
+Give `midpoint=` and the steps start from it, those above in one hue, those below in the
+other, both sides equally deep:
+
+```python exec="on" source="above" session="colours" html="true"
+plot = Trellis(change, wrap="year", cols=4, panel_height=120,
+               subtitle="Life expectancy above and below the average, in steps")
+plot.points(x="fertility", y="life_expect", color="gap", size=5, tooltip=["country"])
+plot.colormap(scale="binned", bins=8, midpoint=0)
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+`midpoint="auto"` takes it away. A linear or a quantile scale has no midpoint.
 
 With a database (`load="pages"`), only a binned scale works: a quantile one needs every
 row's value.
