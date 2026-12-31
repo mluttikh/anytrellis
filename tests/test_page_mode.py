@@ -190,6 +190,15 @@ def test_selected_by_a_range_of_a_number_colour(kind: str) -> None:
     assert paged.selection == eager.selection
 
 
+@pytest.mark.parametrize("kind", list(LAZY))
+def test_selected_past_a_limit_of_a_number_colour(kind: str) -> None:
+    paged, eager = plots(kind, "points", x="t")
+    for p in (paged, eager):
+        p.colormap(limits=(0, 2)).select(color=(1.0, None))
+    assert rows_of(paged.selected()) == len(eager.selected()) > 0
+    assert paged.selection == eager.selection
+
+
 def test_selected_by_a_time_range_and_a_category_axis() -> None:
     paged, eager = plots("duckdb", "points", x="time")
     for p in (paged, eager):

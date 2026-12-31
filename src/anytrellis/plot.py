@@ -137,6 +137,7 @@ from anytrellis.selection import (
     Brush,
     grow,
     in_polygon,
+    legend_range,
     link_keys,
     range_in,
     range_out,
@@ -3423,7 +3424,8 @@ class Trellis:
         lasso draws it. ``at``: the marks at these points ``[(x, y), ...]``, as clicking
         them does (in ``panel``, or in every panel). ``color``: only the marks of these
         colours, as clicking legend entries does (a number colour: a range of it, ``(low,
-        high)``, as dragging on its legend does). ``select()`` clears the selection.
+        high)``, as dragging on its legend does; an end None: no end). ``select()`` clears the
+        selection.
 
         ```python
         t.select(x=("2026-03-05", "2026-03-08"))   # a time axis: dates, datetimes
@@ -3500,7 +3502,8 @@ class Trellis:
         """The selection (made here or in the browser): ``{"x": ..., "y": ..., "color": ...,
         "panel": ...}``, each axis a ``(low, high)`` range (times as ``datetime64``; a
         category axis: the categories in it) or None for any, the colours chosen in the
-        legend (a list of categories; a number colour: a ``(low, high)`` range) or None for
+        legend (a list of categories; a number colour: a ``(low, high)`` range, an end
+        infinite when it takes in all beyond ``colormap(limits=)``) or None for
         any, and the panel it was drawn in (a linked plot) or None for all; None when
         nothing is selected."""
         brush = self._current_selection()
@@ -3631,7 +3634,9 @@ class Trellis:
             if user.color != name or name not in whole or whole.kind(name) != want:
                 where = never(named[0])
             elif isinstance(chosen, tuple):
-                where = where & within(whole, name, chosen[0], chosen[1], "number")
+                # no high end: still not NaN, which databases order above every number
+                high = min(chosen[1], float(np.finfo(np.float64).max))
+                where = where & within(whole, name, chosen[0], high, "number")
             else:
                 where = where & among_labels(whole, name, chosen)
         if not self._link:
@@ -3889,19 +3894,22 @@ class Trellis:
 
     def _legend_in(self, color: Any) -> dict[str, Any] | None:
         """``select(color=...)``: the category legend with these levels, and their indices;
-        a ``(low, high)`` of numbers: the number legend, and the range."""
+        a ``(low, high)`` of numbers (an end None or infinite: none): the number legend, and
+        the range."""
         if color is None:
             return None
         legends = self._scene()[0]["legends"]
         if (
             isinstance(color, tuple)
             and len(color) == 2
-            and all(isinstance(v, int | float) and not isinstance(v, bool) for v in color)
-        ):
+            and all(v is None or (isinstance(v, int | float) and not isinstance(v, bool))
+                    for v in color)
+            and color != (None, None)
+        ):  # fmt: skip
             for index, lg in enumerate(legends):  # fmt: skip
                 if lg["kind"] in ("number", "bins"):
-                    lo, hi = sorted(float(v) for v in color)
-                    return {"index": index, "levels": [], "range": [lo, hi]}
+                    ends = [v if np.isfinite(v) else None for v in legend_range(color)]
+                    return {"index": index, "levels": [], "range": ends}
             raise ValueError("select(color=(low, high)) needs a number colour column (a "
                              "gradient legend)")  # fmt: skip
         wanted = [str(c) for c in ([color] if isinstance(color, str) else list(color))]
@@ -3927,8 +3935,7 @@ class Trellis:
             return None
         name = legends[index].get("name", legends[index]["title"])
         if legend.get("range") and legends[index]["kind"] in ("number", "bins"):
-            lo, hi = sorted(float(v) for v in legend["range"])
-            return name, (lo, hi)
+            return name, legend_range(legend["range"])
         if not legend.get("levels") or legends[index]["kind"] != "category":
             return None
         labels = legends[index]["labels"]
@@ -4418,7 +4425,9 @@ class Trellis:
 
     @recorded
     def colormap(self, colormap: str | Sequence[str] | None = None, *, scale: str | None = None,
-                 midpoint: float | None = None, bins: int | None = None) -> Self:  # fmt: skip
+                 midpoint: float | None = None, bins: int | None = None,
+                 limits: tuple[float | None, float | None] | str | None = None,
+                 ) -> Self:  # fmt: skip
         """How number colour columns take their colours.
 
         ```python
@@ -4426,6 +4435,7 @@ class Trellis:
         t.colormap(scale="diverging", midpoint=0)          # change from zero: RdBu, red high
         t.colormap("Blues", scale="binned", bins=6)        # about six steps of round width
         t.colormap(scale="quantile", bins=4)               # four steps, as many values each
+        t.colormap(scale="diverging", limits=(-2, 2))      # the same colours in every plot
         ```
 
         Args:
@@ -4439,7 +4449,13 @@ class Trellis:
                 ``"quantile"``: steps holding as many values each.
             midpoint: The value a diverging scale centres on (default 0).
             bins: About how many steps a binned scale has, and how many a quantile one
-                has (2 to 20, default 5).
+                has (2 to 20, default 5). A binned scale with both ``limits`` has exactly
+                this many, of even width.
+            limits: The values at the scale's two ends, ``(low, high)``, in place of the
+                data's lowest and highest; either None for the data's own. Values outside
+                take the end colours, and the legend marks those ends (``≤ -2``, ``≥ 2``).
+                For a plot with one number colour column, and not a quantile scale.
+                ``"auto"``: the data's range again.
         """
         old = self._number_scale
         self._number_scale = NumberScale(
@@ -4448,6 +4464,7 @@ class Trellis:
             scale=old.scale if scale is None else scale,
             midpoint=old.midpoint if midpoint is None else float(midpoint),
             bins=old.bins if bins is None else bins,
+            limits=old.limits if limits is None else _color_limits(limits),
         )  # fmt: skip
         return self._changed()
 
@@ -5889,6 +5906,25 @@ def _axis_spec(
             "reverse": reverse}  # fmt: skip
 
 
+def _color_limits(value: Any) -> tuple[float | None, float | None] | None:
+    """``colormap(limits=)``: ``(low, high)``, either end None; ``"auto"`` or ``(None,
+    None)``: the data's range (None)."""
+    if isinstance(value, str) and value == "auto":
+        return None
+    if isinstance(value, str) or not isinstance(value, Sequence) or len(value) != 2:
+        raise ValueError(f"colormap(limits=...) is (low, high), either end None; got {value!r}")
+    for v in value:
+        number = isinstance(v, int | float | np.number) and not isinstance(v, bool)
+        if v is not None and not (number and np.isfinite(v)):
+            raise ValueError(f"colormap(limits=...): each end is a number or None, got {value!r}")
+    lo, hi = (None if v is None else float(v) for v in value)
+    if lo is None and hi is None:
+        return None
+    if lo is not None and hi is not None and not lo < hi:
+        raise ValueError(f"colormap(limits=...): low must be under high, got {value!r}")
+    return lo, hi
+
+
 class _ColorScales:
     """The colour scales of the layers' colour columns, shared by column name."""
 
@@ -5930,6 +5966,9 @@ class _ColorScales:
                 seen.extend(
                     v for v in _reorder(list(column.levels), given.get(name)) if v not in seen
                 )
+            elif self.numbers.limits is not None and column.kind != "number":
+                raise ValueError(f"colormap(limits=...) is for a column of numbers; {name!r} "
+                                 "holds times")  # fmt: skip
             elif (whole := table.span(name)) is not None:  # load="pages": of every row
                 if self.numbers.scale == "quantile":
                     raise ValueError("colormap(scale='quantile') needs every row's value; with "
@@ -5945,6 +5984,14 @@ class _ColorScales:
         # a legend each: numbers with no values have none
         self.order = [n for n in self.order if n in self.levels or n in self.ranges]
         self.colored = bool(self.order)
+        if self.numbers.limits is not None:
+            if len(self.ranges) > 1:
+                raise ValueError(
+                    "colormap(limits=...) is one range, for one number colour column; this "
+                    f"plot has {', '.join(map(repr, self.ranges))}. Draw them in a plot each "
+                    "(concat), or take the limits away: colormap(limits='auto')"
+                )
+            self.ranges = {n: self.numbers.span(*map(float, r)) for n, r in self.ranges.items()}
         self.breaks: dict[str, list[float] | None] = {
             name: self.numbers.breaks(lo, hi, np.concatenate(values[name]) if name in values
                                       else None)

@@ -133,6 +133,42 @@ plot
 print(plot._embed_html())  # markdown-exec: hide
 ```
 
+### Hold the colours to a range
+
+By default, the scale runs from the data's lowest value to its highest, so one outlier
+changes every colour, and two plots of different data can't be compared by colour.
+`limits=` sets the values at its two ends:
+
+```python exec="on" source="above" session="colours" html="true"
+plot = Trellis(change, wrap="year", cols=4, panel_height=120,
+               subtitle="Life expectancy, held to 20 years above and below the average")
+plot.points(x="fertility", y="life_expect", color="gap", size=5, tooltip=["country"])
+plot.colormap(scale="diverging", limits=(-20, 20))
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+Values outside take the end colours, and the legend marks the ends that stand for them
+(`≤ -20`, `≥ 20`). Dragging on the gradient to such an end also selects the values beyond
+it; from Python, that is `select(color=(10, None))`. Tooltips show the values as they are.
+
+- Either end may be `None`, for the data's own: `limits=(0, None)`. `limits="auto"` goes
+  back to the data's range.
+- With `scale="binned"` and both limits, there are exactly `bins=` steps of even width
+  between them. Any `midpoint=` is only for a diverging scale: for steps that diverge from
+  zero, give limits as far on both sides of it and a diverging colormap:
+  `colormap("RdBu_r", scale="binned", bins=8, limits=(-2, 2))`.
+- The limits hold for one number colour column. A plot with several refuses them, as does
+  a quantile scale, whose steps come from the values.
+- Plots with the same limits and colour column share one legend in
+  `concat(..., legend="collect")`.
+
+!!! note "Looking for values out of range"
+
+    A panel of more than 100,000 points is drawn as cells, each in the colour of the mean of
+    its points, so a single value outside the limits may not show until you zoom in. See
+    [Large data](large.md).
+
 With a database (`load="pages"`), only a binned scale works: a quantile one needs every
 row's value.
 

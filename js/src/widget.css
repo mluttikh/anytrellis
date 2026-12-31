@@ -127,7 +127,8 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   padding: 2px 8px 6px;
   color: var(--atr-muted);
 }
-.atr-legend-group {
+.atr-legend-group,
+.atr-legend-scale {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

@@ -254,6 +254,9 @@ export interface LegendSpec {
   colors: string[];
   lo?: number;
   hi?: number;
+  /** number, bins: whether its low and high end also stand for the values beyond them
+   * (`colormap(limits=)`); absent: neither. */
+  open?: [boolean, boolean];
   /** bins: the edges of the ranges (one more than the labels). */
   breaks?: number[];
   /** A number legend's ends: a d3-format string. */

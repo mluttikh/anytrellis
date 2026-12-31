@@ -6,7 +6,7 @@
 // each. The legend has one state: what a plot chooses by itself (Escape, Python's select)
 // the legend shows and the other plots follow.
 import { LegendBox } from "./legendbox";
-import { type LegendChoice, toggleLegend } from "./selection";
+import { type LegendChoice, type LegendRange, toggleBin, toggleLegend } from "./selection";
 import type { LegendSpec } from "./types";
 
 /** What a plot tells its figure's legend, and lets it do. */
@@ -31,7 +31,7 @@ export interface LegendPlot {
 interface Chosen {
   key: string;
   levels: number[];
-  range?: [number, number] | null;
+  range?: LegendRange | null;
 }
 
 interface Hub {
@@ -207,14 +207,11 @@ export class FigureLegend {
           choose(hub, toChosen(index, toggleLegend(this.choice(), index, level, add)));
         },
         pickBin: (index, bin, add) => {
-          const breaks = legends[index]?.breaks;
-          if (!breaks) return;
+          if (!legends[index]?.breaks) return;
           hub.before = hub.chosen;
           const now = this.choice();
           const have = now?.index === index ? (now.range ?? null) : null;
-          let range: [number, number] | null = [breaks[bin], breaks[bin + 1]];
-          if (add && have) range = [Math.min(have[0], range[0]), Math.max(have[1], range[1])];
-          else if (have && have[0] === range[0] && have[1] === range[1]) range = null;
+          const range = toggleBin(have, legends[index], bin, add);
           choose(hub, range ? { key: keys[index], levels: [], range } : null);
         },
         isolate: (index, level) => {

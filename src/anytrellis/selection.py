@@ -222,6 +222,15 @@ def range_in(value: Any, kind: str, levels: list[str] | None, origin: float,
     return [min(lo, hi), max(lo, hi)]
 
 
+def legend_range(r: Sequence[float | None]) -> tuple[float, float]:
+    """A legend's range of values ``[low, high]``, an end None (past the scale's limits):
+    infinite (JSON has no infinity)."""
+    lo, hi = r
+    a = -np.inf if lo is None else float(lo)
+    b = np.inf if hi is None else float(hi)
+    return min(a, b), max(a, b)
+
+
 def range_out(r: list[float] | None, kind: str, levels: list[str] | None, origin: float) -> Any:
     """A range in axis units (relative) as Python values: times as datetime64, a category
     axis as the categories whose band centre is inside."""
