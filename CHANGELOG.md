@@ -24,6 +24,10 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- **`colormap(scale="binned", midpoint=)` ignored the midpoint**: with a diverging colormap
+  and more data on one side, values above it could take the colours of those below. The
+  steps now start from the midpoint, both sides equally deep, in `"RdBu_r"` by default.
+  Without a midpoint, a binned scale is as before; `midpoint="auto"` takes one away.
 - **A gradient legend short of room** put its high end on a line of its own; the gradient and
   its two ends now stay together, under the title.
 - **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and

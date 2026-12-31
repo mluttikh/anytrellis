@@ -202,13 +202,14 @@ class NumberScale:
 
     ``linear``: lowest to highest along the colormap. ``diverging``: both sides of
     ``midpoint`` equally deep, the middle colour at it. ``binned``: about ``bins`` steps of
-    round width, a colour each. ``quantile``: ``bins`` steps holding as many values each.
+    round width, a colour each; with a ``midpoint``, steps from it, coloured as a diverging
+    scale's. ``quantile``: ``bins`` steps holding as many values each.
     ``limits``: the scale's ends in place of the data's (either None: the data's); values
     outside take the end colours."""
 
     colormap: str | tuple[str, ...] | None = None
     scale: str = "linear"
-    midpoint: float = 0.0
+    midpoint: float | None = None
     bins: int = 5
     limits: tuple[float | None, float | None] | None = None
 
@@ -221,7 +222,7 @@ class NumberScale:
             or not 2 <= self.bins <= 20
         ):
             raise ValueError(f"bins must be a whole number from 2 to 20, got {self.bins!r}")
-        if not np.isfinite(self.midpoint):
+        if self.midpoint is not None and not np.isfinite(self.midpoint):
             raise ValueError(f"midpoint must be a number, got {self.midpoint!r}")
         if self.limits is not None and self.scale == "quantile":
             raise ValueError("a quantile scale's steps come from the values, so it takes no "
@@ -231,10 +232,19 @@ class NumberScale:
 
     @property
     def colors(self) -> list[str]:
-        """The colormap's colours (default: viridis; diverging, RdBu reversed: red high)."""
+        """The colormap's colours (default: viridis; around a midpoint, RdBu reversed: red
+        high)."""
         if self.colormap is None:
-            return colormap_of("RdBu_r" if self.scale == "diverging" else "viridis")
+            return colormap_of("viridis" if self.center is None else "RdBu_r")
         return colormap_of(self.colormap)
+
+    @property
+    def center(self) -> float | None:
+        """The value the colormap's middle is at: a diverging scale's midpoint (default 0),
+        a binned one's if given; None: the colormap runs from end to end."""
+        if self.scale == "diverging":
+            return self.midpoint or 0.0
+        return self.midpoint if self.scale == "binned" else None
 
     @property
     def open(self) -> tuple[bool, bool]:
@@ -257,7 +267,8 @@ class NumberScale:
     def breaks(self, lo: float, hi: float, values: np.ndarray | None) -> list[float] | None:
         """A stepped scale's bin edges, lowest first (others: None), over its ``span``. With
         limits its end is an edge: both given, ``bins`` even steps between them; one, steps
-        of round width from it."""
+        of round width from it. With a midpoint and no limits, round steps from the midpoint:
+        each bin on one side of it."""
         if self.scale == "binned" and self.limits is not None:
             below, above = self.open
             if below and above:
@@ -270,11 +281,15 @@ class NumberScale:
             edges[np.abs(edges) < step * 1e-9] = 0.0
             return edges.tolist()
         if self.scale == "binned":
-            if not hi > lo:
+            if not hi > lo and self.center is None:
                 return [lo, lo + 1.0]
-            step = _nice_step(hi - lo, self.bins)
-            first, last = np.floor(lo / step + 1e-9), np.ceil(hi / step - 1e-9)
-            return [float(k * step) for k in np.arange(first, max(last, first + 1) + 1)]
+            step = _nice_step(hi - lo, self.bins) if hi > lo else 1.0
+            zero = self.center or 0.0
+            first = np.floor((lo - zero) / step + 1e-9)
+            last = np.ceil((hi - zero) / step - 1e-9)
+            edges = zero + np.arange(first, max(last, first + 1) + 1) * step
+            edges[np.abs(edges) < step * 1e-9] = 0.0
+            return edges.tolist()
         if self.scale == "quantile":
             finite = np.asarray(values if values is not None else [], dtype=np.float64)
             finite = finite[np.isfinite(finite)]
@@ -291,13 +306,24 @@ class NumberScale:
         if breaks is not None:
             k = len(breaks) - 1
             i = np.clip(np.searchsorted(np.asarray(breaks[1:-1]), v, side="right"), 0, k - 1)
-            t = (i + 0.5) / k
-        elif self.scale == "diverging":
-            reach = max(abs(hi - self.midpoint), abs(lo - self.midpoint)) or 1.0
-            t = 0.5 + 0.5 * (v - self.midpoint) / reach
+            t = (i + 0.5) / k if self.center is None else self._around(breaks, self.center)[i]
+        elif self.center is not None:
+            reach = max(abs(hi - self.center), abs(lo - self.center)) or 1.0
+            t = 0.5 + 0.5 * (v - self.center) / reach
         else:
             t = (v - lo) / (hi - lo if hi > lo else 1.0)
         return np.where(np.isnan(v), np.nan, t)
+
+    @staticmethod
+    def _around(breaks: list[float], center: float) -> np.ndarray:
+        """Each bin's place along the colormap, its middle at ``center`` and both sides
+        equally deep; a bin with ``center`` inside it (limits can make one): the middle."""
+        edges = np.asarray(breaks, dtype=np.float64)
+        low, high = edges[:-1], edges[1:]
+        reach = max(abs(edges[0] - center), abs(edges[-1] - center))
+        t = 0.5 + 0.5 * ((low + high) / 2 - center) / reach
+        slack = (high - low) * 1e-9
+        return np.where((low < center - slack) & (high > center + slack), 0.5, t)
 
     def rgba(self, values: np.ndarray, lo: float, hi: float,
              breaks: list[float] | None) -> np.ndarray:  # fmt: skip

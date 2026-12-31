@@ -210,6 +210,7 @@ Trellis(cars, wrap="cylinders", palette={"USA": "#1f77b4", "Japan": "#d62728"}).
 t = Trellis(cars, wrap="origin").points(x="weight", y="mpg", color="horsepower")
 t.colormap("cividis")  # number colours: viridis, magma, Blues, RdBu, PuOr, "_r" reversed
 t.colormap(scale="diverging", midpoint=100)  # also "binned" and "quantile", bins=5
+t.colormap(scale="binned", midpoint=100)  # steps either side of it
 t.colormap(limits=(50, 200))  # the ends of the scale; values outside: the end colours
 t.legend("right", title="Power (hp)")  # "auto", "top", "bottom", "right", "none"
 t.select(color=(100, 150))  # a number colour's range: as dragging on its gradient
