@@ -4,6 +4,39 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
+## 0.13.0
+
+**A boolean column's groups are called `False` and `True`**, no longer `0` and `1`, as a
+colour, a facet, a shape, a dash or a `group=`. Change the code that names them:
+
+```python
+# 0.12
+Trellis(df, wrap="passed").order("passed", [1, 0])
+
+# now
+Trellis(df, wrap="passed").order("passed", [True, False])
+```
+
+The old form draws the panels in their usual order, with a warning. A boolean colour was a
+gradient from 0 to 1 and is now two colours, which `palette={False: "grey", True: "red"}`
+sets; for the gradient, make the column a number first. On axes, for sizes and in summaries
+booleans are still 0 and 1.
+
+**Opening a saved page** (`save_html()`) needs a browser from May 2023 or later, as its data
+is compressed. Pages saved before still open as they did.
+
+Nothing else needs changing. Some plots look different:
+
+- A binned colour scale with `midpoint=` has its steps from the midpoint, with as many
+  colours on each side; the midpoint was ignored.
+- A value on the edge of a step or a bin always counts in the one above. Some bars of a
+  histogram, and some colours of a binned scale, change by it.
+- `select(color=(low, high))` on a binned or quantile scale leaves out the values at `high`
+  when that is an edge between two steps.
+- An image of more columns than fit its `width=` is wider than asked, with a warning,
+  where its last columns were cut off.
+- `order()` with a level that the data hasn't on panels is no longer an error.
+
 ## 0.12.0
 
 Nothing needs changing. Two things look different:

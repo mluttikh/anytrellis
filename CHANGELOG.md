@@ -6,6 +6,8 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2027-01-01
+
 ### Added
 
 - **`colormap(limits=(low, high))`** holds a number colour's scale to a range, so an outlier
@@ -92,9 +94,6 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
-- The documentation of `axis(format=)` says how to cut trailing zeros (`".3g"` writes 0 as
-  `0.00`, `".3~g"` as `0`), with a table of what common formats write. Its example for 1k,
-  10k, 100k was wrong: that is `"~s"`, not `".2s"`.
 - **No value in the tooltip of a large saved heat map**: from 50,000 cells of tooltip text, a
   saved page showed only x and y. It now shows a number colour's value, for points and bars
   too.
@@ -141,6 +140,9 @@ All notable changes to anytrellis. The format follows
   GPU's canvas may have (from about 4,000 px high with WebGPU) drew its axes, but none or few
   of its marks. The canvas now has as many pixels as the GPU allows, and a taller plot is
   drawn less sharp.
+- The documentation of `axis(format=)` says how to cut trailing zeros (`".3g"` writes 0 as
+  `0.00`, `".3~g"` as `0`), with a table of what common formats write. Its example for 1k,
+  10k, 100k was wrong: that is `"~s"`, not `".2s"`.
 
 ## [0.12.0] - 2026-12-04
 
@@ -841,7 +843,8 @@ The first release.
 - `anytrellis.datasets.load`: six small example datasets, with their sources and licences
   in `datasets/SOURCES.md`; example notebooks for Jupyter and marimo.
 
-[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/mluttikh/anytrellis/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/mluttikh/anytrellis/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/mluttikh/anytrellis/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/mluttikh/anytrellis/compare/v0.9.0...v0.10.0
