@@ -41,6 +41,14 @@ All notable changes to anytrellis. The format follows
   and more data on one side, values above it could take the colours of those below. The
   steps now start from the midpoint, both sides equally deep, in `"RdBu_r"` by default.
   Without a midpoint, a binned scale is as before; `midpoint="auto"` takes one away.
+- **Values on the edge of a step could be counted in the step below**: of 0.1, 0.2 … 0.9 in
+  steps of 0.1, a binned colour scale gave 0.3, 0.6 and 0.7 the colour below, and a
+  histogram left bins empty beside ones twice as high. Edges are now the decimals they
+  read as, in memory and in a database's queries.
+- **Choosing a step of a binned or quantile colour scale** also chose the values on its
+  upper edge, which have the next step's colour. It no longer does, nor does
+  `select(color=(low, high))` when `high` is an edge between two steps. On a gradient both
+  ends count, as before.
 - **A plot closed in a notebook started drawing again**: letting its WebGL context go read as a
   lost one, so it made another renderer, and warned in the console.
 - **Tiles and bars vanished when positions differed by rounding**: with 0.3 in some rows and

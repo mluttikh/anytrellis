@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 
 from anytrellis.formats import number_format
+from anytrellis.steps import rounded, steps_between, steps_from
 
 TAB10 = [
     "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
@@ -193,7 +194,7 @@ def _nice_step(span: float, count: float) -> float:
     raw = span / count
     power = 10.0 ** np.floor(np.log10(raw))
     f = raw / power
-    return float((1 if f < 1.5 else 2 if f < 3.5 else 5 if f < 7.5 else 10) * power)
+    return rounded(float((1 if f < 1.5 else 2 if f < 3.5 else 5 if f < 7.5 else 10) * power))
 
 
 @dataclass(frozen=True)
@@ -272,14 +273,10 @@ class NumberScale:
         if self.scale == "binned" and self.limits is not None:
             below, above = self.open
             if below and above:
-                step = (hi - lo) / self.bins
-                edges = np.linspace(lo, hi, self.bins + 1)
-            else:
-                step = _nice_step(hi - lo, self.bins)
-                steps = np.arange(max(np.ceil((hi - lo) / step - 1e-9), 2) + 1) * step
-                edges = lo + steps if below else (hi - steps)[::-1]
-            edges[np.abs(edges) < step * 1e-9] = 0.0
-            return edges.tolist()
+                return steps_between(lo, hi, self.bins).tolist()
+            step = _nice_step(hi - lo, self.bins)
+            n = max(int(np.ceil((hi - lo) / step - 1e-9)), 2)
+            return (steps_from(lo, step, 0, n) if below else steps_from(hi, step, -n, 0)).tolist()
         if self.scale == "binned":
             if not hi > lo and self.center is None:
                 return [lo, lo + 1.0]
@@ -287,9 +284,7 @@ class NumberScale:
             zero = self.center or 0.0
             first = np.floor((lo - zero) / step + 1e-9)
             last = np.ceil((hi - zero) / step - 1e-9)
-            edges = zero + np.arange(first, max(last, first + 1) + 1) * step
-            edges[np.abs(edges) < step * 1e-9] = 0.0
-            return edges.tolist()
+            return steps_from(zero, step, int(first), int(max(last, first + 1))).tolist()
         if self.scale == "quantile":
             finite = np.asarray(values if values is not None else [], dtype=np.float64)
             finite = finite[np.isfinite(finite)]

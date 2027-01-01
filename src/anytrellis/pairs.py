@@ -21,6 +21,7 @@ from anytrellis.code import recorded_init
 from anytrellis.data import Column, Table
 from anytrellis.plot import Trellis, _text
 from anytrellis.stats import _kde
+from anytrellis.steps import steps_between
 from anytrellis.theme import Theme
 
 Diag = Literal["auto", "density", "hist"]
@@ -349,7 +350,7 @@ def _histograms(source: Table, names: list[str], by: str | None, bins: int) -> d
     for i, name in enumerate(names):
         v = source.column(name).values
         lo, hi = _span(v)
-        edges = np.linspace(lo, hi, bins + 1)
+        edges = steps_between(lo, hi, bins)
         counts = [np.histogram(v[rows], bins=edges)[0] for _, rows in groups]
         stacked = np.cumsum(counts, axis=0)
         scale = (hi - lo) / (stacked[-1].max() or 1)

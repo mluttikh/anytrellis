@@ -12,7 +12,7 @@ inside it by the even-odd rule, a bar or rect it overlaps. A click selects the m
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -229,6 +229,13 @@ def legend_range(r: Sequence[float | None]) -> tuple[float, float]:
     a = -np.inf if lo is None else float(lo)
     b = np.inf if hi is None else float(hi)
     return min(a, b), max(a, b)
+
+
+def ends_before(legend: Mapping[str, Any], r: Sequence[float | None]) -> bool:
+    """Whether a legend's range stops short of its high end: an edge between two steps of a
+    stepped scale, whose values have the colour of the step above (selection.ts)."""
+    lo, hi = legend_range(r)
+    return lo < hi and hi in (legend.get("breaks") or [])[1:-1]
 
 
 def range_out(r: list[float] | None, kind: str, levels: list[str] | None, origin: float) -> Any:

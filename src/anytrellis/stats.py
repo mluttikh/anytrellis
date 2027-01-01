@@ -19,6 +19,7 @@ import numpy as np
 
 from anytrellis.data import Column, Table
 from anytrellis.layers import Geometry, Layer, _stack, axis_values, expand, step_of
+from anytrellis.steps import count_over, rounded, steps_over
 from anytrellis.transforms import DOMAIN, forward, inverse
 
 PANEL = "__panel__"
@@ -299,20 +300,16 @@ def bin_edges(col: Column, bins: Any, binwidth: Any) -> np.ndarray:
         width = _width(binwidth, col.kind)
         if not width > 0:
             raise ValueError(f"binwidth must be positive, got {binwidth!r}")
-        start = np.floor(lo / width) * width
-        n = max(1, int(np.ceil((hi - start) / width - 1e-9)))  # the last bin holds its edge
+        _, n = count_over(lo, hi, width)
         if n > 100_000:
             raise ValueError(f"binwidth={binwidth!r} makes {n} bins; give a wider one")
-        return start + width * np.arange(n + 1)
+        return steps_over(lo, hi, width)
     if isinstance(bins, bool) or not isinstance(bins, int) or bins < 1:
         raise ValueError(f"bins must be a number of bins or a list of edges, got {bins!r}")
     if col.kind == "number" and hi > lo:
         # about that many bins, of a round width (1, 2, 2.5 or 5 times a power of ten) on
         # round edges, so a bin reads "180 – 185"
-        width = _round_width((hi - lo) / bins)
-        start = np.floor(lo / width) * width
-        n = max(1, int(np.ceil((hi - start) / width - 1e-9)))  # the last bin holds its edge
-        return start + width * np.arange(n + 1)
+        return steps_over(lo, hi, _round_width((hi - lo) / bins))
     return np.histogram_bin_edges(v, bins=bins)
 
 
@@ -320,7 +317,7 @@ def _round_width(raw: float) -> float:
     """The round width nearest ``raw`` (on a log scale)."""
     power = 10.0 ** np.floor(np.log10(raw))
     steps = np.array([1.0, 2.0, 2.5, 5.0, 10.0]) * power
-    return float(steps[np.argmin(np.abs(np.log(steps / raw)))])
+    return rounded(float(steps[np.argmin(np.abs(np.log(steps / raw)))]))
 
 
 # ---- values by position: box plots, violins, error bars ------------------------------------
