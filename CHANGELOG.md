@@ -55,6 +55,8 @@ All notable changes to anytrellis. The format follows
 - **`name_data(table, "lib.prepare({raw}, x={x})", raw=raw, x=x)`**: how `code()` and *Copy as
   Python* write a table that a plot function made itself. A table in a blank is written as the
   name its reader gave it, so the code runs in their notebook.
+- **An empty cell in a figure**: `concat(a, None, b, c, cols=2)` leaves the top right one empty,
+  and the other plots in their own rows and columns.
 
 ### Changed
 

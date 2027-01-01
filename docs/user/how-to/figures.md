@@ -58,6 +58,15 @@ figure
 print(figure.embed_html())  # markdown-exec: hide
 ```
 
+`None` leaves a cell empty, so that the plots after it keep their row and column: a grid of
+sites by year, say, with one not measured. It counts for `cols=` and `widths=` as a plot
+does, so it also puts a plot in the middle:
+
+```python
+concat(a, None, b, c, cols=2)  # nothing at the top right
+concat(None, a, None, widths=[1, 2, 1])  # half the width, centred
+```
+
 Without `cols=`, the plots go in one row. A titled figure is kept whole when you put it
 beside or under another plot; otherwise `(a | b) | c` is one row of three.
 

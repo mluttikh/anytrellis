@@ -3,7 +3,8 @@
 - Status: **implemented**, 21 November 2026 (design review, Phase 3: concatenation);
   amended 26 November 2026: the plots' panels lined up (`align`); 27 November 2026: one
   legend for the figure (`legend="collect"`); 27 November 2026: one range for its plots
-  (`share_x`, `share_y`), and the plots zooming together.
+  (`share_x`, `share_y`), and the plots zooming together; 1 January 2027: `None` is an
+  empty cell.
 - Changes: `src/anytrellis/compose.py` (`Concat`, `concat`, `beside`, `under`, `GAP`),
   `plot.py` (`Trellis.__or__`, `__truediv__`), `figure.py` (`figure_svg(ids=)`: ids
   unique among a figure's plots), `__init__.py`; `widget.css` (a narrow header wraps);
@@ -42,6 +43,12 @@ one image, nor a grid of unlinked plots.
   `a | b | c` is one row of three; a titled figure, or one with its own widths, is kept
   whole. `concat(*plots, cols=, widths=, title=)` makes any of them and a grid of `cols`
   columns filled row by row. Items may be figures: nested as deep as needed.
+- **`None` is an empty cell** of `concat()`: where a place has a meaning (a site by a year),
+  a missing plot left out would move the others into its row and column, and share their
+  ranges there. It counts for `cols=` and `widths=`; it has no plot, so a row is as high as
+  its plots, lines up and shares among them. Only empty cells is an error. Not a spacer
+  object (patchwork's `plot_spacer()`): a name more for the same. `a | None` stays an error:
+  there it is a function that forgot to return its plot.
 - **One layout, three places**: columns as wide as `widths` say, shares of the width
   less `GAP` (24 px, as `Link`'s page) between them; each row as high as its highest
   plot, each plot at its top; a title over the whole, as a plot's title.

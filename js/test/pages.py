@@ -214,7 +214,8 @@ def figures(out: Path) -> None:
     plot under them, two columns of 2 and 1 shares (``concat.html``); where Python's image
     puts each plot across a figure 824 px wide, as the page is at 856 (``concat.json``);
     three plots whose legends the figure collects (``concat-legend.html``); two plots that
-    share their ranges beside one that doesn't (``concat-shared.html``)."""
+    share their ranges beside one that doesn't (``concat-shared.html``); a grid with an
+    empty cell (``concat-blank.html``, ``concat-blank.json``)."""
     import json
     import re
 
@@ -235,6 +236,13 @@ def figures(out: Path) -> None:
     e = Trellis(cars, title="Horsepower").hist(x="horsepower", color="origin")
     f = Trellis(cars, title="Acceleration").hist(x="acceleration")
     concat(d, e, f, cols=3, legend="collect").save_html(out / "concat-legend.html")
+    # an empty cell, its row shared with nothing (concat-blank.html)
+    g, h, i = (Trellis(cars.filter(pl.col("origin") == o), title=o).points(x="weight", y="mpg")
+               for o in ("Europe", "Japan", "USA"))  # fmt: skip
+    blank = concat(g, None, h, i, cols=2, share_x="col", share_y="row")
+    blank.save_html(out / "concat-blank.html")
+    placed = re.findall(r'<svg x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', blank._svg(824, "light"))
+    (out / "concat-blank.json").write_text(json.dumps([[float(x), float(w)] for x, w in placed]))
     # ranges shared (concat-shared.html): light and heavy cars zoom together, the third alone
     light = Trellis(cars.filter(pl.col("weight") < 3000), title="Light").points(
         x="horsepower", y="mpg")  # fmt: skip
