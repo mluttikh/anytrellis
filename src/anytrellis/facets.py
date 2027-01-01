@@ -13,6 +13,10 @@ Margins: a grid's "(all)" row under its rows, each panel the rows of its column,
 "(all)" column right of its columns, each panel the rows of its row (both: a corner with
 every row), as ggplot2's ``facet_grid(margins=TRUE)``. A row goes to its own panel
 (``assign``) and is drawn in its margin panels too (``also``).
+
+A layer's own table may have some of the facet columns: its rows are drawn in every panel
+that matches those it has, each row once a panel. ``assign`` gives the first of them, and
+``also_of`` the others (and their margins).
 """
 
 from __future__ import annotations
@@ -96,6 +100,32 @@ class Panel:
     columns."""
 
 
+@dataclass(frozen=True)
+class Also:
+    """The panels that draw each panel's rows too: those of panel ``i`` are
+    ``panels[starts[i]:starts[i + 1]]``."""
+
+    starts: np.ndarray
+    panels: np.ndarray
+
+    @staticmethod
+    def of_pairs(own: np.ndarray, others: np.ndarray, npanels: int) -> Also:
+        """From pairs of a panel and another that draws its rows; those given twice, or of
+        a panel and itself, count once or not at all."""
+        keep = (others >= 0) & (others != own)
+        flat = np.unique(own[keep] * npanels + others[keep])
+        counts = np.bincount(flat // npanels, minlength=npanels)
+        return Also(np.r_[0, np.cumsum(counts)], flat % npanels)
+
+    def extra(self, owner: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """For rows of the panels ``owner``: which row (its place in ``owner``), and the
+        other panel drawing it, a pair for each."""
+        counts = np.diff(self.starts)[owner]
+        at = np.repeat(np.arange(len(owner), dtype=np.int64), counts)
+        within = np.arange(len(at)) - np.repeat(np.cumsum(counts) - counts, counts)
+        return at, self.panels[self.starts[owner][at] + within]
+
+
 @dataclass
 class Grid:
     kind: Literal["single", "grid", "wrap"]
@@ -128,9 +158,8 @@ class Grid:
     _page_combos: np.ndarray | None = None
     _kept: np.ndarray | None = None
     """A grid without its empty cells: each cell's panel (−1: dropped), by row * cols + col."""
-    also: np.ndarray | None = None
-    """Margins: each panel's margin panels, which draw its rows too (−1: none), one row per
-    panel; None: no margins."""
+    also: Also | None = None
+    """Margins: each panel's margin panels, which draw its rows too; None: no margins."""
     direction: str = "lt"
     """How a wrap fills its cells (``DIRECTIONS``): a paged wrap's pages too."""
     placed: bool = False
@@ -138,18 +167,15 @@ class Grid:
 
     def assign(self, table: Table) -> np.ndarray | None:
         """The panel of each row of ``table`` (−1: a level not in the trellis), or None when
-        ``table`` has none of the facet columns (its rows go to every panel)."""
+        ``table`` has none of the facet columns (its rows go to every panel). With some of
+        them: the first panel that matches (the others: ``also_of``)."""
         if self.kind == "single":
             return np.zeros(table.n, dtype=np.int64)
         present = [c for c in self.columns if c in table]
         if not present:
             return None
         if len(present) < len(self.columns):
-            missing = [c for c in self.columns if c not in table]
-            raise ValueError(
-                f"a layer's data has some facet columns but not {missing}; give it all of "
-                f"{list(self.columns)} or none (none: its rows are drawn in every panel)"
-            )
+            return self._first_match(table, present)
         if self.kind == "wrap":
             return _combo_index(table, self._wrap_vars, self._levels, self._row_combos)
         r = _combo_index(table, self._row_vars, self._levels, self._row_combos)
@@ -160,6 +186,58 @@ class Grid:
         if self._kept is not None:
             out = np.where(out >= 0, self._kept[np.maximum(out, 0)], -1)
         return out
+
+    def whole(self, table: Table) -> bool:
+        """Whether ``table`` has every facet column: each of its rows has one panel (and
+        that panel's margins)."""
+        return all(c in table for c in self.columns)
+
+    def also_of(self, table: Table, margins: bool = True) -> Also | None:
+        """The panels that draw each panel's rows of ``table`` too: its margins (unless
+        ``margins`` is False) and, when the table has some of the facet columns only, the
+        other panels that match (None: none)."""
+        own = self.also if margins else None
+        present = [c for c in self.columns if c in table]
+        if self.kind == "single" or len(present) in (0, len(self.columns)):
+            return own
+        n = len(self.panels)
+        panels, combos = self._panel_combos()
+        kind = np.unique(combos[:, self._at(present)], axis=0, return_inverse=True)[1].ravel()
+        order = np.argsort(kind, kind="stable")  # the panels of each kind together, in order
+        starts = np.flatnonzero(np.diff(kind[order], prepend=-1))
+        first = np.repeat(panels[order[starts]], np.diff(np.r_[starts, len(order)]))
+        others = panels[order]
+        if own is not None:  # a margin of several of them: once (of_pairs)
+            at, more = own.extra(others)
+            first, others = np.concatenate([first, first[at]]), np.concatenate([others, more])
+        return Also.of_pairs(first, others, n)
+
+    def _at(self, names: list[str]) -> list[int]:
+        return [self.columns.index(c) for c in names]
+
+    def _panel_combos(self) -> tuple[np.ndarray, np.ndarray]:
+        """The panels of the data (not the margins), in order, and each one's level of each
+        facet column (its index)."""
+        assert self._row_combos is not None
+        if self.kind == "wrap":
+            return np.arange(len(self._row_combos), dtype=np.int64), self._row_combos
+        assert self._col_combos is not None
+        assert self._page_combos is not None
+        parts = (self._page_combos, self._row_combos, self._col_combos)
+        g, r, c = (i.ravel() for i in np.indices(tuple(len(p) for p in parts)))
+        cell = (g * self.rows + r) * self.cols + c
+        panels = cell if self._kept is None else self._kept[cell]
+        combos = np.concatenate([p[i] for p, i in zip(parts, (g, r, c), strict=True)], axis=1)
+        return panels[panels >= 0], combos[panels >= 0]
+
+    def _first_match(self, table: Table, present: list[str]) -> np.ndarray:
+        """Each row's first panel with its levels of the columns ``present`` (−1: none)."""
+        panels, combos = self._panel_combos()
+        uniq, first = np.unique(combos[:, self._at(present)], axis=0, return_index=True)
+        found = _combo_index(table, tuple(present), self._levels, uniq)
+        if not len(first):
+            return found
+        return np.where(found >= 0, panels[first[np.maximum(found, 0)]], -1)
 
     def spec(self) -> dict[str, Any]:
         return {
@@ -308,14 +386,14 @@ def build_grid(
             grid.page_of = page_of[[p.index for p in kept]]
         grid.panels = [replace(p, index=i) for i, p in enumerate(kept)]
     if margin_row or margin_col:
-        width = margin_row + margin_col + (margin_row and margin_col)
-        also = np.full((len(grid.panels), width), -1, dtype=np.int64)
+        pairs = []
         for i, p in enumerate(grid.panels):
             g = 0 if grid.page_of is None else int(grid.page_of[i])
-            for j, (m, n) in enumerate(margins_of(p.row, p.col)):
+            for m, n in margins_of(p.row, p.col):
                 cell = (g * nrows + m) * ncols + n
-                also[i, j] = cell if grid._kept is None else grid._kept[cell]
-        grid.also = also
+                pairs.append((i, cell if grid._kept is None else int(grid._kept[cell])))
+        own, others = np.array(pairs, dtype=np.int64).reshape(-1, 2).T
+        grid.also = Also.of_pairs(own, others, len(grid.panels))
     return grid
 
 

@@ -74,6 +74,33 @@ plot
 print(plot.embed_html())  # markdown-exec: hide
 ```
 
+A table with *some* of the facet columns is drawn in every panel that matches those it has.
+Here the plot has a page per site and a panel per metric. The limits have a metric and no
+site, so each is drawn in its metric's panel on every page:
+
+```python exec="on" source="above" session="tables" html="true"
+readings = pd.DataFrame(
+    [(site, metric, day, base + step * (day % 4))
+     for site, step in (("north", 1.5), ("south", 2.5))
+     for metric, base in (("humidity", 48), ("temp", 20))
+     for day in range(1, 15)],
+    columns=["site", "metric", "day", "value"],
+)
+limits = pd.DataFrame({"metric": ["humidity", "temp"], "limit": [55, 25]})
+plot = (
+    Trellis(readings, wrap="metric", page="site", panel_height=160)
+    .line(x="day", y="value")
+    .rule(limits, y="limit", color="#c0392b", dash=(4, 3))
+    .axis("y", share=False)
+)
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+A level in the layer's table alone (a limit for a metric the plot hasn't) adds no panel.
+Name the columns as the plot does: a table with `Metric` for `metric` lacks that column,
+and a warning says so.
+
 `facet="all"` draws every row of a layer in every panel even when it has the facet
 columns, and `facet="exclude"` draws the *other* panels' rows: see
 [each group against the rest](marks.md#each-group-against-the-rest).

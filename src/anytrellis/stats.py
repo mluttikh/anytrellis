@@ -13,7 +13,7 @@ import datetime as dt
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -22,6 +22,9 @@ from anytrellis.layers import Geometry, Layer, _stack, axis_values, expand, step
 from anytrellis.steps import count_over, rounded, steps_over
 from anytrellis.styling import round_steps
 from anytrellis.transforms import DOMAIN, forward, inverse
+
+if TYPE_CHECKING:
+    from anytrellis.facets import Also
 
 PANEL = "__panel__"
 """A summary table's panel column: its rows are already in their panels."""
@@ -158,7 +161,7 @@ def parts(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A summary layer's drawn parts. ``also``: each panel's margin panels (``Grid.also``),
     which summarise its rows too."""
@@ -195,7 +198,7 @@ def hist(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """Counts in bins shared by every panel, a bar per (panel, colour, bin): stacked by
     colour, or overlapping (``position="identity"``). A category x counts its categories."""
@@ -453,7 +456,7 @@ def _grouped(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> _Groups:
     """The layer's values grouped by panel, position (x, or a category y) and colour."""
     horizontal, pos, val = _oriented(layer, table)
@@ -550,7 +553,7 @@ def box(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A box per (panel, position, colour): the quartiles, a line at the median, whiskers
     to the furthest values within ``whis`` IQRs of the box, and the values beyond as
@@ -645,7 +648,7 @@ def violin(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A violin per (panel, position, colour): the values' density (a Gaussian kernel
     estimate, ``cut`` bandwidths past them) mirrored around the position, as wide as
@@ -780,7 +783,7 @@ EXTENTS = ("ci", "se", "sd", "range")
 
 
 def errorbar(layer: Layer, table: Table, panel_of: np.ndarray | None,
-             npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+             npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """Error bars: from given lows to highs (``ymin`` and ``ymax``, or ``xmin`` and
     ``xmax``), or, from the values, around each group's mean: ``extent="ci"`` (its
     ``level`` confidence interval, Student's t), ``"se"`` (one standard error), ``"sd"``
@@ -794,7 +797,7 @@ def errorbar(layer: Layer, table: Table, panel_of: np.ndarray | None,
 
 
 def _errorbar_summary(layer: Layer, table: Table, panel_of: np.ndarray | None,
-                      npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+                      npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     g = _grouped(layer, table, panel_of, npanels, also)
     n = g.counts.astype(np.float64)
     first = g.first
@@ -848,7 +851,7 @@ def errorbar_parts(g: Keys, mean: np.ndarray, sd: np.ndarray, least: np.ndarray,
 
 
 def _errorbar_given(layer: Layer, table: Table, panel_of: np.ndarray | None,
-                    npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+                    npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     args = layer.stat_args
     horizontal = bool(args["horizontal"])
     pos_name = layer.y if horizontal else layer.x
@@ -973,7 +976,7 @@ def _errorbar_parts(layer: Layer, bars: Table, panel: np.ndarray, slots: _Slots,
 
 
 def barstat(layer: Layer, table: Table, panel_of: np.ndarray | None,
-            npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+            npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """A bar per (panel, position, colour): its rows counted, or its values' sum, mean or
     median (``bars(stat=...)``)."""
     g = _grouped(layer, table, panel_of, npanels, also)
@@ -1138,7 +1141,7 @@ class HexCells(Range):
 
 
 def hexbin(layer: Layer, table: Table, panel_of: np.ndarray | None,
-           npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+           npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """The rows counted in hexagons that every panel shares, a hexagon per (panel, cell)
     holding rows, coloured by its count."""
     assert layer.x is not None
@@ -1263,7 +1266,7 @@ class Bins2:
 
 
 def contour(layer: Layer, table: Table, panel_of: np.ndarray | None,
-            npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+            npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """Lines of equal density in each panel (and of each colour): the rows binned, the
     bins smoothed by a Gaussian kernel, and the lines found where the density crosses
     levels every panel shares. With ``z``: lines of its values (``value_contour``)."""
@@ -1725,7 +1728,7 @@ def _places(v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def value_contour(layer: Layer, table: Table, panel_of: np.ndarray | None,
-                  npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+                  npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """Lines where a column's values, on a grid of x and y, cross levels every panel shares.
     Each panel's grid (and each colour's) is traced once, and its lines drawn in the panels
     that show its rows. A place without a value is left open: nothing is guessed there."""
@@ -1849,7 +1852,7 @@ class Steps:
 
 
 def ecdf(layer: Layer, table: Table, panel_of: np.ndarray | None,
-         npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+         npanels: int, also: Also | None = None) -> list[Part]:  # fmt: skip
     """A step line per (panel, colour): the share of its values at or below each x, rising
     at each value (at most ``ECDF_STEPS`` steps)."""
     assert layer.x is not None
@@ -1952,7 +1955,7 @@ def density(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A Gaussian kernel density estimate per (panel, colour), each covering an area of 1,
     on an x grid shared by every panel, ``cut`` bandwidths past the data; the bandwidth
@@ -2080,15 +2083,16 @@ def horizon(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A horizon chart in each panel: the series' distance from ``origin`` cut into bands
     ``step`` high (default: a round number, so ``bands`` of them reach the farthest value of
     any panel), the bands laid over each other in the panel's height, darker the farther,
     blues above the origin and reds below it (folded up). A part per band and side, each an
     area from 0 to the band's share of the value; points are added where the series crosses
-    a band's edge, so the bands meet there exactly. Not in margins (``also``): a margin
-    has several panels' series, and a horizon draws one."""
+    a band's edge, so the bands meet there exactly. Not in margins (``also`` is without
+    them, see ``Grid.also_of``): a margin has several panels' series, and a horizon draws
+    one."""
     assert layer.x is not None
     assert layer.y is not None
     args = layer.stat_args
@@ -2101,7 +2105,7 @@ def horizon(
     if ycol.scale:
         raise ValueError(f"horizon(): not on a {ycol.scale} y (its bands are distances from "
                          "the origin)")  # fmt: skip
-    rows, panel = expand(panel_of, table.n, npanels, layer.facet)
+    rows, panel = expand(panel_of, table.n, npanels, layer.facet, also)
     x, v = xcol.values[rows], ycol.values[rows]
     keep = np.isfinite(x) & np.isfinite(v)
     rows, panel, x, v = rows[keep], panel[keep], x[keep], v[keep]
@@ -2209,7 +2213,7 @@ def smooth(
     table: Table,
     panel_of: np.ndarray | None,
     npanels: int,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> list[Part]:
     """A fit of y on x per (panel, colour), at ``n`` points over its x range (or every
     panel's, ``fullrange``), with a confidence band for the mean: least squares, or loess

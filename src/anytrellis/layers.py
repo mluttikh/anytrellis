@@ -13,11 +13,14 @@ categories as their index along the axis (a band scale).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
 from anytrellis.data import Column, Table
+
+if TYPE_CHECKING:
+    from anytrellis.facets import Also
 
 Mark = Literal[
     "line", "points", "bars", "area", "band", "rect", "text", "rule", "hist", "box", "density",
@@ -177,14 +180,15 @@ def expand(
     n: int,
     panels: int,
     mode: FacetMode,
-    also: np.ndarray | None = None,
+    also: Also | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The rows each panel draws, as (rows, panel) pairs.
 
     ``auto`` and ``include``: each row in its own panel (``auto``: in every panel when the
     data has no facet columns); ``all``: every row in every panel; ``exclude``: in every
-    panel, the rows of the other panels (context). ``also``: each panel's margin panels
-    (−1: none; ``Grid.also``), where its rows are drawn too.
+    panel, the rows of the other panels (context). ``also``: the panels where each panel's
+    rows are drawn too (``Grid.also_of``: margins, and the other panels that match a table
+    with some of the facet columns).
     """
     rows = np.arange(n, dtype=np.int64)
     if mode == "all" or (panel_of is None and mode == "auto"):
@@ -195,11 +199,9 @@ def expand(
         )
     keep = panel_of >= 0
     picked, owner = rows[keep], panel_of[keep]
-    if also is not None and also.shape[1]:  # its own panel's rows, in its margins too
-        extra = also[owner].ravel()
-        ok = extra >= 0
-        picked = np.concatenate([picked, np.repeat(picked, also.shape[1])[ok]])
-        owner = np.concatenate([owner, extra[ok]])
+    if also is not None:  # its own panel's rows, in the others too
+        at, others = also.extra(owner)
+        picked, owner = np.concatenate([picked, picked[at]]), np.concatenate([owner, others])
     if mode == "exclude":
         out_rows = [rows[keep][~np.isin(rows[keep], picked[owner == p])] for p in range(panels)]
         out_panel = [np.full(len(r), p, dtype=np.int64) for p, r in enumerate(out_rows)]

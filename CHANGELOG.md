@@ -42,6 +42,11 @@ All notable changes to anytrellis. The format follows
   by its level, a category column draws a set of lines for each. Each line has its value
   written on it where there is room, placed again as you zoom (`label=False`: none;
   `label=".1f"`: how). Without `z=`, `contour()` draws density contours as before.
+- **A layer's own table with some of the facet columns** is drawn in every panel that
+  matches those it has, where it was an error: limits per metric, say, on every site's page.
+  A margin draws such a row once, and `selected()` gives it once. A layer's table with a
+  facet column's name in other case (`Site` for `site`) now gives a warning: its rows are
+  drawn for every level.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

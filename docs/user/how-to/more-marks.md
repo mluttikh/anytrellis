@@ -208,7 +208,8 @@ plot.rule(x=[1960, 1980, 2000])
 
 A target, a mean or a limit that differs from panel to panel comes from a table: give it
 as the rule's data and name its column. Each row's line goes in the panel of its facet
-columns' values; a table without them puts its lines in every panel:
+columns' values; a table without them puts its lines in every panel, and one with some of
+them in every panel that matches:
 
 ```python exec="on" source="above" session="more" html="true"
 barley = load("barley")
