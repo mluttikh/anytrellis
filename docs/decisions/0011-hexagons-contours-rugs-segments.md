@@ -24,7 +24,7 @@ in memory, and be drawn by the three renderers and by `figure.py` alike (0002, 0
   of two offset lattices (as matplotlib's `hexbin`), each hexagon is a row of the summary's
   table (its centre, its count or percent), and its colour is that number on the plot's
   colour scale, with a colour bar. The lattice is the same in every panel. A hexagon is
-  as tall as wide on screen for the plot's number `aspect` (else a panel 0.62 as high as
+  as tall as wide on screen for the plot's number `aspect` or equal units (0042; else a panel 0.62 as high as
   wide).
 - **A hexagon is drawn as two trapezoids** of the band kind, so no renderer needs a new
   shape. They are 2% larger than the cell, so no seam shows between them.

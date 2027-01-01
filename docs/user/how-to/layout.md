@@ -231,6 +231,7 @@ summarises each panel's rows on its own.
 | `height=600` | The whole plot's height; the panels share it |
 | `aspect=1` | Each panel's height as a multiple of its width: `1` is square |
 | `aspect="bank"` | The shape that shows the lines' median slope at 45 degrees |
+| `aspect="equal"` | The data's shape: a unit of x as long as one of y, zoomed too |
 | none of them | Each panel is about 0.6 times as high as it is wide, from 90 to 300 pixels |
 
 The width is the notebook's or the page's. A plot keeps the width it is given and fits
@@ -264,6 +265,39 @@ share="row")` or `False`.
 A wrap's columns hold panels of different ranges, so in a wrap `"free_x"` needs one row
 of panels and `"free_y"` one column. `plot.space = "fixed"` sizes every panel the same
 again.
+
+### Equal units: maps
+
+On a map, x and y are in the same unit, and a circle should look round. `aspect="equal"`
+makes a unit of x as long on screen as one of y:
+
+```python exec="on" source="above" session="layout" html="true"
+import math
+
+plate = pl.DataFrame(
+    [
+        (side, float(x), float(y), math.hypot(x, y) * (1 if side == "front" else -1))
+        for side in ("front", "back")
+        for x in range(-140, 141, 20)
+        for y in range(-90, 91, 15)
+    ],
+    schema=["side", "x (mm)", "y (mm)", "height"],
+    orient="row",
+)
+plot = Trellis(plate, wrap="side", cols=2, aspect="equal")
+plot.rect(x="x (mm)", y="y (mm)", color="height")
+plot
+print(plot._embed_html())  # markdown-exec: hide
+```
+
+The panels take the shape of the data, its tiles whole. It stays true as you zoom: the
+wheel, a pinch and a zoom box zoom both axes together, and a box is drawn in the panel's
+shape, so you see what you will get. When the panel has another shape (a `height=` or
+`panel_height=`, full screen, panels with scales of their own), a range is widened; the
+data is never stretched, and never cut off.
+
+Both axes must be numbers on a linear scale. `space=` and `fit_y=True` size an axis by
+itself, so they don't go with it.
 
 ### Banking to 45 degrees
 

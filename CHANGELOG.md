@@ -17,6 +17,10 @@ All notable changes to anytrellis. The format follows
   scale for the plots of a figure, for each colour column they have in common. Numbers share
   their range and steps; a category has the same colour in every plot. A plot's `colormap()`
   and palette hold for those that give none. With `legend="collect"`, one legend.
+- **`Trellis(aspect="equal")`**: a unit of x as long on screen as one of y, for maps and
+  anything else with both axes in the same unit. The panels take the data's shape; zooming
+  (wheel, pinch, box) zooms both axes together, and a height given or free scales widen a
+  range rather than stretch it. In images too, and in the settings panel (*Equal units*).
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

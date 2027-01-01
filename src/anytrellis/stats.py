@@ -10,6 +10,7 @@ density), set from all the rows, so the panels compare at a glance.
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -1044,9 +1045,16 @@ class HexGrid:
 
     @staticmethod
     def over(x: np.ndarray, y: np.ndarray, bins: int | tuple[int, int],
-             shape: float) -> HexGrid:  # fmt: skip
+             shape: float | str) -> HexGrid:  # fmt: skip
         """Hexagons over the values' ranges: ``bins`` across x (and ``(nx, ny)``: rows
-        of them up y), regular in a panel ``shape`` high a unit wide."""
+        of them up y), regular in a panel ``shape`` high a unit wide, or (``"equal"``) where
+        x and y have equal units."""
+        if shape == "equal" and isinstance(bins, int):
+            (x0, x1), (y0, y1) = _extent(x), _extent(y)
+            sx = _step(x0, x1, bins) if x1 > x0 or y1 <= y0 else (y1 - y0) / bins
+            sy = sx * SQRT3
+            return HexGrid(x0, sx, y0, sy, max(1, math.ceil((y1 - y0) / sy)))
+        shape = HEX_SHAPE if isinstance(shape, str) else shape
         nx, ny = (bins, max(1, round(bins * shape / SQRT3))) if isinstance(bins, int) \
             else bins  # fmt: skip
         (x0, x1), (y0, y1) = _extent(x), _extent(y)

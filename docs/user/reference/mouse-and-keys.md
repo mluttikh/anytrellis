@@ -37,6 +37,9 @@ Zoom and pan apply to every panel that shares the scale. An axis stands for its 
 scale: with `axis("y", share="row")`, zooming the left axis of a row zooms that row. With
 `share="sliced"`, zooming one panel zooms every panel to its width; panning moves one.
 
+In a plot with equal units (`aspect="equal"`), every way of zooming zooms both axes, a
+double-click on an axis resets both, and ++y++ does nothing.
+
 ## Touch
 
 On a phone or a tablet, one finger scrolls the page past the plot, so a plot in a long

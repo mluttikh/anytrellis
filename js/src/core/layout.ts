@@ -15,6 +15,7 @@
 // its left or on its side, where the x title goes, and whether a grid's row labels are level
 // (as wide as they need) or on their side.
 
+import { fitEqual, linkedPanels } from "./equal";
 import { lookOf } from "./look";
 import { pageList } from "./pages";
 import { periodTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
@@ -265,6 +266,21 @@ export const NARROW = 160;
  * under `NARROW` px wide (a paged wrap's: those of its first page, so every page, even an
  * empty one, has the same), to 13/12 in an opened panel. */
 export function layout(spec: TrellisSpec, opts: LayoutOptions): Layout {
+  const lay = layoutOnce(spec, opts);
+  if (!spec.equal) return lay;
+  // equal units: the labels' room is measured on the ranges the panels start at, which
+  // their sizes widen: so laid out twice
+  const links = linkedPanels(spec);
+  const at = lay.panels.map((b) => ({ link: links[b.index], x: spec.panels[b.index].x, y: spec.panels[b.index].y, w: b.rect.w, h: b.rect.h }));
+  const panels = [...spec.panels];
+  fitEqual(at).forEach((r, i) => {
+    const k = lay.panels[i].index;
+    panels[k] = { ...panels[k], ...r };
+  });
+  return layoutOnce({ ...spec, panels }, opts);
+}
+
+function layoutOnce(spec: TrellisSpec, opts: LayoutOptions): Layout {
   const focused = opts.focused !== null && opts.focused !== undefined && !!spec.panels[opts.focused];
   const at = (fs: number, page = opts.page): Layout => {
     const measure = fs === opts.fontSize ? opts.measure : (t: string) => (opts.measure(t) * fs) / opts.fontSize;

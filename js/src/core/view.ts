@@ -37,7 +37,8 @@ import { LegendBox } from "./legendbox";
 import { type EndLabel, endLabels } from "./labels";
 import { drawMarks } from "./renderers/canvas2d";
 import { type FigurePlace, FigureMember } from "./align";
-import { type Span, ZoomMember } from "./figurezoom";
+import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal";
+import { type Span, ZoomMember, sameSpan } from "./figurezoom";
 import { type Frame, type Layout, type Rect, layout as computeLayout, panelName, panelShape, panelsBox } from "./layout";
 import { MOTION_MS, motionFrom, reducedMotion, tween } from "./motion";
 import { lookOf } from "./look";
@@ -647,7 +648,8 @@ export class TrellisView {
       this.history = [];
       this.setFitY(spec.fit_y === true, false);
     }
-    this.fitButton.hidden = spec.y.kind === "band";
+    if (spec.equal && this.fitY) this.setFitY(false, false);
+    this.fitButton.hidden = spec.y.kind === "band" || !!spec.equal;
     this.selectionSets = [];
     this.needSelect = false;
     this.computeSelection();
@@ -1051,7 +1053,19 @@ export class TrellisView {
     if (!spec) return;
     const origin = spec[axis].origin;
     const views = axis === "x" ? this.xView : this.yView;
-    for (const p of spec.panels) views.set(axis === "x" ? p.xg : p.yg, [at[0] - origin, at[1] - origin]);
+    const to: Range = [at[0] - origin, at[1] - origin];
+    const first = spec.panels[0];
+    const was = first && views.get(axis === "x" ? first.xg : first.yg);
+    for (const p of spec.panels) views.set(axis === "x" ? p.xg : p.yg, [...to]);
+    // equal units: the other axis, its own, zooms as much, or is back where it started
+    const other: Axis = axis === "x" ? "y" : "x";
+    if (spec.equal && was && !this.zooms[other]) {
+      const home = sameSpan(to, first[axis]);
+      const f = (to[1] - to[0]) / (was[1] - was[0]);
+      const others = other === "x" ? this.xView : this.yView;
+      if (home) for (const p of spec.panels) others.set(other === "x" ? p.xg : p.yg, [...p[other]]);
+      else for (const [g, r] of others) others.set(g, about(r, (r[1] - r[0]) * f));
+    }
     // y fitted to x fits again, unless y is shared too: then it comes from the others
     if (axis === "x" && this.fitY && !this.zooms.y) this.needFit = true;
     this.request();
@@ -1112,6 +1126,28 @@ export class TrellisView {
     }
   }
 
+  /** Equal units: panel `v` zoomed to show these ranges, and the panels at its scale (those
+   * it shares a range with, straight or through others) as much, about their centres. */
+  private setEqual(v: PanelView, x: Range, y: Range): void {
+    const spec = this.spec!;
+    const p = spec.panels[v.panel];
+    const now = this.panelViews().find((w) => w.panel === v.panel) ?? v; // (not yet drawn)
+    const { w, h } = now.rect;
+    const f = unitsPerPixel(x, y, w, h) / unitsPerPixel(now.x, now.y, w, h);
+    const links = linkedPanels(spec);
+    const scale = (views: Map<number, Range>, own: number, groups: Set<number>): void => {
+      for (const g of groups) {
+        const r = views.get(g);
+        if (r && g !== own) views.set(g, about(r, (r[1] - r[0]) * f));
+      }
+    };
+    const linked = spec.panels.filter((_, i) => links[i] === links[v.panel]);
+    scale(this.xView, p.xg, new Set(linked.map((q) => q.xg)));
+    scale(this.yView, p.yg, new Set(linked.map((q) => q.yg)));
+    this.xView.set(p.xg, x);
+    this.yView.set(p.yg, y);
+  }
+
   private sliced(axis: Axis): boolean {
     return this.spec?.[axis].share === "sliced";
   }
@@ -1125,7 +1161,7 @@ export class TrellisView {
   }
 
   private setFitY(on: boolean, user: boolean): void {
-    if (on && this.spec?.y.kind === "band") on = false;
+    if (on && (this.spec?.y.kind === "band" || this.spec?.equal)) on = false;
     if (user && on !== this.fitY) this.remember();
     this.fitY = on;
     this.fitButton.setAttribute("aria-pressed", String(on));
@@ -1406,6 +1442,18 @@ export class TrellisView {
     return { rect: { x: left, y: top, w: dx, h: dy }, along: "xy" };
   }
 
+  /** The box a drag zooms to: as drawn, or at equal units in the panel's shape (both axes
+   * zoom together). */
+  private zoomBoxOf(d: Drag, x: number, y: number): { rect: Rect; along: "x" | "y" | "xy" } | null {
+    const b = this.boxOf(d, x, y);
+    if (!b || !this.spec?.equal) return b;
+    const r = this.views[d.view].rect;
+    const cx = Math.min(Math.max(x, r.x), r.x + r.w);
+    const cy = Math.min(Math.max(y, r.y), r.y + r.h);
+    const drawn = { x: Math.min(cx, d.x), y: Math.min(cy, d.y), w: Math.abs(cx - d.x), h: Math.abs(cy - d.y) };
+    return { rect: equalBox(drawn, r), along: "xy" };
+  }
+
   /** Where a box in views[vi] also zooms the other panels shown: the same x range in the
    * panels of its x group, the same y range in those of its y group. */
   private ghostsOf(vi: number, rect: Rect, along: "x" | "y" | "xy"): Rect[] {
@@ -1418,9 +1466,11 @@ export class TrellisView {
     this.views.forEach((v, i) => {
       if (i === vi) return;
       const p = spec.panels[v.panel];
-      // a sliced axis: every panel zooms to the box's width, about its own centre
-      const slicedX = along !== "y" && this.sliced("x");
-      const slicedY = along !== "x" && this.sliced("y");
+      // a sliced axis, and panels at the same equal units: every panel zooms to the box's
+      // width, about its own centre
+      const linked = !!spec.equal && linkedPanels(spec)[v.panel] === linkedPanels(spec)[src.panel];
+      const slicedX = along !== "y" && (this.sliced("x") || linked);
+      const slicedY = along !== "x" && (this.sliced("y") || linked);
       const sameX = slicedX || (along !== "y" && p.xg === sp.xg);
       const sameY = slicedY || (along !== "x" && p.yg === sp.yg);
       if (!sameX && !sameY) return;
@@ -1436,12 +1486,16 @@ export class TrellisView {
   }
 
   private applyBox(d: Drag, x: number, y: number): void {
-    const b = this.boxOf(d, x, y);
+    const b = this.zoomBoxOf(d, x, y);
     if (!b || !this.spec) return;
     const v = this.views[d.view];
     const p = this.spec.panels[v.panel];
     const r = b.rect;
     this.remember();
+    if (this.spec.equal) {
+      this.setEqual(v, xUnits(v.map, r.x, r.x + r.w), yUnits(v.map, r.y, r.y + r.h));
+      return;
+    }
     if (b.along !== "y") this.setX(p.xg, xUnits(v.map, r.x, r.x + r.w));
     if (b.along !== "x") this.setY(p.yg, yUnits(v.map, r.y, r.y + r.h));
   }
@@ -1450,6 +1504,10 @@ export class TrellisView {
   private resetAxis(vi: number, axis: Axis): void {
     const v = this.views[vi];
     const p = this.spec!.panels[v.panel];
+    if (this.spec!.equal) {
+      this.resetZoom(); // one axis alone has no range of its own
+      return;
+    }
     this.remember();
     if (this.sliced(axis)) {
       // every panel's own domain (setX/setY would centre the others where they are now)
@@ -1784,10 +1842,16 @@ export class TrellisView {
   /** Each panel's view: as laid out, or (`lay`) where it is on its way there. */
   private panelViews(lay: Layout = this.lay!): PanelView[] {
     const spec = this.spec!;
-    return lay.panels.map((box) => {
+    let ranges = lay.panels.map((box): { x: Range; y: Range } => {
       const p = spec.panels[box.index];
-      const x = this.xView.get(p.xg) ?? p.x;
-      const y = this.yView.get(p.yg) ?? p.y;
+      return { x: this.xView.get(p.xg) ?? p.x, y: this.yView.get(p.yg) ?? p.y };
+    });
+    if (spec.equal) {
+      const links = linkedPanels(spec);
+      ranges = fitEqual(ranges.map((r, i) => ({ ...r, link: links[lay.panels[i].index], w: lay.panels[i].rect.w, h: lay.panels[i].rect.h })));
+    }
+    return lay.panels.map((box, i) => {
+      const { x, y } = ranges[i];
       const r = box.rect;
       const map: PanelMap = panelMap(r, x, y, !!spec.x.reverse, !!spec.y.reverse);
       return { panel: box.index, rect: r, map, x: [x[0], x[1]], y: [y[0], y[1]] };
@@ -2065,10 +2129,15 @@ export class TrellisView {
     this.markAt = { panel: p, stop };
     // the mark off the view along x: the view goes to it (y follows when fitted)
     const panel = spec.panels[p];
-    const xr = this.xView.get(panel.xg) ?? panel.x;
+    const xr = spec.equal ? here.x : (this.xView.get(panel.xg) ?? panel.x);
     const lo = Math.min(xr[0], xr[1]);
     const hi = Math.max(xr[0], xr[1]);
-    if (stop.x < lo || stop.x > hi) {
+    // equal units zoom y as well: the view goes to the mark along both
+    if (spec.equal && (stop.x < lo || stop.x > hi || stop.y < here.y[0] || stop.y > here.y[1])) {
+      this.remember();
+      this.setX(panel.xg, about([stop.x, stop.x], hi - lo));
+      this.setY(panel.yg, about([stop.y, stop.y], here.y[1] - here.y[0]));
+    } else if (stop.x < lo || stop.x > hi) {
       this.remember();
       this.setX(panel.xg, [stop.x - (hi - lo) / 2, stop.x + (hi - lo) / 2]);
       if (this.needFit) {
@@ -2125,7 +2194,7 @@ export class TrellisView {
     const cols = el("div", "atr-help-cols");
     cols.append(
       table("Mouse", [
-        ["Scroll", "zoom x (Shift: y; over an axis: that axis)"],
+        ["Scroll", this.spec?.equal ? "zoom x and y together (equal units)" : "zoom x (Shift: y; over an axis: that axis)"],
         ["Drag", "pan, draw a zoom box, select with a brush or a lasso, as the mode on the left of the toolbar says"],
         ["Shift+drag", "box zoom"],
         ["Hover", "the values there; lines by colour: every one at that x"],
@@ -2138,14 +2207,14 @@ export class TrellisView {
         ["Drag on a gradient", "select a range of its values"],
       ]),
       table("Touch", [
-        ["Pinch", "zoom (fingers side by side: x; one above the other: y)"],
+        ["Pinch", this.spec?.equal ? "zoom x and y together" : "zoom (fingers side by side: x; one above the other: y)"],
         ["Two fingers", "pan"],
         ["Long press", "the values there (a tap lets them go)"],
         ["One finger", "scrolls the page; with box zoom or select on, or full screen: as a drag"],
       ]),
       table("Keys", [
         ["z  s  l", "box zoom, select, lasso (again: pan)"],
-        ["y", "fit y to the data in view"],
+        ...(this.spec?.equal ? [] : [["y", "fit y to the data in view"] as [string, string]]),
         ["r  u", "reset the zoom, undo the last"],
         ["Esc", "unpin, clear the selection, close a panel"],
         ["← → ↑ ↓", "move between panels; in a panel opened (or a plot of one), step through its marks: along x, and to the mark above or below"],
@@ -2399,7 +2468,12 @@ export class TrellisView {
           this.setX(panel.xg, [v.x[0] + shift, v.x[1] + shift]);
         } else {
           const factor = Math.exp((sideways ? dx : dy) * ZOOM_SPEED);
-          if (axis === "y") this.setY(panel.yg, zoom(v.y, (y - v.map.oy) / v.map.sy, factor));
+          if (this.spec.equal) {
+            // both, about the pointer (over an axis: about the panel's middle across it)
+            const cx = onAxis?.axis === "y" ? v.rect.x + v.rect.w / 2 : x;
+            const cy = onAxis?.axis === "x" ? v.rect.y + v.rect.h / 2 : y;
+            this.setEqual(v, zoom(v.x, (cx - v.map.ox) / v.map.sx, factor), zoom(v.y, (cy - v.map.oy) / v.map.sy, factor));
+          } else if (axis === "y") this.setY(panel.yg, zoom(v.y, (y - v.map.oy) / v.map.sy, factor));
           else this.setX(panel.xg, zoom(v.x, (x - v.map.ox) / v.map.sx, factor));
         }
         this.hideTip();
@@ -2469,7 +2543,7 @@ export class TrellisView {
           this.hideTip();
           this.front_.readout = null;
           if (d.kind === "box") {
-            const b = this.boxOf(d, x, y);
+            const b = this.zoomBoxOf(d, x, y);
             this.front_.box = b?.rect ?? null;
             this.front_.ghosts = b ? this.ghostsOf(d.view, b.rect, b.along) : [];
             this.front_.crossX = null;
@@ -2689,6 +2763,10 @@ export class TrellisView {
         return true;
       case "y":
         if (this.spec?.y.kind === "band") return false;
+        if (this.spec?.equal) {
+          this.notify("Equal units: y zooms with x");
+          return true;
+        }
         this.setFitY(!this.fitY, true);
         return true;
       case "Enter":
@@ -3000,7 +3078,7 @@ export class TrellisView {
     const v = this.views[vi];
     const dx = Math.abs(b[0] - a[0]);
     const dy = Math.abs(b[1] - a[1]);
-    const axes = dx > 2 * dy ? "x" : dy > 2 * dx ? "y" : "xy";
+    const axes = this.spec?.equal ? "xy" : dx > 2 * dy ? "x" : dy > 2 * dx ? "y" : "xy";
     this.remember();
     this.pinch = { view: vi, a: [...a], b: [...b], axes, xr: [...v.x], yr: [...v.y], map: { ...v.map } };
     this.request();
@@ -3026,8 +3104,13 @@ export class TrellisView {
       return [at + (o + r[0] * s - now) / (s * f), at + (o + r[1] * s - now) / (s * f)];
     };
     const m = p.map;
-    this.setX(panel.xg, scaled(p.xr, m.ox, m.sx, (p.a[0] + p.b[0]) / 2, (a[0] + b[0]) / 2, kx));
-    if (!this.fitY) this.setY(panel.yg, scaled(p.yr, m.oy, m.sy, (p.a[1] + p.b[1]) / 2, (a[1] + b[1]) / 2, ky));
+    const xr = scaled(p.xr, m.ox, m.sx, (p.a[0] + p.b[0]) / 2, (a[0] + b[0]) / 2, kx);
+    const yr = scaled(p.yr, m.oy, m.sy, (p.a[1] + p.b[1]) / 2, (a[1] + b[1]) / 2, ky);
+    if (spec.equal) this.setEqual(v, xr, yr);
+    else {
+      this.setX(panel.xg, xr);
+      if (!this.fitY) this.setY(panel.yg, yr);
+    }
     this.request();
   }
 

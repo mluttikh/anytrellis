@@ -157,6 +157,7 @@ jobs:
             node test/motion.mjs "$pages" "$shots" "$r"
             node test/contrast.mjs "$pages" "$shots" "$r"
             node test/concat.mjs "$pages" "$shots" "$r"
+            node test/equal.mjs "$pages" "$shots" "$r"
             echo "::endgroup::"
           done
           node test/zoom.mjs "$pages/sensors.html" "$shots"

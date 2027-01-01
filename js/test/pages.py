@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import polars as pl
@@ -177,6 +178,7 @@ def main(out: Path) -> None:
     views(out)
     keyboard(out)
     figures(out)
+    equal_units(out)
 
 
 def lassos(out: Path) -> None:
@@ -238,6 +240,44 @@ def figures(out: Path) -> None:
                  for keep in (pl.col("mpg") < 25, pl.col("mpg") >= 20))  # fmt: skip
     concat(west, east, low, high, cols=2, share_color=True, legend="collect").save_html(
         out / "concat-colors.html")  # fmt: skip
+
+
+def equal_units(out: Path) -> None:
+    """Equal units (equal.mjs), x and y in mm: two maps sharing both ranges
+    (``equal.html``), each free (``equal-free.html``), at a height given that widens x
+    (``equal-height.html``), and two maps in a figure that zoom together
+    (``equal-concat.html``); ``equal.json``: each plot's ranges as Python's image shows them."""
+    import json
+
+    from anytrellis import concat
+    from anytrellis.figure import _ranges, layout
+
+    def map_of(name: str, nx: int, ny: int) -> pl.DataFrame:
+        cells = [(name, 20.0 * i, 15.0 * j, i * j) for i in range(nx) for j in range(ny)]
+        return pl.DataFrame(cells, schema=["map", "x", "y", "v"], orient="row")
+
+    same = pl.concat([map_of("a", 15, 13), map_of("b", 15, 13)])
+    free = pl.concat([map_of("a", 15, 13), map_of("b", 5, 13)])
+
+    def plot(data: pl.DataFrame, **kw: Any) -> Trellis:
+        return Trellis(data, wrap="map", cols=2, aspect="equal", **kw).rect(
+            x="x", y="y", color="v")  # fmt: skip
+
+    plots = {
+        "equal": plot(same),
+        "equal-free": plot(free).axis("both", share=False),
+        "equal-height": plot(same, panel_height=150),
+    }
+    ranges = {}
+    for name, t in plots.items():
+        t.save_html(out / f"{name}.html")
+        spec, _ = t._scene()
+        ranges[name] = _ranges(spec, layout(spec, 900), {})
+    (out / "equal.json").write_text(json.dumps(ranges))
+    one, two = (Trellis(map_of(n, 15, 13), title=n, aspect="equal").rect(x="x", y="y", color="v")
+                for n in ("measured", "modelled"))  # fmt: skip
+    concat(one, two, share_x=True, share_y=True, share_color=True).save_html(
+        out / "equal-concat.html")  # fmt: skip
 
 
 def keyboard(out: Path) -> None:
