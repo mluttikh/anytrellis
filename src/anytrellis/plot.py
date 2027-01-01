@@ -127,6 +127,8 @@ from anytrellis.layers import (
     step_of,
     tells_apart,
 )
+from anytrellis.left_out import LeftOut, counts, left_out, sentence
+from anytrellis.left_out import spec as left_out_spec
 from anytrellis.linking import Link, Masks, highlight_message
 from anytrellis.pages import (
     AUTO_PANELS,
@@ -316,6 +318,9 @@ class Trellis:
         panel_buttons: Show a panel's buttons (open, pin, compare) when the pointer is on
             it. ``False`` leaves them out; double-click, Enter, ``p`` and ``c`` still do
             the same.
+        left_out_note: Say in the plot's header, and under it in saved images, how many
+            rows the layers couldn't draw and why (``left_out``). ``False`` leaves it to
+            the description.
         link: Column(s) that identify a thing across panels (a country, a station): a
             selection grows to every row sharing them, in all panels and layers that have
             the columns. Select a few countries in 1955 and see them in every year.
@@ -405,6 +410,7 @@ class Trellis:
         margins: bool | str = False,
         fit_y: bool = False,
         panel_buttons: bool = True,
+        left_out_note: bool = True,
         link: str | Sequence[str] | None = None,
         load: str = "all",
         theme: str | Theme | None = None,
@@ -574,6 +580,7 @@ class Trellis:
         self._notes: list[dict[str, Any]] = []
         """``annotate()``'s notes, as given."""
         self._shares: str | None = None
+        self._left_out: list[LeftOut] = []
         """The axis of shares (every mark ``position="fill"``), as last drawn."""
         if strips not in STRIPS:
             raise ValueError(f"strips must be one of {STRIPS}, got {strips!r}")
@@ -599,6 +606,7 @@ class Trellis:
         self.strip_label = strip_label
         self.fit_y = bool(fit_y)
         self.panel_buttons = bool(panel_buttons)
+        self.left_out_note = bool(left_out_note)
         self._link = _names(link)
         self._selection: Brush | None = None
         self._axes: dict[str, tuple[AxisKind, list[str] | None, float]] = {}
@@ -3048,10 +3056,52 @@ class Trellis:
 
         facets = facet_phrase(label, self._wrap, self._row, self._col, self._page,
                               len(grid.panels), grid.rows, grid.cols, per)  # fmt: skip
-        rows = self._data.count() if self._data is not None else None
+        rows = self._rows_of_data()
         if rows is not None and self._repeat:  # the data's rows, not the melted ones
             rows //= len(self._repeat)
-        return describe(self._layers, self._label, facets, rows, axes[0], axes[1])
+        return describe(self._layers, self._label, facets, rows, axes[0], axes[1],
+                        sentence(self._left_out, self._label, self._counted_as()))  # fmt: skip
+
+    def _rows_of_data(self) -> int | None:
+        """The rows of the plot's data, counted (None: it has none of its own)."""
+        return self._data.count() if self._data is not None else None
+
+    def _counted_as(self) -> str:
+        """What ``left_out`` counts: rows, or with ``repeat=`` each column's values."""
+        return "value" if self._repeat else "row"
+
+    @property
+    def left_out(self) -> dict[tuple[str, str], int]:
+        """The rows that couldn't be drawn: how many, by column and reason. Empty when every
+        row was.
+
+        ```python
+        t = Trellis(df).points(x="dose", y="response").axis("x", scale="log")
+        t.left_out     # {("dose", "0 or less"): 189, ("response", "missing"): 22}
+        ```
+
+        The reasons are ``"missing"`` (null or NaN), ``"infinite"``, and what an axis's scale
+        has no place for: ``"0 or less"`` (log), ``"below 0"`` (sqrt). A row counts once, at
+        its first reason. Of a layer's own table too. With ``repeat=`` the values of the
+        repeated columns are counted. Rows outside ``limits=`` are not: they are drawn, out
+        of view."""
+        self._scene()
+        return counts(self._left_out)
+
+    def _find_left_out(self, scales: Mapping[str, str]) -> list[LeftOut]:
+        """The rows left out of the layers, a table at a time."""
+        by: dict[int, tuple[str, Table, list[list[tuple[str, str]]]]] = {}
+        for layer in self._layers:
+            if layer.mark == "rule":
+                continue
+            table = self._tables[id(layer)]
+            name = "" if layer.data is None else layer.name
+            by.setdefault(id(table), (name, table, []))[2].append(
+                _drawn_by(layer, table, scales))  # fmt: skip
+        found = [left_out(name, table, checks,
+                          lazily=self._load == "pages" and table is self._data)
+                 for name, table, checks in by.values()]  # fmt: skip
+        return [f for f in found if f is not None]
 
     def _axis_format(self, axis: str, kind: AxisKind) -> str | None:
         """An axis's format (``axis(format=)``, or a figure partner's: ``_axis_look``),
@@ -5341,6 +5391,9 @@ class Trellis:
             "pages": pages,
             "theme": self.theme.spec(),
         }
+        self._left_out = self._find_left_out(scales)
+        if self._left_out and self.left_out_note:
+            spec["left_out"] = left_out_spec(self._left_out, self._label, self._counted_as())
         spec["description"] = self.alt if self.alt is not None else self._describe(
             grid, pages, spec, spans, (x_levels, y_levels))  # fmt: skip
         spec["settings"] = self._settings(spec, grid, pages, (x_levels, y_levels))
@@ -5954,6 +6007,17 @@ def _transformed(geom: Geometry, axis: str, scale: str) -> Geometry:
         base0=None if geom.base0 is None else forward(scale, geom.base0),
         base1=None if geom.base1 is None else forward(scale, geom.base1),
     )  # fmt: skip
+
+
+def _drawn_by(layer: Layer, table: Table, scales: Mapping[str, str]) -> list[tuple[str, str]]:
+    """The columns whose values place a layer's rows, each with its axis's scale ("": any
+    number has a place): a row without one of them isn't drawn (``left_out``)."""
+    value = _value_axis(layer, table)  # drawn from zero: summed first, then on the scale
+    out = [(n, "" if axis == value else scales.get(axis, ""))
+           for axis, names in (("x", (layer.x, layer.x2)), ("y", (layer.y, layer.y2)))
+           for n in names if n is not None]  # fmt: skip
+    z = layer.stat_args.get("z")
+    return [*out, *((n, "") for n in (z, layer.size_by) if n is not None)]
 
 
 def _stat_columns(layer: Layer) -> list[str]:

@@ -382,7 +382,7 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1 1 auto;
+  flex: 0 1 auto; /* its own width: the chips have the rest */
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -501,6 +501,11 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   line-height: 18px;
   color: var(--atr-muted);
   white-space: nowrap;
+  min-width: 0;
+}
+.atr-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .atr-chip .atr-link {
   font-size: 11px;

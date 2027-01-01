@@ -98,11 +98,12 @@ def test_subtitle_and_caption_are_in_the_spec_and_the_image(cars) -> None:
         return float(m.group(1))
 
     assert height(svg) > height(figure_svg(plain, width=800)) + 30
-    # under the plot: the caption is the lowest text
+    # under the plot: the caption is the lowest text, but for the rows left out
     ys = [float(y) for y in re.findall(r'<text x="[\d.]+" y="([\d.]+)"', svg)]
     caption = re.search(r'y="([\d.]+)"[^>]*>Source: UCI<', svg)
     assert caption is not None
-    assert float(caption.group(1)) == max(ys)
+    assert float(caption.group(1)) == sorted(ys)[-2]
+    assert "8 of 406 rows not shown: mpg is missing (8)" in texts(svg)
     # a given height: the subtitle and the caption take their room from the plot
     assert height(figure_svg(t, width=800, height=500)) == 500
 

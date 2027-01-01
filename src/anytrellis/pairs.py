@@ -19,6 +19,7 @@ import numpy as np
 
 from anytrellis.code import recorded_init
 from anytrellis.data import Column, Table
+from anytrellis.left_out import LeftOut, left_out
 from anytrellis.plot import Trellis, _text
 from anytrellis.stats import _kde
 from anytrellis.steps import steps_between
@@ -183,6 +184,14 @@ class Pairs(Trellis):
         """The strips name each row's and column's variable by its label."""
         return {**grid, "row_labels": [self._label(n) for n in grid["row_labels"]],
                 "col_labels": [self._label(n) for n in grid["col_labels"]]}  # fmt: skip
+
+    def _rows_of_data(self) -> int | None:
+        return self._source.count()
+
+    def _find_left_out(self, scales: Mapping[str, str]) -> list[LeftOut]:
+        """The data's rows with a column missing: out of that column's panels only."""
+        found = left_out("", self._source, [[(n, "")] for n in self._columns])
+        return [] if found is None else [found]
 
     def _add(self, layer: Any) -> Any:
         if getattr(self, "_frozen", False):

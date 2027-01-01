@@ -34,7 +34,8 @@ Set it on a plot shown, too, and back with `plot.axis("y", scale="linear")` (or 
 
 ### What a log scale leaves out
 
-- **Values of 0 or less** have no place on a log scale: they are left out.
+- **Values of 0 or less** have no place on a log scale: they are left out, and the plot says
+  how many ([rows not shown](tables.md#rows-not-shown)).
 - **Marks drawn from zero** (bars, areas, histograms and densities) don't go on a log y;
   the plot raises an error that says so. Points, lines, bands, rects, text, box plots and
   smooth lines do. A sqrt or symlog y takes them all.

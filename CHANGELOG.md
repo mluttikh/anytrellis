@@ -6,6 +6,14 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A plot says which rows it couldn't draw**: values missing or infinite, or with no place on
+  a log or square-root axis, were left out without a word. A chip in the header now says
+  "40 rows not shown" and why; saved images say it under the plot, and the description too.
+  `t.left_out` has the counts by column and reason. With a database and `load="pages"` it
+  counts them itself. `Trellis(..., left_out_note=False)` leaves the note out.
+
 ### Fixed
 
 - **Points in a band, on bars or on a heat map couldn't be hovered or clicked**: the filled

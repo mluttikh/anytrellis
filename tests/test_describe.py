@@ -21,7 +21,8 @@ def test_a_scatter_described() -> None:
     t = Trellis(load("cars"), wrap="origin").points(x="weight", y="mpg", color="cylinders")
     assert t.description == (
         "Scatter of mpg against weight, one panel per origin (3), coloured by cylinders. "
-        "406 rows. mpg from 9 to 46.6; weight from 1613 to 5140."
+        "406 rows. 8 of 406 rows not shown: mpg is missing (8). "
+        "mpg from 9 to 46.6; weight from 1613 to 5140."
     )
     assert t._scene()[0]["description"] == t.description
 

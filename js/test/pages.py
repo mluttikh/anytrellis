@@ -92,6 +92,10 @@ def main(out: Path) -> None:
         .points(x="x", y="y", data={"x": spots["x"], "y": [v / 2 for v in spots["y"]]}),
     }.items():  # fmt: skip
         plot.save_html(out / f"fills-{name}.html")
+    # rows left out (tooltip.mjs): 2 of 6
+    Trellis({"x": [1, 2, 3, 4, 5, 6], "y": [1, 10, 0, 100, 5, -1]}, title="Left out",
+            height=300).points(x="x", y="y").axis("y", scale="log").save_html(
+        out / "left-out.html")  # fmt: skip
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160

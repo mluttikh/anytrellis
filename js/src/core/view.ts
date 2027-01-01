@@ -225,6 +225,8 @@ function colorOf(layer: LayerData, i: number): string {
   const c = layer.set.colors;
   return `rgb(${c[i * 4]},${c[i * 4 + 1]},${c[i * 4 + 2]})`;
 }
+/** A chip's width (px) besides its text: its button ("Why?"), edges and gaps. */
+const CHIP_MORE = 56;
 /** An opened panel's height (not full screen): the grid's, within these bounds. */
 const FOCUS_MIN = 320;
 const FOCUS_MAX_SCREEN = 0.85;
@@ -284,6 +286,9 @@ export class TrellisView {
   private readonly legend: HTMLDivElement;
   private readonly subtitle: HTMLDivElement;
   private readonly caption: HTMLDivElement;
+  /** The rows left out, under the caption: in images, and where the header has no room for
+   * a chip. */
+  private readonly leftOut: HTMLDivElement;
   private readonly stage: HTMLDivElement;
   /** Holds the stage, scrolled sideways when its panels need more than the plot's width. */
   private readonly scroller: HTMLDivElement;
@@ -543,6 +548,8 @@ export class TrellisView {
     this.subtitle.hidden = true;
     this.caption = el("div", "atr-caption");
     this.caption.hidden = true;
+    this.leftOut = el("div", "atr-caption atr-left-out");
+    this.leftOut.hidden = true;
     this.stage = el("div", "atr-stage");
     this.back = el("canvas", "atr-canvas");
     this.front = el("canvas", "atr-canvas atr-front");
@@ -569,7 +576,7 @@ export class TrellisView {
     this.scroller.addEventListener("scroll", () => this.markEdges(), { passive: true });
     this.frame = el("div", "atr-frame");
     this.frame.append(this.scroller, this.status, this.notice, this.empty);
-    this.root.append(this.header, this.subtitle, this.pager.el, this.frame, this.legend, this.caption, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
+    this.root.append(this.header, this.subtitle, this.pager.el, this.frame, this.legend, this.caption, this.leftOut, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
     host.append(this.root);
     this.host = host;
     this.theme = readTheme(this.root);
@@ -1655,6 +1662,10 @@ export class TrellisView {
     const ctx = this.front.getContext("2d")!;
     ctx.font = `${this.theme.fontSize}px ${this.theme.font}`;
     const base = { width, fontSize: this.theme.fontSize, measure: (t: string) => ctx.measureText(t).width, title: false };
+    // the rows left out: on a chip in the header, or under the plot where that has no room
+    const left = this.spec.left_out;
+    this.leftOut.textContent = left?.text ?? "";
+    this.leftOut.hidden = !left || this.chips.clientWidth >= ctx.measureText(left.short).width + CHIP_MORE;
     // full screen: the screen less the header, the pager and the legend; an opened panel otherwise:
     // about the grid's height, so the page does not jump (panels with a shape keep it in both)
     let height: number | null = null;
@@ -1662,7 +1673,7 @@ export class TrellisView {
       const css = getComputedStyle(this.root);
       const pad = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom);
       // (the pager: a paged wrap's bar, shown over the plot; hidden, it is 0 high)
-      const text = this.header.offsetHeight + this.subtitle.offsetHeight + this.pager.el.offsetHeight + this.caption.offsetHeight;
+      const text = this.header.offsetHeight + this.subtitle.offsetHeight + this.pager.el.offsetHeight + this.caption.offsetHeight + this.leftOut.offsetHeight;
       height = Math.max(200, this.root.clientHeight - pad - text - 4);
     }
     const position = this.legendPosition();
@@ -1966,7 +1977,9 @@ export class TrellisView {
       const names = pins.map((i) => panelName(this.spec!, i));
       chips.push(["pin", `${pins.length} pinned`, "Unpin", () => this.setPaging({ ...this.paging, pinned: (this.paging.pinned ?? []).filter((n) => !names.includes(n)) }, true)]);
     }
-    const key = chips.map((c) => c[1]).join("|");
+    const left = this.spec?.left_out;
+    if (left && this.leftOut.hidden) chips.push(["left-out", left.short, "Why?", () => this.notify(left.text, 8000)]);
+    const key = chips.map((c) => c[1]).join("|") + (left?.text ?? "");
     if (key === this.chipsKey) return;
     this.chipsKey = key;
     this.chips.replaceChildren(
@@ -1981,6 +1994,7 @@ export class TrellisView {
           undo();
           this.root.focus({ preventScroll: true }); // the chip goes: the keys stay with the plot
         });
+        if (kind === "left-out") chip.title = left!.text;
         chip.append(el("span", "", text), b);
         return chip;
       }),
@@ -3715,6 +3729,7 @@ export class TrellisView {
     ctx.restore();
     if (this.ownLegends() && this.legendPosition() !== "none") paintHtml(ctx, this.legend, origin);
     paintHtml(ctx, this.caption, origin);
+    paintHtml(ctx, this.leftOut, origin);
     this.scroller.scrollLeft = scrolled;
   }
 
@@ -3725,6 +3740,22 @@ export class TrellisView {
 
   /** A PNG of the plot as shown, `most` pixels per CSS pixel (fewer for one too large). */
   async pngImage(most = PNG_SCALE): Promise<Blob> {
+    return this.withNote(() => this.pngOf(most));
+  }
+
+  /** What `make` gives with the rows left out said under the plot: in an image, which has no
+   * header's chip to say it. The page doesn't show it: nothing is drawn in between. */
+  private withNote<T>(make: () => T): T {
+    const was = this.leftOut.hidden;
+    this.leftOut.hidden = !this.spec?.left_out;
+    try {
+      return make();
+    } finally {
+      this.leftOut.hidden = was;
+    }
+  }
+
+  private pngOf(most: number): Promise<Blob> {
     const { width, height } = this.imageSize();
     const scale = fitDpr(width, height, most, CANVAS_MOST);
     const canvas = document.createElement("canvas");
@@ -3740,6 +3771,10 @@ export class TrellisView {
 
   /** An SVG of the plot as shown: every mark, axis and label a vector element. */
   svgImage(): string {
+    return this.withNote(() => this.svgOf());
+  }
+
+  private svgOf(): string {
     const { width, height } = this.imageSize();
     const svg = new SvgContext(width, height, pageMeasure());
     this.paint(svg.context);

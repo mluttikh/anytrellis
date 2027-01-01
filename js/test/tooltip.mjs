@@ -188,6 +188,39 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // rows left out: on a chip, which says why; under the plot when the header has no room, and
+  // in an image
+  const { page, errors } = await open("left-out.html");
+  const why = "2 of 6 rows not shown: y is 0 or less on a log axis (2)";
+  const state = () => page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const chip = document.querySelector(".atr-chip[data-chip='left-out'] span");
+    return { chip: chip?.textContent ?? null, whole: !chip || chip.scrollWidth <= chip.clientWidth + 1, line: v.leftOut.offsetHeight > 0 ? v.leftOut.textContent : null, notice: v.notice.hidden ? null : v.notice.textContent };
+  });
+  let s = await state();
+  check(s.chip === "2 rows not shown" && s.whole && s.line === null, `a chip says how many rows are not shown (${s.chip})`);
+  await page.click(".atr-chip[data-chip='left-out'] button");
+  s = await state();
+  check(s.notice === why, `and why (${s.notice})`);
+  const image = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const before = v.root.offsetHeight;
+    return { svg: v.svgImage(), same: v.root.offsetHeight === before };
+  });
+  check(image.svg.includes(`>${why}<`) && image.same, "an image says it under the plot, which stays as it was");
+  let seen = true;
+  for (const width of [700, 560, 520, 470, 430, 380, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.waitForTimeout(120);
+    s = await state();
+    seen &&= s.chip ? s.whole && s.line === null : s.line === why;
+  }
+  check(seen, "at every width the chip is read in full, or the line is there");
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 // points over and under filled marks: each is found with the pointer beside its centre, by
 // hovering and by clicking, unless a solid mark covers it
 for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {
