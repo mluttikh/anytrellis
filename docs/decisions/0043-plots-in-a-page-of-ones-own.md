@@ -37,6 +37,8 @@ it loaded never started, and it had styles of its own for plots inside Material.
   do: it only changes when old code can't read the data at all.
 - **Material's styles are in `widget.css`**, not each site's.
 
+- **The data in a page is compressed** since 0054, which made the data version 2.
+
 ## Known limits
 
 - Only Material for MkDocs and Zensical are looked after; another theme that styles every

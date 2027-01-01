@@ -3,13 +3,13 @@ detail for the view the browser reports."""
 
 from __future__ import annotations
 
-import base64
 import json
 from html import unescape
 from typing import Any
 
 import numpy as np
 import pytest
+from test_bundle import unpacked
 
 from anytrellis import Trellis, link
 from anytrellis.detail import COLUMNS, DENSE, THIN, m4
@@ -309,7 +309,7 @@ def test_saved_pages_embed_what_the_plot_starts_with():
     spec, buffers = plot._scene()
     assert set(payload["buffers"]) == set(buffers.data)
     assert payload["spec"]["layers"][0]["count"] == spec["layers"][0]["count"]
-    size = sum(len(base64.b64decode(b)) for b in payload["buffers"].values())
+    size = sum(len(unpacked(b)) for b in payload["buffers"].values())
     assert size < 2 * 4 * COLUMNS * 40
 
 

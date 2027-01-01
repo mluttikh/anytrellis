@@ -27,7 +27,6 @@ the selection chooses, as Python would.
 
 from __future__ import annotations
 
-import base64
 import html
 import uuid
 from collections.abc import Sequence
@@ -36,6 +35,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from anytrellis.codec import packed
 from anytrellis.selection import link_keys
 
 if TYPE_CHECKING:
@@ -251,7 +251,7 @@ class Link:
 
 def saved_links(link: Link) -> list[dict[str, Any]]:
     """Each plot's ``link`` payload for a saved page: the group, how many keys there are,
-    and per spec layer the keys of its marks' rows (base64 uint32): a plain mark's row's
+    and per spec layer the keys of its marks' rows (uint32, ``packed``): a plain mark's row's
     (``keys``, and a line's end's, ``ends``), a summary's rows' (``starts`` per mark into
     ``members``; ``share``: a histogram's bar fills to the share selected); None: a layer
     not linked (a rule, text, data without the link's columns). The rows are those the
@@ -288,8 +288,8 @@ def saved_links(link: Link) -> list[dict[str, Any]]:
             if k is None or geom is None:
                 layers.append(None)
             elif part is None or e.members is None:
-                ends = None if geom.rows_end is None else _b64(k[geom.rows_end])
-                layers.append({"keys": _b64(k[geom.rows]), "ends": ends})
+                ends = None if geom.rows_end is None else _keys(k[geom.rows_end])
+                layers.append({"keys": _keys(k[geom.rows]), "ends": ends})
             else:
                 # each mark's summary row's source rows, one after another
                 starts = e.members.starts
@@ -298,14 +298,14 @@ def saved_links(link: Link) -> list[dict[str, Any]]:
                 place = np.repeat(first - bounds[:-1], length) + np.arange(bounds[-1])
                 share = part.layer.stat == "hist" and part.layer.mark in ("bars", "rect")
                 members = k[e.members.rows[place]]
-                layers.append({"starts": _b64(bounds), "members": _b64(members),
+                layers.append({"starts": _keys(bounds), "members": _keys(members),
                                "share": bool(share)})  # fmt: skip
         out.append({"group": group, "size": size, "layers": layers})
     return out
 
 
-def _b64(values: np.ndarray) -> str:
-    return base64.b64encode(np.asarray(values, dtype="<u4").tobytes()).decode("ascii")
+def _keys(values: np.ndarray) -> str:
+    return packed(np.asarray(values, dtype="<u4").tobytes())
 
 
 def _chosen_keys(chosen: list[tuple[Table, np.ndarray]],

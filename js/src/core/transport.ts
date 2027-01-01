@@ -141,18 +141,37 @@ export class BufferStore implements DataSource {
   }
 }
 
-/** Buffers embedded in a page (base64), for standalone plots. */
+/** What comes before the base64 of compressed bytes (codec.py: PACKED). */
+const PACKED = "deflate,";
+
+/** Bytes that Python put in a page as text (codec.py: packed): base64, compressed or not
+ * (small ones, and every one up to 0.12). */
+export async function unpack(text: string): Promise<ArrayBuffer> {
+  const small = text.startsWith(PACKED);
+  const bin = atob(small ? text.slice(PACKED.length) : text);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (!small) return bytes.buffer;
+  if (typeof DecompressionStream === "undefined") throw new Error("this browser is too old to read the plot's data");
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+}
+
+/** Buffers embedded in a page, for standalone plots: each read when first asked for. */
 export function embeddedSource(buffers: Record<string, string>): DataSource {
-  const decoded = new Map<string, ArrayBuffer>();
-  for (const [id, b64] of Object.entries(buffers)) {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    decoded.set(id, out.buffer);
-  }
+  const ready = new Map<string, ArrayBuffer>();
+  const reading = new Map<string, Promise<void>>();
+  const read = (id: string): Promise<void> => {
+    let p = reading.get(id);
+    if (!p) {
+      if (!Object.hasOwn(buffers, id)) return Promise.reject(new Error("missing data"));
+      p = unpack(buffers[id]).then((b) => void ready.set(id, b));
+      reading.set(id, p);
+    }
+    return p;
+  };
   return {
-    has: (id) => decoded.has(id),
-    get: (id) => decoded.get(id)!,
-    ensure: (ids) => (ids.every((id) => decoded.has(id)) ? Promise.resolve() : Promise.reject(new Error("missing data"))),
+    has: (id) => ready.has(id),
+    get: (id) => ready.get(id)!,
+    ensure: async (ids) => void (await Promise.all(ids.map(read))),
   };
 }

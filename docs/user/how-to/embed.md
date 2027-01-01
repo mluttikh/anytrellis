@@ -88,13 +88,14 @@ print(at.link(scatter, counts).embed_html(cols=2))  # side by side
 
 Write the bundle again whenever you build the site, as above. Plots made by a newer
 anytrellis than the page's `standalone.js` may lack what is new in them: the browser's
-console warns, and a plot the code can't read at all says so in its place.
+console warns, and a plot the code can't read at all says so in its place. Plots made after
+0.12 need a `standalone.js` from after 0.12; that one still draws the earlier plots.
 
 ## How heavy is a page?
 
 The code is about 75 KB compressed, and the browser keeps it between pages. Each plot's data
-is in the page: a few thousand rows are a few hundred kilobytes, a million points about 50
-MB. [Summarise or sample](share.md#size) what a reader doesn't need. Plots start as they
+is in the page, compressed: a few thousand rows are a hundred kilobytes or two, a million
+points about 25 MB. [Summarise or sample](share.md#size) what a reader doesn't need. Plots start as they
 come near the screen, so many on a page cost little until read.
 
 If you commit the built pages: figures and links have a new identifier in each build, so

@@ -1,6 +1,6 @@
 // Standalone plots (Trellis.save_html / to_html): the data embedded in the page, so they
 // work without a kernel. Any number per page: <div class="anytrellis-embed"> with
-// {spec, buffers (id → base64), renderer} as JSON in its data-plot attribute. Plots
+// {spec, buffers (id → base64, compressed: unpack), renderer} as JSON in its data-plot attribute. Plots
 // saved linked (Link.save_html) carry their marks' keys and are linked here (savedlink.ts).
 
 import type { FigurePlace } from "./core/align";
@@ -9,7 +9,7 @@ import { LinkGroup, type SavedLink, readLink } from "./core/savedlink";
 import type { Brush } from "./core/selection";
 import { embeddedSource } from "./core/transport";
 import type { Paging, RendererPreference, SavedView, TableView, TrellisSpec, Zoom } from "./core/types";
-import { SPEC_VERSION, later } from "./core/versions";
+import { SPEC_OLDEST, SPEC_VERSION, later } from "./core/versions";
 import { TrellisView } from "./core/view";
 
 interface Payload {
@@ -66,7 +66,8 @@ let warned = false;
 /** An old copy of this code may leave out what newer plots have: said once. */
 function checkVersion(spec: TrellisSpec): void {
   const ours = window.anytrellisVersion;
-  if ((spec.version as number) !== SPEC_VERSION) {
+  const version = spec.version as number;
+  if (!(version >= SPEC_OLDEST && version <= SPEC_VERSION)) {
     throw new Error(`the page's standalone.js can't read its data (anytrellis ${spec.package_version ?? "?"}); write it again with anytrellis.save_bundle()`);
   }
   if (!warned && ours && spec.package_version && later(spec.package_version, ours)) {
@@ -127,11 +128,12 @@ async function start(host: HTMLElement): Promise<void> {
     if (payload.zoom) view.setZoom(payload.zoom);
     if (payload.figure) view.setFigure(payload.figure);
     await view.setSpec(payload.spec);
+    const keys = link ? await readLink(link) : null;
     if (drawn.get(host) !== gone) return; // taken off the page meanwhile
     const named = viewInHash();
     if (named) view.showView(named);
-    if (group && link) {
-      group.add(view, readLink(link));
+    if (group && keys) {
+      group.add(view, keys);
       if (payload.selection) group.changed(view); // a selection saved: it leads
     }
     // two frames: the first draw happens on the next animation frame

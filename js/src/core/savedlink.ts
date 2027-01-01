@@ -6,8 +6,9 @@
 // chosen: what Python's link would send them (linking.py: highlight_message).
 
 import type { Highlight } from "./selection";
+import { unpack } from "./transport";
 
-/** A plot's link in a saved page, as Python writes it: per spec layer, base64 uint32. */
+/** A plot's link in a saved page, as Python writes it: per spec layer, uint32 as text (unpack). */
 export interface SavedLink {
   group: string;
   /** Keys are below this. */
@@ -35,20 +36,17 @@ export interface LinkKeys {
   share?: boolean;
 }
 
-function uint32(b64: string): Uint32Array {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Uint32Array(bytes.buffer, 0, bytes.length >> 2);
-}
+const uint32 = async (text: string): Promise<Uint32Array> => new Uint32Array(await unpack(text));
 
-export function readLink(link: SavedLink): (LinkKeys | null)[] {
-  return link.layers.map((l) => {
-    if (!l) return null;
-    if (l.members !== undefined && l.starts !== undefined) return { starts: uint32(l.starts), members: uint32(l.members), share: !!l.share };
-    if (l.keys !== undefined) return { keys: uint32(l.keys), ends: l.ends ? uint32(l.ends) : null };
-    return null;
-  });
+export function readLink(link: SavedLink): Promise<(LinkKeys | null)[]> {
+  return Promise.all(
+    link.layers.map(async (l) => {
+      if (!l) return null;
+      if (l.members !== undefined && l.starts !== undefined) return { starts: await uint32(l.starts), members: await uint32(l.members), share: !!l.share };
+      if (l.keys !== undefined) return { keys: await uint32(l.keys), ends: l.ends ? await uint32(l.ends) : null };
+      return null;
+    }),
+  );
 }
 
 /** The keys a selection chooses: those of the rows of its selected marks (`masks`: per spec

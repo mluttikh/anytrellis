@@ -148,4 +148,4 @@ explains the differences.
 - **Saving**: a page from `save_html` holds the marks as the plot starts, of every
   panel and page. A long line or
   dense points stay small; marks below the thresholds (bars, areas, a million points
-  spread over many panels) are all in the page, about 40 bytes each.
+  spread over many panels) are all in the page, about 20 bytes each.
