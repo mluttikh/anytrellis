@@ -92,6 +92,9 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- The documentation of `axis(format=)` says how to cut trailing zeros (`".3g"` writes 0 as
+  `0.00`, `".3~g"` as `0`), with a table of what common formats write. Its example for 1k,
+  10k, 100k was wrong: that is `"~s"`, not `".2s"`.
 - **No value in the tooltip of a large saved heat map**: from 50,000 cells of tooltip text, a
   saved page showed only x and y. It now shows a number colour's value, for points and bars
   too.

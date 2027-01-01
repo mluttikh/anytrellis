@@ -2025,7 +2025,7 @@ class Trellis:
         t.axis("y", limits=(0, None))          # y from 0, its top the data's
         t.axis("y", min_span=0.02)             # each panel's y at least 0.02 wide
         t.axis("y", midpoint=0)                # 0 in the middle of each y range
-        t.axis("y", scale="log", format=".2s") # log10, labels 1k, 10k, 100k
+        t.axis("y", scale="log", format="~s")  # log10, labels 1k, 10k, 100k
         t.axis("x", format="%b %Y")            # Mar 2026
         t.axis("y", share="row")               # each row of panels its own y
         t.axis("both", share=False)            # every panel its own x and y
@@ -2069,7 +2069,9 @@ class Trellis:
             format: How values are written on the axis and in tooltips: a d3-format
                 string for numbers (``",.0f"``: 1,235; ``".1%"``: 12.3%; ``".2s"``: 1.2k;
                 ``"$,.2f"``) or a strftime string for times (``"%b %Y"``: Mar 2026;
-                ``"%-d %b"``: 2 Mar; ``"%H:%M"``), in UTC as the axis is.
+                ``"%-d %b"``: 2 Mar; ``"%H:%M"``), in UTC as the axis is. A ``~`` before
+                the letter cuts trailing zeros: 0 is ``0.00`` with ``".3g"`` (unlike in
+                Python) and ``0`` with ``".3~g"``.
             share: How panels share it: ``True`` (all), ``"row"``, ``"col"``, ``"page"``
                 (the panels of a page of ``page=``), ``False`` (each panel its own) or
                 ``"sliced"`` (each its own range, all as wide as the widest, so a change of

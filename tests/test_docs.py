@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from anytrellis.formats import number_format
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs" / "user"
 
@@ -126,6 +128,17 @@ def test_the_cheat_sheet_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     finally:
         set_theme()
     assert {"cars.html", "cars.svg", "cars.png"} <= {p.name for p in tmp_path.iterdir()}
+
+
+def test_the_table_of_number_formats_says_what_they_write() -> None:
+    page = (DOCS / "how-to" / "scales.md").read_text(encoding="utf-8")
+    table = page.split("### Cut trailing zeros", 1)[1].split("\n\n")[2]
+    head, _, *rows = [[c.strip(" `") for c in line.strip("|").split("|")]
+                      for line in table.splitlines()]  # fmt: skip
+    assert len(rows) >= 5
+    for spec, *written in rows:
+        write = number_format(spec.strip('"'))
+        assert [write(float(v)) for v in head[1:]] == written, spec
 
 
 def test_llms_txt_lists_every_page_and_each_page_is_plain_markdown(tmp_path: Path) -> None:
