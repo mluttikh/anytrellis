@@ -232,11 +232,30 @@ plot.legend(format=".0f")         # a number colour legend's values
 ```
 
 Numbers take [d3-format](https://d3js.org/d3-format) strings: `",.0f"` groups thousands,
-`".2s"` writes 1.2k and 3.4M, `".1%"` multiplies by 100, `"+.1f"` always shows the sign,
-`".3~g"` cuts trailing zeros. Times take strftime strings, in UTC as the axis is: `%Y`,
+`".2s"` writes 1.2k and 3.4M, `".1%"` multiplies by 100, `"+.1f"` always shows the sign.
+Times take strftime strings, in UTC as the axis is: `%Y`,
 `%b`, `%B`, `%d`, `%-d` (not padded), `%H:%M`, `%a`, `%j` and the rest that d3 knows.
 The format is used for the tick labels, the tooltips and images saved from Python alike;
 `axis("x", format="auto")` brings back the automatic labels.
+
+### Cut trailing zeros: `~`
+
+A format writes all its digits, so 0 is `0.00` with `".3g"`. (Python's own `.3g` cuts the
+zeros; d3's doesn't.) A `~` before the letter cuts them:
+
+| `format=` | 0 | 0.5 | 1500 | 1234567 |
+| --- | --- | --- | --- | --- |
+| `".3g"` | `0.00` | `0.500` | `1.50e+3` | `1.23e+6` |
+| `".3~g"` | `0` | `0.5` | `1.5e+3` | `1.23e+6` |
+| `"~g"` | `0` | `0.5` | `1500` | `1.23457e+6` |
+| `".1f"` | `0.0` | `0.5` | `1500.0` | `1234567.0` |
+| `",.2~f"` | `0` | `0.5` | `1,500` | `1,234,567` |
+| `".2s"` | `0.0` | `500m` | `1.5k` | `1.2M` |
+| `"~s"` | `0` | `500m` | `1.5k` | `1.23457M` |
+
+The number is how many digits are kept: significant ones for `g` and `s`, decimals for `f`.
+Too few round the labels: with `".1f"`, a tick at 0.25 reads 0.3. Without `format=` the
+labels have the decimals their steps need, the same number on each tick (0.00, 0.25, 0.50).
 
 ## Choose the ticks: `spacing`, `every`, `ticks`
 
