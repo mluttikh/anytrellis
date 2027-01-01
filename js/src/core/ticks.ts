@@ -434,7 +434,7 @@ function logTicks(lo: number, hi: number, count: number): Tick[] {
   return out;
 }
 
-/** Minor ticks closer than this (px) are left out. */
+/** Minor ticks closer than this (px) are left out; those given cover at most one px in this. */
 const MINOR_GAP = 5;
 
 /** Minor ticks between the major ones (axis units relative to `origin`), at least
@@ -443,9 +443,11 @@ const MINOR_GAP = 5;
  * axis with `minor` (`axis(minor=)`): each step cut into `minor` parts, or as many as suit
  * it (true): numbers 1, 2, 2.5, 3, 4, 5 into 5, 4, 5, 3, 4, 5; a fixed time step into the
  * next round time (a week into days, a day into 6 hours); months into months, a year into
- * quarters. Ticks given unevenly: each gap cut alike. Other axes: none. */
-export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: number, major: Tick[], pixels: number, minor: number | boolean | null = null): number[] {
+ * quarters. Ticks given unevenly: each gap cut alike. Other axes: none. Positions given
+ * (`axis(minor=[...])`): these, on any axis (givenMinors). */
+export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: number, major: Tick[], pixels: number, minor: number | boolean | number[] | null = null): number[] {
   if (!(hi > lo)) return [];
+  if (Array.isArray(minor)) return givenMinors(lo, hi, major, pixels, minor);
   if (kind === "number" || kind === "time") return minor ? stepMinors(kind, lo, hi, origin, major, pixels, minor) : [];
   if (kind !== "log" || minor === false) return [];
   const a = lo + origin;
@@ -466,6 +468,25 @@ export function minorTicks(kind: AxisKind, lo: number, hi: number, origin: numbe
   if ((pixels / (b - a)) * Math.log10(10 / 9) >= 5) return fine;
   const decades = pick([1]);
   return (pixels / (b - a)) >= 5 ? decades : [];
+}
+
+/** Minor ticks at the positions given (in order), all in view but those on a major one; none
+ * when their 1 px lines cover more than a fifth of the axis. A tight cluster counts once, as
+ * the band it looks like, so it doesn't take the others away (decision 0024). */
+function givenMinors(lo: number, hi: number, major: Tick[], pixels: number, given: number[]): number[] {
+  const perPx = pixels / (hi - lo);
+  const edge = (hi - lo) * 1e-9;
+  const out: number[] = [];
+  let covered = 0;
+  for (const v of given) {
+    if (v < lo - edge || v > hi + edge || major.some((m) => Math.abs(m.value - v) * perPx < 0.5)) continue;
+    if (out.length) {
+      covered += Math.min((v - out[out.length - 1]) * perPx, 1);
+      if (covered * MINOR_GAP > pixels) return [];
+    }
+    out.push(v);
+  }
+  return out;
 }
 
 /** How many parts a number step cuts into by itself: by its first digit (1: 5, 2: 4, 2.5:

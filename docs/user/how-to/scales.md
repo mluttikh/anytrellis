@@ -330,8 +330,8 @@ plot.axis("y", minor=False)    # none: a log axis's own too
 ```
 
 Minor ticks closer than 5 px are left out, so zooming out drops them before they crowd.
-A log axis has its own already, faint lines at 2 to 9 times each decade; category, sqrt
-and symlog axes have none.
+A log axis has its own already, faint lines at 2 to 9 times each decade; sqrt and symlog
+axes have none of their own, and category axes none at all.
 
 ```python exec="on" source="above" session="scales" html="true"
 plot = (
@@ -342,6 +342,34 @@ plot = (
 plot
 print(plot.embed_html())  # markdown-exec: hide
 ```
+
+### At positions of your own
+
+A list, an array or a column puts them where you say: the points of an uneven grid, octave
+bands, delivery dates. `ticks=` labels the few that matter:
+
+```python exec="on" source="above" session="scales" html="true"
+import numpy as np
+import polars as pl
+
+grid = np.array([-18.383, -14.2, -9.7, -5.1, -2.3, 0, 2.3, 5.1, 9.7, 14.2, 18.383])
+profile = pl.DataFrame({"position": grid, "signal": np.cos(grid / 9)})
+plot = (
+    Trellis(profile, panel_height=200, title="Measured on an uneven grid")
+    .axis("x", ticks={-18.383: "-18.3", 0: "0", 18.383: "18.3"}, minor=grid)
+    .line(x="position", y="signal")
+    .points(x="position", y="signal")
+)
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+Give the whole grid: where a labelled tick is, only that one is drawn. Positions are in the
+axis's values (dates on a time axis) and work on number, time, log, sqrt and symlog axes; on
+a log axis they replace its own. They don't widen the axis, and every panel gets the same.
+
+Close positions are drawn as they are, so a cluster reads as a band. When the lines together
+would cover over a fifth of the axis none is drawn, and they appear as you zoom in.
 
 ## Shared, free, or log?
 

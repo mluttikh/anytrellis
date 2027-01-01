@@ -155,6 +155,10 @@ await open("minor");
 lay = await shown();
 sameAsPython("minor", lay);
 await page.screenshot({ path: join(out, `layout-minor-${tag}.png`) });
+await open("positions");
+lay = await shown();
+sameAsPython("positions", lay);
+await page.screenshot({ path: join(out, `layout-positions-${tag}.png`) });
 // ---- axis(side=, panels=): over and right of the panels, in turn, ticks alone ------------
 for (const name of ["sides", "alternate", "inner"]) {
   await open(name);
