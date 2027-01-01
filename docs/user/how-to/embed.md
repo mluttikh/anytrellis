@@ -88,8 +88,7 @@ print(at.link(scatter, counts).embed_html(cols=2))  # side by side
 
 Write the bundle again whenever you build the site, as above. Plots made by a newer
 anytrellis than the page's `standalone.js` may lack what is new in them: the browser's
-console warns, and a plot the code can't read at all says so in its place. Plots made after
-0.12 need a `standalone.js` from after 0.12; that one still draws the earlier plots.
+console warns, and a plot the code can't read at all says so in its place.
 
 ## How heavy is a page?
 
