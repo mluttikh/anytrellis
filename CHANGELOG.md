@@ -26,6 +26,10 @@ All notable changes to anytrellis. The format follows
   loads once for all of them. Plots added to a page later (a site's instant navigation, a
   web app) start by themselves, and those taken off it free what they hold; a page whose
   code is older than its plots says so. The styles Material for MkDocs needs are included.
+- **`axis("y", min_span=0.02)`**: the least width a range starts with, so that with free or
+  per-row scales a panel of numerical noise doesn't look like one of signal. Narrower ranges
+  are widened about their data; bars keep their base and `limits=` its ends. It holds while
+  y is fitted to the data in view. A time axis takes `"1 day"` or a timedelta.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

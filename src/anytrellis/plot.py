@@ -28,6 +28,7 @@ from anytrellis.axes import (
     check_angle,
     check_every,
     check_labels,
+    check_min_span,
     check_minor,
     check_panels,
     check_period,
@@ -36,6 +37,7 @@ from anytrellis.axes import (
     check_ticks,
     every_spec,
     labels_spec,
+    min_span_units,
     minor_spec,
     placement_spec,
     ticks_spec,
@@ -467,6 +469,7 @@ class Trellis:
         self._spacing: dict[str, Any] = {}
         """The px between an axis's ticks (``axis(spacing=)``); absent: 80 along x, 36 y."""
         self._every: dict[str, Any] = {}
+        self._min_span: dict[str, Any] = {}
         """An axis's step (``axis(every=)``), as given."""
         self._ticks: dict[str, Any] = {}
         """An axis's ticks (``axis(ticks=)``), as given: values, or values to labels."""
@@ -1894,6 +1897,7 @@ class Trellis:
         axis: str = "both",
         *,
         limits: tuple[Any, Any] | str | None = None,
+        min_span: float | str | dt.timedelta | None = None,
         scale: str | Sequence[str] | None = None,
         format: str | None = None,
         share: bool | str | None = None,
@@ -1917,6 +1921,7 @@ class Trellis:
 
         ```python
         t.axis("y", limits=(0, None))          # y from 0, its top the data's
+        t.axis("y", min_span=0.02)             # each panel's y at least 0.02 wide
         t.axis("y", scale="log", format=".2s") # log10, labels 1k, 10k, 100k
         t.axis("x", format="%b %Y")            # Mar 2026
         t.axis("y", share="row")               # each row of panels its own y
@@ -1938,6 +1943,12 @@ class Trellis:
                 ``(0, None)`` starts at 0. Times as dates or datetimes (``("2026-03-01",
                 None)``), a log axis's in its values. Zooming starts there and Reset comes
                 back there.
+            min_span: The least width a range starts with, in the axis's units (times:
+                ``"1 day"``, ``"2 weeks"`` or a timedelta), so that with free scales a panel of
+                noise doesn't look like one of signal. A narrower range is widened about its
+                data's centre, a wider one left alone; an end at a bar's base or given by
+                ``limits`` stays. It holds while y is fitted to the data in view; zooming in
+                goes closer. Not on a log, sqrt, symlog or category axis.
             scale: ``"linear"``; ``"log"`` (log10: values of 0 or less are left out; a
                 histogram's bins and a density are computed on the log scale); ``"sqrt"``
                 (the square root: sizes, counts; values of 0 and up); ``"symlog"``
@@ -2007,8 +2018,9 @@ class Trellis:
             raise ValueError(f'axis must be "x", "y" or "both", got {axis!r}')
         before = self._axis_state()
         try:
-            self._set_axis(axis, limits, scale, format, share, spacing, every, ticks, minor,
-                           labels, angle, period, panels, side, title, show, reset)  # fmt: skip
+            self._set_axis(axis, limits, min_span, scale, format, share, spacing, every,
+                           ticks, minor, labels, angle, period, panels, side, title, show,
+                           reset)  # fmt: skip
         except Exception:
             self._axis_restore(before)  # all or nothing
             raise
@@ -2024,12 +2036,12 @@ class Trellis:
             d.update(saved)
 
     def _axis_settings(self) -> list[dict[str, Any]]:
-        return [self._limits, self._scales, self._reverse, self._formats, self._share,
-                self._spacing, self._every, self._ticks, self._minor, self._labels,
+        return [self._limits, self._min_span, self._scales, self._reverse, self._formats,
+                self._share, self._spacing, self._every, self._ticks, self._minor, self._labels,
                 self._angle, self._period, self._panels, self._side, self._titles,
                 self._shown]  # fmt: skip
 
-    def _set_axis(self, axis: str, limits: Any, scale: Any, format: Any, share: Any,
+    def _set_axis(self, axis: str, limits: Any, min_span: Any, scale: Any, format: Any, share: Any,
                   spacing: Any, every: Any, ticks: Any, minor: Any, labels: Any, angle: Any,
                   period: Any, panels: Any, side: Any, title: Any, show: Any,
                   reset: bool) -> None:  # fmt: skip
@@ -2049,6 +2061,7 @@ class Trellis:
             settings: tuple[tuple[dict[str, Any], Any, Callable[[str, Any], Any]], ...] = (
                 (self._spacing, spacing, check_spacing),
                 (self._every, every, check_every),
+                (self._min_span, min_span, check_min_span),
                 (self._ticks, ticks, check_ticks),
                 (self._minor, minor, check_minor),
                 (self._labels, labels, check_labels),
@@ -2067,6 +2080,11 @@ class Trellis:
                 raise ValueError(f"axis({name!r}, every=...): a log axis's ticks are its "
                                  "decades, not even steps; choose them with "
                                  "ticks=[...]")  # fmt: skip
+            if self._scales[name] != "linear" and name in self._min_span:
+                raise ValueError(f"axis({name!r}, min_span=...): one width means something else "
+                                 f"at each place of a {self._scales[name]} axis; set the range "
+                                 "with limits=(low, high), or take it away with "
+                                 "min_span='auto'")  # fmt: skip
             placement_spec(name, self._panels.get(name), self._side.get(name))  # refused here
             if title is not None:
                 if not isinstance(title, str):
@@ -2090,8 +2108,9 @@ class Trellis:
         self._formats.pop(axis, None)
         self._titles[axis] = None
         self._shown[axis] = True
-        for setting in (self._spacing, self._every, self._ticks, self._minor, self._labels,
-                        self._angle, self._period, self._panels, self._side):  # fmt: skip
+        for setting in (self._min_span, self._spacing, self._every, self._ticks, self._minor,
+                        self._labels, self._angle, self._period, self._panels,
+                        self._side):  # fmt: skip
             setting.pop(axis, None)
 
     def _set_limits(self, axis: str, value: Any) -> None:
@@ -2133,6 +2152,8 @@ class Trellis:
         out: dict[str, Any] = {}
         if axis in self._limits:
             out["limits"] = self._limits[axis]
+        if axis in self._min_span:
+            out["min_span"] = self._min_span[axis]
         if self._scales[axis] != "linear" or self._reverse[axis]:
             out["scale"] = _scale_given(self._scales[axis], self._reverse[axis])
         if axis in self._formats:
@@ -4934,18 +4955,23 @@ class Trellis:
         room = self._end_room(shown, table_of, colors, grid.cols) \
             if x_kind != "band" and "x" not in self._limits else 0.0  # fmt: skip
 
+        least = {axis: min_span_units(axis, self._min_span[axis], kind)
+                 for axis, kind in (("x", x_kind), ("y", y_kind))
+                 if axis in self._min_span}  # fmt: skip
+
         def ranges(axis: str, groups: list[int], sliced: bool) -> list[tuple[float, float]]:
-            """Each panel's range on ``axis``: its group's data, padded, as ``axis(limits=)``
-            gives."""
+            """Each panel's range on ``axis``: its group's data, padded, as ``axis(limits=,
+            min_span=)`` give."""
             kind, levels = (x_kind, x_levels) if axis == "x" else (y_kind, y_levels)
             out = domains(extents[axis], groups, kind, band_size=len(levels or []),
-                          zero_base=zero_x if axis == "x" else zero, sliced=sliced)  # fmt: skip
+                          zero_base=zero_x if axis == "x" else zero, sliced=sliced,
+                          min_span=least.get(axis))  # fmt: skip
             if axis == "y" and horizons:  # the bands' height, unpadded
                 top = float(np.nanmax(extents["y"].hi, initial=0.0)) or 1.0
                 out = [(0.0, top)] * len(out)
             if axis == "x" and room:
                 out = [(lo, hi + room * (hi - lo)) for lo, hi in out]
-            return _limited(out, self._limits.get(axis), kind, levels, axis)
+            return _limited(out, self._limits.get(axis), kind, levels, axis, least.get(axis))
 
         xd = ranges("x", xg, self._share["x"] == "sliced")
         yd = ranges("y", yg, self._share["y"] == "sliced")
@@ -5021,6 +5047,7 @@ class Trellis:
                 **self._joined_spec("y"),
                 "format": y_format,
                 **({} if self._shown["y"] else {"show": False}),
+                **({"min_span": least["y"]} if "y" in least else {}),
                 **self._tick_spec("y", y_kind, y_levels, y_origin, y_format),
             },
             "layers": [],
@@ -5916,8 +5943,10 @@ def _scalar(value: Any, kind: AxisKind, levels: list[str] | None) -> float:
 
 
 def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, kind: AxisKind,
-             levels: list[str] | None, axis: str) -> list[tuple[float, float]]:  # fmt: skip
-    """Each panel's range with the ends ``axis(limits=)`` gives in place of the data's."""
+             levels: list[str] | None, axis: str,
+             min_span: float | None = None) -> list[tuple[float, float]]:  # fmt: skip
+    """Each panel's range with the ends ``axis(limits=)`` gives in place of the data's; with
+    one given, the other moves to keep ``min_span``."""
     if limits is None:
         return doms
     if kind == "band":
@@ -5932,6 +5961,11 @@ def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, ki
         b = d1 if hi is None else hi
         if not a < b:  # the data all past the given end: a unit's room from it
             a, b = (a, a + 1.0) if lo is not None else (b - 1.0, b)
+        if min_span is not None and b - a < min_span:
+            if hi is None:
+                b = a + min_span
+            elif lo is None:
+                a = b - min_span
         out.append((a, b))
     return out
 

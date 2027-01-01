@@ -38,6 +38,7 @@ import { type EndLabel, endLabels } from "./labels";
 import { drawMarks } from "./renderers/canvas2d";
 import { type FigurePlace, FigureMember } from "./align";
 import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal";
+import { type Extent, fitted } from "./fit";
 import { type Span, ZoomMember, sameSpan } from "./figurezoom";
 import { type Frame, type Layout, type Rect, layout as computeLayout, panelName, panelShape, panelsBox } from "./layout";
 import { MOTION_MS, motionFrom, reducedMotion, tween } from "./motion";
@@ -186,8 +187,6 @@ const MIN_ZOOM = 20;
 /** Wheel events this close together (ms) are one zoom, for undo. */
 const WHEEL_GESTURE = 600;
 const HISTORY = 100;
-/** A fitted y range's padding (a fraction of it each side), as Python pads domains. */
-const FIT_PAD = 0.04;
 
 const ZOOM_SPEED = 0.0015;
 const HOVER_RADIUS = 10;
@@ -1375,7 +1374,7 @@ export class TrellisView {
     const spec = this.spec;
     const scene = this.scene;
     if (!spec || !scene || spec.y.kind === "band") return;
-    const ext = new Map<number, { lo: number; hi: number; baseLo: boolean; baseHi: boolean }>();
+    const ext = new Map<number, Extent>();
     spec.panels.forEach((p, i) => {
       const xr = this.xView.get(p.xg) ?? p.x;
       const e = yExtent(scene, i, Math.min(xr[0], xr[1]), Math.max(xr[0], xr[1]));
@@ -1389,17 +1388,7 @@ export class TrellisView {
       if (e.hi > g.hi || (e.hi === g.hi && e.baseHi)) [g.hi, g.baseHi] = [e.hi, e.baseHi || (e.hi === g.hi && g.baseHi)];
     });
     for (const [g, e] of ext) {
-      let { lo, hi } = e;
-      const span = hi - lo;
-      if (span > 0) {
-        if (!e.baseLo) lo -= FIT_PAD * span;
-        if (!e.baseHi) hi += FIT_PAD * span;
-      } else {
-        const d = Math.abs(lo) * 0.05 || 1;
-        lo -= d;
-        hi += d;
-      }
-      this.yView.set(g, [lo, hi]);
+      this.yView.set(g, fitted(e, spec.y.min_span));
     }
     if (!this.sliced("y")) return;
     // sliced: each as wide as the widest fitted, an end at a bar's base kept

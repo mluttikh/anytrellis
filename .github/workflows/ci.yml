@@ -158,6 +158,7 @@ jobs:
             node test/contrast.mjs "$pages" "$shots" "$r"
             node test/concat.mjs "$pages" "$shots" "$r"
             node test/equal.mjs "$pages" "$shots" "$r"
+            node test/minspan.mjs "$pages" "$shots" "$r"
             node test/embed.mjs "$pages" "$shots" "$r"
             echo "::endgroup::"
           done

@@ -17,6 +17,10 @@ default, and lets you free one per row, per column or per panel.
 A free scale is honest when each panel draws its own axis, and anytrellis does: wherever a
 panel's scale differs from its neighbour's, it draws its own ticks.
 
+A free scale stretches whatever it is given, so a panel of rounding errors looks as lively
+as a real signal. `axis("y", min_span=)` sets the least width of a range, [below which
+nothing counts](../how-to/scales.md#keep-noise-flat-axismin_span).
+
 ## Zooming follows the sharing
 
 A shared scale is one scale: zooming it in one panel zooms it in all the panels that share
