@@ -217,6 +217,88 @@ def test_times_and_log_axes() -> None:
     assert t._scene()[0]["x"]["kind"] == "time"
 
 
+# ---- values written on the lines --------------------------------------------------------------
+
+
+def labelled(t: Trellis, width: int = 700) -> list[Any]:
+    """The values written on the lines in a saved image, and the plot's units there."""
+    from anytrellis.figure import _scene, _views, layout, line_labels
+
+    spec, buffers = t._scene()
+    lay = layout(spec, width)
+    marks, _ = _scene(spec, buffers)
+    out = []
+    for v in _views(spec, lay, {}):
+        line_labels(marks, v, lay.font_size)
+        out += [(v, b) for m in marks for b in m.gaps.get(v.panel, [])]
+    return out
+
+
+def test_segments_are_in_order_along_their_lines() -> None:
+    df = surface(40, 40).filter(pl.col("x") + pl.col("y") < 3.4)  # (with a ragged edge)
+    t = Trellis(df).contour(x="x", y="y", z="v")
+    plain = drawn(Trellis(df).contour(x="x", y="y", z="v", label=False))[0]
+    g, level = drawn(t)
+    breaks = ((g.x0[1:] != g.x1[:-1]) | (g.y0[1:] != g.y1[:-1])).sum()
+    assert breaks < 3 * len(np.unique(level))  # a few lines a level, not broken up
+
+    # the same segments, some the other way round
+    def pieces(h: Any) -> set[Any]:
+        rows = zip(h.x0, h.y0, h.x1, h.y1, strict=True)
+        return {tuple(sorted([(a, b), (c, d)])) for a, b, c, d in rows}
+
+    assert pieces(g) == pieces(plain)
+
+
+def test_values_are_on_their_lines_and_clear_of_each_other() -> None:
+    from anytrellis.figure import _overlap
+
+    t = Trellis(surface(60, 50)).contour(x="x", y="y", z="v", levels=12)
+    found = labelled(t)
+    assert len(found) > 5
+    for i, (v, b) in enumerate(found):
+        x, y = (b.x - v.ox) / v.sx, (b.y - v.oy) / v.sy
+        assert height(x, y) == pytest.approx(float(b.text), abs=0.6)
+        assert abs(b.angle) <= np.pi / 2
+        assert v.rect.x < b.x < v.rect.x + v.rect.w
+        assert not any(_overlap(b, o) for _, o in found[i + 1 :])
+
+
+def test_a_line_stops_at_its_value(tmp_path: Path) -> None:
+    from anytrellis.figure import LineLabel, line_gaps
+
+    box = LineLabel(0, 50, 0, 0.0, 20, 10, "5", "#000000", 1.0)
+    args = [np.array(v, dtype=float) for v in ([0, 45, 0], [0, 0, 9], [100, 55, 100], [0, 0, 9])]
+    pieces, src = line_gaps(*args, [box])
+    assert pieces.tolist() == [[0, 0, 40, 0], [60, 0, 100, 0], [0, 9, 100, 9]]
+    assert src.tolist() == [0, 0, 2]
+    t = Trellis(surface()).contour(x="x", y="y", z="v")
+    t.save_svg(tmp_path / "a.svg")
+    texts = re.findall(
+        r"rotate\([-0-9.]+\)\"><text[^>]*>([^<]+)</text>", (tmp_path / "a.svg").read_text()
+    )
+    assert texts
+    assert {float(v) for v in texts} <= set(drawn(t)[1])
+
+
+def test_how_values_are_written_or_not() -> None:
+    df = surface().with_columns(v=pl.col("v") - 20)
+
+    def names(**more: Any) -> Any:
+        spec = spec_of(Trellis(df).contour(x="x", y="y", z="v", levels=[-5, 2.5], **more))
+        return (spec["line_labels"] or {}).get("names")
+
+    assert names() == ["−5", "2.5"]
+    assert names(label=".1f") == ["−5.0", "2.5"]
+    assert names(label=False) is None
+    two = pl.concat([df.with_columns(k=pl.lit(k)) for k in "ab"])
+    t = Trellis(two, wrap="k").contour(x="x", y="y", z="v", facet="exclude")
+    assert spec_of(t)["line_labels"] is None  # context, in grey
+    assert "line_labels" not in {
+        k for k, v in spec_of(Trellis(df).contour(x="x", y="y")).items() if v
+    }
+
+
 # ---- what it is told -------------------------------------------------------------------------
 
 
@@ -243,6 +325,9 @@ def test_the_tooltip_the_description_and_the_code() -> None:
     ({"z": "v", "levels": []}, "list of values"),
     ({"z": "v", "levels": [1, float("nan")]}, "list of values"),
     ({"z": "v", "levels": "ten"}, "list of values"),
+    ({"z": "v", "label": 3}, "label must be"),
+    ({"z": "v", "label": "nope"}, "nope"),
+    ({"label": True}, "z="),
     ({"levels": [0.1, 0.2]}, "z="),
 ])  # fmt: skip
 def test_arguments_are_checked(more: dict[str, Any], message: str) -> None:

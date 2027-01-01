@@ -78,12 +78,14 @@ plot
 print(plot.embed_html())  # markdown-exec: hide
 ```
 
-Hover a line for its value. Every panel has the same levels, so a line means the same
-everywhere.
+Each line has its value written on it where it runs straight and clear of the others. A
+line too short or too crowded has none: zoom in and it gets one, or hover it. Every panel
+has the same levels, so a line means the same everywhere.
 
 | Argument | Sets |
 | --- | --- |
 | `levels=10` | about how many levels, at round values; or the values, a list: `[25, 50]` |
+| `label=` | `False`: no values on the lines; a [format](scales.md#write-the-values-axisformat), as `".1f"`: how they are written |
 | `color=` | by default the text's colour, light or dark as the page; the `z` column itself colours each line by its level; a category column draws a set of lines for each |
 | `width=1`, `opacity=1` | as for `line()` |
 

@@ -167,6 +167,34 @@ const at50 = await tip();
 check(at50.shown && at50.rows.some(([k, v]) => k === "height" && v === "50"), `hovering a line tells its value (${JSON.stringify(at50.rows)})`);
 await page.mouse.move(5, 5);
 await page.screenshot({ path: join(out, `marks-values-${tag}.png`) });
+// the values written on the lines: on them, which stop there
+const written = () => page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const w = v.views[0];
+  const at = v.front_.values.filter((l) => l.panel === w.panel).map((l) => ({ text: l.text, x: w.map.ox + l.x * w.map.sx, y: w.map.oy + l.y * w.map.sy, height: 100 - (l.x - 15) ** 2 - l.y ** 2, data: [l.x, l.y] }));
+  const drawnNow = v.markDraws([w])[0];
+  return { at, gap: drawnNow.set.key.endsWith(":gap0"), whole: v.scene.layers[0].starts[1], drawn: drawnNow.count, view: [...w.x] };
+});
+const first = await written();
+check(first.at.length >= 3 && first.at.every((l) => Math.abs(Number(l.text.replace("−", "-")) - l.height) < 3), `values written on their lines (${first.at.map((l) => l.text)})`);
+check(first.gap, `which stop at them (${first.drawn} pieces of ${first.whole} segments)`);
+// zooming: they stay on their lines at once, and are placed again once the view rests
+const box0 = await (await page.$(".atr-stage")).boundingBox();
+await page.mouse.click(light.x + 40, light.y - 60); // (a click first: then the wheel zooms)
+await page.waitForTimeout(100);
+await page.mouse.wheel(0, -300);
+await page.waitForTimeout(40);
+const during = await written();
+check(during.view[1] - during.view[0] < first.view[1] - first.view[0], "zoomed in");
+check(JSON.stringify(during.at.map((l) => l.data)) === JSON.stringify(first.at.map((l) => l.data)), "as it zooms, the values stay where they are on the lines");
+await page.waitForTimeout(450);
+const rested = await written();
+const panelBox = await page.evaluate(() => window.anytrellisViews[0].views[0].rect);
+check(rested.at.length > 0 && JSON.stringify(rested.at) !== JSON.stringify(during.at) && rested.at.every((l) => l.x > panelBox.x && l.x < panelBox.x + panelBox.w && l.y > panelBox.y && l.y < panelBox.y + panelBox.h), `then placed again, in view (${rested.at.map((l) => l.text)})`);
+await page.mouse.move(box0.x + 2, box0.y + 2);
+await page.screenshot({ path: join(out, `marks-values-zoomed-${tag}.png`) });
+await page.keyboard.press("r");
+await page.waitForTimeout(450);
 // another theme: drawn again in its text colour, faded by a selection too
 await page.evaluate(() => window.anytrellisViews[0].setSelection({ x: [0, 1], y: null, panel: null, legend: null }));
 await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
@@ -178,6 +206,7 @@ check(faded.join() === dark.ink.slice(0, 3).join(), "what is faded follows");
 await page.screenshot({ path: join(out, `marks-values-dark-${tag}.png`) });
 const valueSvg = await exportSvg("valuecontours");
 check(valueSvg.includes(dark.theme) || valueSvg.includes(`rgb(${dark.ink.slice(0, 3).join(",")}`), "the exported SVG too");
+check(/<text transform="matrix\(/.test(valueSvg) && />50</.test(valueSvg), "with the values along the lines");
 
 // ---- filled contours -----------------------------------------------------------------------
 await open("filled.html");

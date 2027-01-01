@@ -7,7 +7,7 @@
 
 import { ANGLE_MAX, type Layout, type PanelBox, type Rect, type Side, STRIP_PAD, type Strip, type XLabels, wrapLabel } from "./layout";
 import { type Look, lookOf } from "./look";
-import { type EndLabel, repel } from "./labels";
+import { type EndLabel, LABEL_SIZE, type LineLabel, labelBox, repel } from "./labels";
 import type { PanelMap, TextData } from "./scene";
 import { type Tick, formatValue, minorTicks, periodTicks, spacingOf, tickOptions, ticks, yTickCount } from "./ticks";
 import type { NoteSpec, RuleLayerSpec, TrellisSpec } from "./types";
@@ -217,6 +217,8 @@ export interface FrontState {
   texts: TextData[];
   /** Labels at the ends of lines (labels.ts: endLabels). */
   ends: EndLabel[];
+  /** Values written on lines (labels.ts: lineLabels). */
+  values: LineLabel[];
   /** The panel the arrow keys have reached: a ring round it. */
   ring: Rect | null;
 }
@@ -306,6 +308,7 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
     for (const l of spec.layers) if (l.type === "rule") drawRule(ctx, l, v);
     for (const t of state.texts) drawText(ctx, t, v, theme);
     const halo = look.panel_fill ? theme.panel : theme.bg;
+    for (const l of state.values) if (l.panel === v.panel) drawLineLabel(ctx, l, v, theme);
     for (const e of state.ends) if (e.panel === v.panel) drawEndLabel(ctx, e, halo);
     for (const n of spec.notes ?? []) if (!n.panels || n.panels.includes(v.panel)) drawNote(ctx, n, v, theme, halo);
     if (state.crossX !== null && spec.panels[v.panel].xg === state.crossGroup) {
@@ -634,6 +637,21 @@ function drawEndLabel(ctx: CanvasRenderingContext2D, e: EndLabel, halo: string):
   ctx.textBaseline = "middle";
   ctx.fillStyle = e.color;
   haloText(ctx, e.text, e.x, e.y, halo);
+  ctx.restore();
+}
+
+/** A value on its line, turned with it: the line stops for it (labels.ts: lineGaps). */
+function drawLineLabel(ctx: CanvasRenderingContext2D, l: LineLabel, v: PanelView, theme: Theme): void {
+  const { x, y, angle } = labelBox(l, v.map);
+  ctx.save();
+  ctx.font = `${theme.fontSize * LABEL_SIZE}px ${theme.font}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.globalAlpha = l.alpha;
+  ctx.fillStyle = l.color;
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillText(l.text, 0, 0);
   ctx.restore();
 }
 

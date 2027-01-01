@@ -23,7 +23,7 @@ import struct
 import warnings
 import zlib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any
 from xml.sax.saxutils import escape
@@ -1510,6 +1510,11 @@ class _Marks:
     ends: dict[str, Any] | None = None
     """A line labelled at its ends: its series' names and colour legend (labels.ts)."""
     end_series: np.ndarray | None = None
+    written: dict[str, Any] | None = None
+    """Lines with their values written on them: the texts (labels.ts: lineLabels)."""
+    written_series: np.ndarray | None = None
+    gaps: dict[int, list[LineLabel]] = field(default_factory=dict)
+    """Per panel, the values written on its lines: the lines stop at them."""
 
 
 @dataclass
@@ -1583,6 +1588,8 @@ def _scene(spec: dict[str, Any], buffers: Buffers,
             dash_codes=None if not dash else opt(dash.get("codes")),
             ends=lr.get("end_labels"),
             end_series=opt((lr.get("end_labels") or {}).get("series")),
+            written=lr.get("line_labels"),
+            written_series=opt((lr.get("line_labels") or {}).get("series")),
         ))  # fmt: skip
     return marks, texts
 
@@ -2026,6 +2033,11 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
             rgba = rgba[src]
             keep = keep[src]
             widths = None if widths is None else widths[src]
+        if source is None and layer.gaps.get(v.panel):  # open where a value is written
+            pieces, src = line_gaps(ax, ay, bx, by, layer.gaps[v.panel])
+            ax, ay, bx, by = pieces[:, 0], pieces[:, 1], pieces[:, 2], pieces[:, 3]
+            rgba = rgba[src]
+            keep = keep[src]
         if heads is not None:
             h, h_rgba, h_keep, h_widths = heads
             ax, ay = np.concatenate([ax, h[:, 0]]), np.concatenate([ay, h[:, 1]])
@@ -2150,6 +2162,196 @@ def end_labels(marks: list[_Marks], views: list[_View], measure: Callable[[str],
         r = v.rect
         kept += [mine[i] for i in spread(mine, r.y + fs / 2, r.y + r.h - fs / 2, fs + 2, 2 * fs)]
     return kept
+
+
+@dataclass
+class LineLabel:
+    """A value on its line (labels.ts: LineLabel): its middle (px), its turn and its room."""
+
+    panel: int
+    x: float
+    y: float
+    angle: float
+    w: float
+    h: float
+    text: str
+    color: str
+    alpha: float
+
+
+LABEL_SIZE = 0.9
+"""A value's size on its line, as a share of the text's."""
+LABEL_PAD = 3.0
+"""Room between a value and the ends of its line (px)."""
+LABEL_EVERY = 320.0
+"""A long line has its value about this often (px)."""
+_STEP = 4.0
+"""Lines are looked at every so many px."""
+_STUB = 3
+"""The line seen on either side of its value, at least (steps)."""
+_BEND = 0.04
+"""The most a line may be longer than the straight way under its value (a share)."""
+
+
+@dataclass
+class _Run:
+    """A line in view: a point every ``_STEP`` px, its layer, level and first segment."""
+
+    layer: _Marks
+    level: int
+    first: int
+    points: np.ndarray
+
+
+def _runs(layer: _Marks, v: _View) -> list[_Run]:
+    """A layer's lines as they run through a panel (labels.ts: runsOf)."""
+    lo, hi = int(layer.starts[v.panel]), int(layer.starts[v.panel + 1])
+    if layer.written_series is None or hi <= lo:
+        return []
+    c = layer.coords[lo:hi].astype(np.float64)
+    r = v.rect
+    a = np.stack([v.ox + c[:, 0] * v.sx - r.x, v.oy + c[:, 1] * v.sy - r.y], axis=1)
+    b = np.stack([v.ox + c[:, 2] * v.sx - r.x, v.oy + c[:, 3] * v.sy - r.y], axis=1)
+    t0, t1 = _inside(a, b - a, np.zeros(2), np.array([r.w, r.h]))
+    level = layer.written_series[lo:hi]
+    seen = (t0 <= t1) & np.isfinite(a + b).all(axis=1)
+    # a line goes on from a segment to the next where they meet, in view
+    on = np.zeros(len(c), dtype=bool)
+    on[1:] = (c[1:, :2] == c[:-1, 2:]).all(axis=1) & (level[1:] == level[:-1]) & \
+        seen[1:] & seen[:-1] & (t0[1:] <= 0) & (t1[:-1] >= 1)  # fmt: skip
+    out = []
+    starts = np.flatnonzero(seen & ~on)
+    stops = np.r_[np.flatnonzero(~on)[1:], len(c)]
+    stop_of = dict(zip(np.flatnonzero(~on).tolist(), stops.tolist(), strict=True))
+    for s in starts.tolist():
+        e = stop_of[s]
+        ends = a[s:e] + t1[s:e, None] * (b[s:e] - a[s:e])
+        pts = np.concatenate([(a[s] + t0[s] * (b[s] - a[s]))[None], ends])
+        along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(pts, axis=0).T))]
+        want = np.arange(0.0, along[-1] + 1e-9, _STEP)
+        points = np.stack([np.interp(want, along, pts[:, k]) for k in (0, 1)], axis=1)
+        out.append(_Run(layer, int(level[s]), lo + s, points))
+    return out
+
+
+def _inside(a: np.ndarray, d: np.ndarray, lo: np.ndarray,
+            hi: np.ndarray) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """The shares t0..t1 of the lines from ``a`` along ``d`` that are in a box (none: t0
+    above t1)."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        p, q = (lo - a) / d, (hi - a) / d
+    still = d == 0
+    within = (a >= lo) & (a <= hi)
+    near = np.where(still, np.where(within, -np.inf, np.inf), np.minimum(p, q))
+    far = np.where(still, np.where(within, np.inf, -np.inf), np.maximum(p, q))
+    return np.maximum(near.max(axis=1), 0.0), np.minimum(far.min(axis=1), 1.0)
+
+
+def _local(x: np.ndarray, y: np.ndarray, b: LineLabel) -> np.ndarray:
+    """Points from a label's middle, along it and across."""
+    c, s = math.cos(b.angle), math.sin(b.angle)
+    dx, dy = x - b.x, y - b.y
+    return np.stack([dx * c + dy * s, -dx * s + dy * c], axis=1)
+
+
+def _overlap(a: LineLabel, b: LineLabel) -> bool:
+    """Whether two turned boxes overlap (separating axes)."""
+    if math.hypot(a.x - b.x, a.y - b.y) > (math.hypot(a.w, a.h) + math.hypot(b.w, b.h)) / 2:
+        return False
+    for t in (a.angle, a.angle + math.pi / 2, b.angle, b.angle + math.pi / 2):
+        c, s = math.cos(t), math.sin(t)
+        reach = sum((abs(math.cos(o.angle) * c + math.sin(o.angle) * s) * o.w
+                     + abs(-math.sin(o.angle) * c + math.cos(o.angle) * s) * o.h) / 2
+                    for o in (a, b))  # fmt: skip
+        if abs((a.x - b.x) * c + (a.y - b.y) * s) >= reach:
+            return False
+    return True
+
+
+def line_labels(layers: list[_Marks], v: _View, fs: float) -> None:
+    """The values written on the lines in a panel, into each layer's ``gaps`` (labels.ts:
+    lineLabels): where a line is straight, level and away from the panel's edges, clear of
+    other values, other lines and itself further on. Longer lines first; a line with no
+    such place has none."""
+    runs = [run for layer in layers for run in _runs(layer, v)]
+    if not runs:
+        return
+    size = fs * LABEL_SIZE
+    every = np.concatenate([run.points for run in runs])
+    of = np.repeat(np.arange(len(runs)), [len(run.points) for run in runs])
+    nth = np.concatenate([np.arange(len(run.points)) for run in runs])
+    r = v.rect
+    placed: list[LineLabel] = []
+    for n in sorted(range(len(runs)), key=lambda k: -len(runs[k].points)):
+        run = runs[n]
+        pts, layer = run.points, run.layer
+        assert layer.written is not None
+        text = layer.written["names"][run.level]
+        w, h = text_width(text, size) + 2 * LABEL_PAD, size
+        half = math.ceil(w / 2 / _STEP)
+        if len(pts) < 2 * half + 2 * _STUB:  # too short to carry its value and still be seen
+            continue
+        a, b, m = pts[: -2 * half], pts[2 * half :], pts[half : len(pts) - half]
+        d = b - a
+        bend = 2 * half * _STEP / np.maximum(np.hypot(d[:, 0], d[:, 1]), 1) - 1
+        angle = np.arctan2(d[:, 1], d[:, 0])
+        angle = np.where(angle > math.pi / 2, angle - math.pi, angle)
+        angle = np.where(angle <= -math.pi / 2, angle + math.pi, angle)
+        mid = (a + b + 2 * m) / 4
+        c, s = np.abs(np.cos(angle)), np.abs(np.sin(angle))
+        ex, ey = (w * c + h * s) / 2, (w * s + h * c) / 2
+        edge = np.minimum(np.minimum(mid[:, 0] - ex, r.w - mid[:, 0] - ex),
+                          np.minimum(mid[:, 1] - ey, r.h - mid[:, 1] - ey))  # fmt: skip
+        cost = 25 * bend + angle**2 + 4 / (np.maximum(edge, 0) + 4)
+        ok = (bend <= _BEND) & (edge >= 2)
+        ok[:_STUB] = ok[len(ok) - _STUB :] = False
+        found = np.flatnonzero(ok)
+        most = max(1, math.floor(len(pts) * _STEP / LABEL_EVERY + 0.5))
+        mine: list[int] = []
+        color = layer.colors[run.first]
+        for k in found[np.argsort(cost[found], kind="stable")].tolist():
+            if len(mine) >= most:
+                break
+            if any(abs(o - k) * _STEP < LABEL_EVERY * 0.6 for o in mine):
+                continue
+            box = LineLabel(v.panel, float(mid[k, 0]), float(mid[k, 1]), float(angle[k]), w, h,
+                            text, _hex(color), float(color[3]) / 255)  # fmt: skip
+            if any(_overlap(o, box) for o in placed):
+                continue
+            under = (np.abs(_local(every[:, 0], every[:, 1], box)) < [w / 2, h / 2]).all(axis=1)
+            own = (of == n) & (nth >= k - 1) & (nth <= k + 2 * half + 1)
+            if (under & ~own).any():
+                continue
+            mine.append(k)
+            placed.append(box)
+            layer.gaps.setdefault(v.panel, []).append(box)
+    for box in placed:  # from the panel's corner to the plot's
+        box.x += r.x
+        box.y += r.y
+
+
+def line_gaps(ax: np.ndarray, ay: np.ndarray, bx: np.ndarray, by: np.ndarray,
+              labels: list[LineLabel]) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+    """Segments less what is under a label: the pieces left (x0, y0, x1, y1 a row), and the
+    segment each is of (labels.ts: lineGaps)."""
+    pieces = np.stack([ax, ay, bx, by], axis=1)
+    src = np.arange(len(pieces))
+    for b in labels:
+        p, q = _local(pieces[:, 0], pieces[:, 1], b), _local(pieces[:, 2], pieces[:, 3], b)
+        half = np.array([b.w, b.h]) / 2
+        t0, t1 = _inside(p, q - p, -half, half)
+        cut = t0 < t1
+        if not cut.any():
+            continue
+        s, d = pieces[cut, :2], pieces[cut, 2:] - pieces[cut, :2]
+        u0, u1 = t0[cut, None], t1[cut, None]
+        before = np.concatenate([s, s + u0 * d], axis=1)[u0[:, 0] > 0]
+        after = np.concatenate([s + u1 * d, s + d], axis=1)[u1[:, 0] < 1]
+        src = np.concatenate([src[~cut], src[cut][u0[:, 0] > 0], src[cut][u1[:, 0] < 1]])
+        pieces = np.concatenate([pieces[~cut], before, after])
+        order = np.argsort(src, kind="stable")
+        pieces, src = pieces[order], src[order]
+    return pieces, src
 
 
 def spread(ls: Sequence[Any], lo: float, hi: float, gap: float, far: float) -> list[int]:
@@ -2331,10 +2533,12 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
     notes = spec.get("notes") or []
     ends = end_labels(marks or [], views, lambda s: text_width(s, fs), fs)
     halo = th["panel"] if look["panel_fill"] else th["bg"]
+    valued = [m for m in marks or [] if m.gaps]
     for v in views:
         here = [n for n in notes if n["panels"] is None or v.panel in n["panels"]]
         mine = [e for e in ends if e.panel == v.panel]
         if not rules and not here and not mine and \
+                not any(m.gaps.get(v.panel) for m in valued) and \
                 not any(t.starts[v.panel + 1] > t.starts[v.panel] for t in texts):  # fmt: skip
             continue
         svg.open(svg.clip(v.rect))
@@ -2344,6 +2548,13 @@ def _draw_front(svg: _Svg, spec: dict[str, Any], lay: Layout, views: list[_View]
             _draw_text(svg, t, v, th)
         for e in mine:
             svg.text(e.x, e.y, e.text, e.color, size=fs, extra=_halo(halo))
+        for m in valued:
+            for b in m.gaps.get(v.panel, ()):
+                turn = f"translate({_n(b.x)} {_n(b.y)}) rotate({_n(math.degrees(b.angle))})"
+                svg.open(f'transform="{turn}"')
+                svg.text(0, 0, b.text, b.color, size=fs * LABEL_SIZE, anchor="middle",
+                         extra=_alpha("fill-opacity", b.alpha * m.spec["opacity"]))  # fmt: skip
+                svg.close()
         for n in here:
             _draw_note(svg, n, v, th, fs, halo)
         svg.close()
@@ -3213,6 +3424,8 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
             grey[:, :3] = GHOST
             grey[:, 3] = np.round(layer.colors[:, 3] * GHOST_ALPHA).astype(np.uint8)
             _draw_marks(svg, layer, layer.coords, grey, views, base_x, base_y, source=ref)
+    for v in views:
+        line_labels(marks, v, lay.font_size)
     masks: list[np.ndarray | None] = []
     fractions: list[np.ndarray | None] = [None] * len(marks)
     if brush:
