@@ -51,6 +51,9 @@ class Column:
     scale: str = ""
     """A transformed axis's scale (``"log"``, ``"sqrt"``, ``"symlog"``): its numbers are
     in axis units (the data's own values: ``transforms.inverse``); "": as they are."""
+    flag: bool = False
+    """Booleans, as the numbers 0 and 1 (as categories, ``False`` and ``True``:
+    ``Table.named``)."""
 
     def level_codes(self) -> np.ndarray:
         """Each row's index in ``levels`` (−1: not one of them)."""
@@ -76,6 +79,8 @@ class Table:
         self.native = data
         frame = _frame(data)
         self._cache: dict[str, Column] = {}
+        self._named: dict[str, Column] = {}
+        """Boolean columns as categories (``named``)."""
         self._lazy: Any = None
         """A lazy table's query (narwhals ``LazyFrame``), or None: the rows are in memory."""
         self._wanted: dict[str, None] = {}
@@ -180,6 +185,7 @@ class Table:
             return
         for name in changed:  # read again, as numbers or categories
             self._cache.pop(name, None)
+            self._named.pop(name, None)
         self._memo = {}  # (levels, spans: of numbers or of categories)
         self._categories = names
 
@@ -202,6 +208,41 @@ class Table:
             self._cache[name] = column
         return self._cache[name]
 
+    def named(self, name: str) -> Column:
+        """A column as it names groups (a colour, a facet, a shape, a series): booleans as
+        the categories ``False`` and ``True``; others as ``column`` reads them. Where a
+        column is a quantity (a position, a size, a mean), ``column``: booleans as 0 and 1,
+        so their mean is a share."""
+        column = self.column(name)
+        if not column.flag:
+            return column
+        if name not in self._named:
+            out = number_categories(column)
+            if self.whole is not None:
+                out = _recoded(out, self.whole.levels(name))
+            self._named[name] = out
+        return self._named[name]
+
+    def categorized(self, name: str) -> Table:
+        """This table with number (or boolean) column ``name`` read as categories."""
+        import copy
+
+        out = copy.copy(self)
+        out._cache = {k: c for k, c in self._cache.items() if k != name}
+        out._named = {k: c for k, c in self._named.items() if k != name}
+        out._memo = {}  # (levels, spans: of numbers)
+        out._categories = self._categories | {name}
+        return out
+
+    def named_kind(self, name: str) -> Kind:
+        """The kind of ``named(name)``, from a lazy table's schema without reading it."""
+        if self._lazy is None or name in self._cache:
+            return self.named(name).kind
+        import narwhals as nw
+
+        kind = self.kind(name)
+        return "category" if self._schema[name] == nw.Boolean else kind
+
     def memo(self, key: Any, compute: Callable[[], Any]) -> Any:
         """A lazy table's answer to a query, computed once (its rows are taken not to
         change while it is plotted)."""
@@ -213,13 +254,13 @@ class Table:
         """A category column's levels: of all its rows (a lazy table: from a query for its
         distinct values; not read)."""
         if self._lazy is None:
-            return self.column(name).levels
+            return self.named(name).levels
         from anytrellis.query import distinct
 
         def read() -> tuple[str, ...]:
             found = distinct(self, [name])
             found.categories = self.categories & {name}
-            return found.column(name).levels
+            return found.named(name).levels
 
         return self.memo(("levels", name), read)
 
@@ -248,6 +289,7 @@ class Table:
         self._frame = self._lazy.select(names).collect()
         self._read_names = set(names)
         self._cache = {}
+        self._named = {}
         self._n = len(self._frame)
 
     def scaled(self, scales: Mapping[str, str]) -> Table:
@@ -260,11 +302,15 @@ class Table:
 
         out = copy.copy(self)
         out._cache = dict(self._cache)
+        out._named = dict(self._named)
         for name, scale in sorted(scales.items()):
             col = self.column(name)
             if col.kind != "number":
                 raise ValueError(f"a {scale} scale needs numbers; {name!r} holds {col.kind}s")
-            out._cache[name] = Column(name, "number", forward(scale, col.values), scale=scale)
+            if col.flag:
+                out._named[name] = self.named(name)
+            out._cache[name] = Column(name, "number", forward(scale, col.values), scale=scale,
+                                      flag=col.flag)  # fmt: skip
         return out
 
     def take(self, rows: np.ndarray) -> Any:
@@ -403,7 +449,8 @@ def _read(frame: Any, name: str) -> Column:
         return _read(frame.with_columns(nw.col(name).cast(nw.Datetime("ms"))), name)
     if dtype.is_numeric() or dtype == nw.Boolean:
         values = series.cast(nw.Float64).to_numpy()
-        return Column(name, "number", np.asarray(values, dtype=np.float64))
+        return Column(name, "number", np.asarray(values, dtype=np.float64),
+                      flag=dtype == nw.Boolean)  # fmt: skip
     levels: list[str] | None = None
     if isinstance(dtype, nw.Enum):
         levels = [str(c) for c in dtype.categories]
@@ -453,15 +500,16 @@ def _from_array(name: str, values: Any) -> Column:
         out[np.isnat(ms)] = np.nan
         return Column(name, "time", out)
     if arr.dtype.kind in "biuf":
-        return Column(name, "number", arr.astype(np.float64))
+        return Column(name, "number", arr.astype(np.float64), flag=arr.dtype.kind == "b")
     if arr.dtype.kind == "O":
         present = [v for v in arr if v is not None]
         import datetime as dt
 
         if present and all(isinstance(v, dt.datetime | dt.date) for v in present):
             return _from_array(name, np.array(arr, dtype="datetime64[ms]"))
-        if present and all(isinstance(v, int | float | np.number) for v in present):
-            return Column(name, "number", np.array(arr, dtype=np.float64))
+        if present and all(isinstance(v, int | float | np.number | np.bool_) for v in present):
+            return Column(name, "number", np.array(arr, dtype=np.float64),
+                          flag=all(isinstance(v, bool | np.bool_) for v in present))  # fmt: skip
     return _categories(name, arr, None)
 
 
@@ -474,11 +522,17 @@ def number_label(v: float) -> str:
     return f"{v:.12g}"
 
 
+def flag_label(v: float) -> str:
+    """A boolean read as 0 or 1, as a level."""
+    return MISSING_LABEL if v != v else str(bool(v))
+
+
 def number_categories(column: Column) -> Column:
     """A number column as categories: its distinct values the levels, in order (−10, −2,
-    3), labelled as numbers, without a value last."""
+    3), labelled as numbers (booleans: ``False``, ``True``), without a value last."""
     uniq, inverse = np.unique(column.values, return_inverse=True)  # NaNs: one, at the end
-    labels = [number_label(v) for v in uniq]
+    label = flag_label if column.flag else number_label
+    labels = [label(v) for v in uniq]
     levels = tuple(dict.fromkeys(labels))
     position = {lv: i for i, lv in enumerate(levels)}
     level_of = np.array([position[lv] for lv in labels], dtype=np.int64)

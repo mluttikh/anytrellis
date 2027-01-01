@@ -29,10 +29,16 @@ print(plot.embed_html())  # markdown-exec: hide
 | Dates and datetimes | A time axis | Ticks from years to fractions of a second, as you zoom |
 | Text and categories | A category axis | A band per category, in alphabetical order unless [ordered](colours.md#order-categories); nulls become a `(missing)` category |
 
-A pandas `Categorical` and a Polars `Enum` keep their declared order. Booleans count as the
-numbers 0 and 1: `t.as_category("flag")` reads them as categories, as it does numbers you
-want as categories, such as years in a bar chart. A facet column can be any of these
-kinds; its levels are the panels.
+A pandas `Categorical` and a Polars `Enum` keep their declared order. `t.as_category("year")` reads numbers as categories, such as
+years in a bar chart. A facet column can be any of these kinds; its levels are the panels.
+
+Booleans are read by what they are for:
+
+- **Colours, facets, shapes, dashes and `group=`**: the categories `False` and `True`, in
+  that order (`order("ok", [True, False])` turns them round).
+- **Axes, sizes and summaries**: the numbers 0 and 1, so a mean is a share, such as the
+  share of parts that passed: `bars(x="line", y="ok", stat="mean")`. `t.as_category("ok")`
+  gives them a band each on an axis instead.
 
 ## A dict of columns
 

@@ -51,6 +51,12 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **A boolean column names two groups, `False` and `True`**, as a colour, a facet, a shape, a
+  dash or a `group=`. A colour was a gradient from 0 to 1, a histogram or box plot split by
+  one was an error, and panels were named `0` and `1`: code that names those levels (in
+  `order()`, `palette=`, `open()`) should now say `False` and `True`. `as_category()` labels
+  them so too. On axes, for sizes and in summaries booleans stay 0 and 1, so their mean is
+  a share.
 - **`order("site", [...])` ignores levels that the data hasn't on panels too**, as it did on
   axes and for colours; it was an error there. One list of every site or month now serves
   each plot. On all of them, a warning says when none of the levels is in the data, or when

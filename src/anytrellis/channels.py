@@ -162,7 +162,7 @@ class Channels:
             for kind, name in (("shape", layer.shape), ("dash", layer.dash_by)):
                 if name is None or name not in table:
                     continue
-                column = table.column(name)
+                column = table.named(name)
                 if column.kind != "category" and layer.second:
                     continue  # a number colour: its colormap alone
                 if column.kind != "category":
@@ -267,7 +267,7 @@ class Channels:
 
     @staticmethod
     def _codes(table: Table, name: str, scale: dict[str, list[str]], n: int) -> np.ndarray:
-        column = table.column(name)
+        column = table.named(name)
         levels = scale[name]
         lookup = np.array([levels.index(v) % n if v in levels else 0 for v in column.levels]
                           + [0], dtype=np.uint8)  # fmt: skip

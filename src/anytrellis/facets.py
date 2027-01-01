@@ -293,7 +293,7 @@ def build_grid(
     sources = [t for t in tables if all(c in t for c in columns)]
     if not sources:
         raise ValueError(f"no data has the facet columns {list(columns)}")
-    levels = {name: _levels([t.column(name) for t in sources], orders.get(name), sources)
+    levels = {name: _levels([t.named(name) for t in sources], orders.get(name), sources)
               for name in columns}  # fmt: skip
     page_combos = _present(sources, page, levels) if page else None
     page_keys = [tuple(levels[v][k] for v, k in zip(page, c, strict=True))
@@ -457,7 +457,7 @@ def _strip_values(grid: Grid, tables: Sequence[Table], name: str,
     for t in having:
         at = grid.assign(t)
         assert at is not None
-        labels, codes = _codes(t.column(name))
+        labels, codes = _codes(t.named(name))
         ok = (at >= 0) & (codes >= 0)
         pairs = np.unique(np.stack([at[ok], codes[ok]]), axis=1)
         for panel, code in pairs.T.tolist():
@@ -551,7 +551,7 @@ def order_doubt(name: str, given: Sequence[str], levels: Sequence[str]) -> str |
 
 def ordered_levels(name: str, order: Order, tables: Sequence[Table]) -> list[str]:
     """The levels of category column ``name`` in ``order`` (an axis or colour column)."""
-    return _levels([t.column(name) for t in tables], order, tables)
+    return _levels([t.named(name) for t in tables], order, tables)
 
 
 def _summaries(name: str, levels: list[str], order: Order, tables: Sequence[Table]) -> np.ndarray:
@@ -593,7 +593,7 @@ def _summaries(name: str, levels: list[str], order: Order, tables: Sequence[Tabl
 
 def _index(table: Table, name: str, levels: dict[str, list[str]]) -> np.ndarray:
     """Each row's level index in ``levels[name]`` (−1 when not a level)."""
-    labels, codes = _codes(table.column(name))
+    labels, codes = _codes(table.named(name))
     lookup = {v: i for i, v in enumerate(levels[name])}
     mapped = np.array([lookup.get(t, -1) for t in labels] + [-1], dtype=np.int64)
     return mapped[codes]  # a code of −1 picks the −1 at the end
@@ -629,7 +629,7 @@ def layout_places(layout: Any, wrap: Sequence[str]) -> dict[tuple[str, ...], tup
             raise ValueError(f"a layout table needs the columns {need}, has {list(table.names)}")
         labels = []
         for name in wrap:
-            lv, codes = _codes(table.column(name))
+            lv, codes = _codes(table.named(name))
             labels.append([lv[c] if c >= 0 else MISSING_LABEL for c in codes])
         rows, cols = table.raw("row"), table.raw("col")
         pairs = [(tuple(lb[i] for lb in labels), rows[i], cols[i]) for i in range(table.n)]

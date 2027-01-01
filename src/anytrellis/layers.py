@@ -507,7 +507,7 @@ def series_codes(table: Table, names: list[str]) -> np.ndarray:
         return np.zeros(table.n, dtype=np.int64)
     out = np.zeros(table.n, dtype=np.int64)
     for name in names:
-        col = table.column(name)
+        col = table.named(name)
         if col.kind == "category":  # its levels' order (-1: none of them)
             codes = col.level_codes().astype(np.int64) + 1
             out = out * (len(col.levels) + 1) + codes

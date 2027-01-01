@@ -237,6 +237,9 @@ def among_labels(table: Table, name: str, labels: Sequence[str]) -> Any:
 
     from anytrellis.data import MISSING_LABEL
 
+    if table.dtype(name) == nw.Boolean:  # (databases write them in their own way)
+        return among(table, name, [None if lv == MISSING_LABEL else lv == "True"
+                                   for lv in labels])  # fmt: skip
     if table.dtype(name).is_numeric():  # a number column read as categories
         return _among_numbers(table, name, labels)
     c = nw.col(name).cast(nw.String)
