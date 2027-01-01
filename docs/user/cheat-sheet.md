@@ -211,6 +211,7 @@ See [Plot every pair of columns](how-to/pairs.md).
 ## Colours and legend
 
 ```python
+Trellis(penguins, palette={None: "red"})  # missing categories: grey unless given
 Trellis(cars, wrap="origin", palette="okabe-ito")  # petroff10, observable10, tab10, ...
 Trellis(cars, wrap="cylinders", palette={"USA": "#1f77b4", "Japan": "#d62728"}).points(
     x="weight", y="mpg", color="origin")  # these colours for these categories

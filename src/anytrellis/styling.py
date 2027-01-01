@@ -64,7 +64,27 @@ CONTEXT_COLOR = "#b8bec6"
 """The colour of context layers (``facet="exclude"``): the other panels' data, in grey."""
 
 MISSING_COLOR = "#a8adb3"
-"""Rows without a colour value."""
+"""Rows without a colour value: of a number column, and the category ``(missing)``."""
+
+
+def built_in(palette: Sequence[str]) -> bool:
+    """Whether a palette is one of ``PALETTES``, not colours chosen one by one."""
+    return list(palette) in PALETTES.values()
+
+
+def _is_grey(color: str) -> bool:
+    """A near-neutral colour that could be read as ``MISSING_COLOR`` (black can't)."""
+    r, g, b, _ = rgba(color)
+    return max(r, g, b) - min(r, g, b) <= 16 and max(r, g, b) >= 90
+
+
+def beside_missing(palette: Sequence[str]) -> list[str]:
+    """A palette for categories drawn beside missing ones: a built-in one's greys last, so
+    that no category looks missing while there are others."""
+    if not built_in(palette):
+        return list(palette)
+    return sorted(palette, key=_is_grey)
+
 
 COLORMAPS: dict[str, list[str]] = {
     "viridis": [

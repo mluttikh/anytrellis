@@ -72,7 +72,23 @@ print(plot.embed_html())  # markdown-exec: hide
 | `"observable10"` | Observable Plot's, the framed theme's |
 | `"tab10"` | Tableau's ten, the default before and the classic theme's |
 
-Rows whose category is missing get a `(missing)` colour of their own.
+Rows whose category is missing are grey, and `(missing)` comes last in the legend. Another
+colour: `palette={None: "red"}`. Beside missing rows, the named palettes use their own greys
+last, so no category looks missing.
+
+### More categories than colours
+
+With more categories than the palette has colours, several share one. The plot then says so:
+Python warns, and a chip in the header reads "40 categories share 10 colours". More colours
+wouldn't help, as readers can't tell many more than ten apart. Instead:
+
+- give each category a panel: `wrap="city"`;
+- draw the lines in one colour with `group="city"`, and name them with `label="end"`;
+- join the small categories in one, such as "other".
+
+There is no note when something else tells the categories apart: a panel each, a place on an
+axis, a name at the line's end, or a `shape=` or `dash=` of the same column. To repeat colours
+on purpose, list them: `palette=["#1f77b4", "#ff7f0e"]`.
 
 ### Keep a category's colour
 

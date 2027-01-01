@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from anytrellis.data import Table
+from anytrellis.facets import missing_last
 from anytrellis.layers import Geometry, Layer
 from anytrellis.styling import rgba
 
@@ -174,6 +175,7 @@ class Channels:
                 seen = (self.shapes if kind == "shape" else self.dashes).setdefault(name, [])
                 seen.extend(v for v in reorder(list(column.levels), given.get(name))
                             if v not in seen)  # fmt: skip
+                missing_last(seen, given.get(name))  # as its colours
                 self._swatch(kind, name, layer, table)
                 if kind == "dash":
                     self.width[name] = max(self.width.get(name, 0.0), layer.width)

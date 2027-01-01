@@ -332,6 +332,8 @@ export interface TrellisSpec {
   legend_position?: "auto" | "top" | "bottom" | "right" | "none";
   /** Start with y fitted to the data in view (it follows x zooms). */
   fit_y?: boolean;
+  /** More categories than the palette has colours: for the header, and what to do. */
+  colors_repeat?: { short: string; text: string };
   /** Rows the layers couldn't draw (Python's `left_out`): for the header, and the whole of
    * it, with the reasons. Absent: none, or left_out_note=False. */
   left_out?: { short: string; text: string };

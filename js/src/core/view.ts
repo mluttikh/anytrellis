@@ -1665,7 +1665,9 @@ export class TrellisView {
     // the rows left out: on a chip in the header, or under the plot where that has no room
     const left = this.spec.left_out;
     this.leftOut.textContent = left?.text ?? "";
-    this.leftOut.hidden = !left || this.chips.clientWidth >= ctx.measureText(left.short).width + CHIP_MORE;
+    const shown = [left?.short, this.spec.colors_repeat?.short].filter((t) => t !== undefined);
+    const room = shown.reduce((w, t) => w + ctx.measureText(t).width + CHIP_MORE, 0);
+    this.leftOut.hidden = !left || this.chips.clientWidth >= room;
     // full screen: the screen less the header, the pager and the legend; an opened panel otherwise:
     // about the grid's height, so the page does not jump (panels with a shape keep it in both)
     let height: number | null = null;
@@ -1979,7 +1981,9 @@ export class TrellisView {
     }
     const left = this.spec?.left_out;
     if (left && this.leftOut.hidden) chips.push(["left-out", left.short, "Why?", () => this.notify(left.text, 8000)]);
-    const key = chips.map((c) => c[1]).join("|") + (left?.text ?? "");
+    const repeat = this.spec?.colors_repeat;
+    if (repeat) chips.push(["colors", repeat.short, "Why?", () => this.notify(repeat.text, 8000)]);
+    const key = chips.map((c) => c[1]).join("|") + (left?.text ?? "") + (repeat?.text ?? "");
     if (key === this.chipsKey) return;
     this.chipsKey = key;
     this.chips.replaceChildren(
@@ -1995,6 +1999,7 @@ export class TrellisView {
           this.root.focus({ preventScroll: true }); // the chip goes: the keys stay with the plot
         });
         if (kind === "left-out") chip.title = left!.text;
+        if (kind === "colors") chip.title = repeat!.text;
         chip.append(el("span", "", text), b);
         return chip;
       }),
