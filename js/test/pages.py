@@ -164,6 +164,13 @@ def main(out: Path) -> None:
      .contour(x="bill_length_mm", y="bill_depth_mm", color="species", levels=4)
      .rug(x="bill_length_mm", y="bill_depth_mm", color="species")
      .save_html(out / "contours.html"))  # fmt: skip
+    gx, gy = np.meshgrid(np.linspace(0, 30, 31), np.linspace(0, 20, 21), indexing="ij")
+    hills = [pl.DataFrame({"x": gx.ravel(), "y": gy.ravel(), "k": k,
+                           "height": (100 - (gx.ravel() - 15) ** 2 - gy.ravel() ** 2 / k)})
+             for k in (1, 4)]  # fmt: skip
+    Trellis(pl.concat(hills), wrap="k", panel_height=260).contour(
+        x="x", y="y", z="height", levels=[-50, 0, 50], width=2,
+    ).save_html(out / "valuecontours.html")  # fmt: skip
     Trellis(penguins, wrap="island", cols=3, panel_height=220).contour(
         x="bill_length_mm", y="bill_depth_mm", fill=True,
     ).save_html(out / "filled.html")  # fmt: skip

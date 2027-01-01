@@ -20,6 +20,7 @@ import numpy as np
 from anytrellis.data import Column, Table
 from anytrellis.layers import Geometry, Layer, _stack, axis_values, expand, step_of
 from anytrellis.steps import count_over, rounded, steps_over
+from anytrellis.styling import round_steps
 from anytrellis.transforms import DOMAIN, forward, inverse
 
 PANEL = "__panel__"
@@ -60,6 +61,17 @@ class Members:
 
 
 @dataclass
+class Extents:
+    """Ranges of x and y (axis units), each of a panel."""
+
+    panel: np.ndarray
+    x0: np.ndarray
+    y0: np.ndarray
+    x1: np.ndarray
+    y1: np.ndarray
+
+
+@dataclass
 class Part:
     """One drawn layer of a summary mark."""
 
@@ -74,6 +86,8 @@ class Part:
     family: bool = False
     """Drawn from the same table as the mark's other family parts (a box's body and its
     lines): what selects one of its rows selects the row in all of them."""
+    extent: Extents | None = None
+    """What the panels' ranges hold besides the marks (a contour's whole grid)."""
     where: Where | None = None
     """The rows each summary row stands for, as a query's tests (``load="pages"``)."""
 
@@ -1252,7 +1266,9 @@ def contour(layer: Layer, table: Table, panel_of: np.ndarray | None,
             npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
     """Lines of equal density in each panel (and of each colour): the rows binned, the
     bins smoothed by a Gaussian kernel, and the lines found where the density crosses
-    levels every panel shares."""
+    levels every panel shares. With ``z``: lines of its values (``value_contour``)."""
+    if layer.stat_args.get("z") is not None:
+        return value_contour(layer, table, panel_of, npanels, also)
     assert layer.x is not None
     assert layer.y is not None
     xc, yc = table.column(layer.x), table.column(layer.y)
@@ -1582,6 +1598,7 @@ def _isolines(d: np.ndarray, cx: np.ndarray, cy: np.ndarray, level: float) -> np
     centres ``cx``, ``cy``) crosses ``level``."""
     a, b, c, e = d[:-1, :-1], d[1:, :-1], d[1:, 1:], d[:-1, 1:]
     case = (a >= level) * 1 + (b >= level) * 2 + (c >= level) * 4 + (e >= level) * 8
+    case[~np.isfinite(a + b + c + e)] = 0  # a corner missing: no line (``_corner_lines``)
     xi, yi = np.meshgrid(np.arange(len(cx) - 1), np.arange(len(cy) - 1), indexing="ij")
 
     def point(edge: int, m: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -1611,6 +1628,165 @@ def _isolines(d: np.ndarray, cx: np.ndarray, cy: np.ndarray, level: float) -> np
         add((case == k) & centre, above)
         add((case == k) & ~centre, below)
     return np.concatenate(out) if out else np.zeros((0, 4))
+
+
+def _corner_lines(d: np.ndarray, cx: np.ndarray, cy: np.ndarray, level: float) -> np.ndarray:
+    """As ``_isolines``, in the cells with one corner missing: over the triangle of the
+    other three."""
+    nx, ny = d.shape
+    i, j = np.meshgrid(np.arange(nx - 1), np.arange(ny - 1), indexing="ij")
+    corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+    there = [np.isfinite(d[c]) for c in corners]
+    out = []
+    for lost in range(4):
+        m = ~there[lost] & there[lost - 1] & there[lost - 2] & there[lost - 3]
+        if not m.any():
+            continue
+        tri = [(corners[k][0][m], corners[k][1][m]) for k in range(4) if k != lost]
+        v = [d[c] for c in tri]
+        up = [u >= level for u in v]
+        for k in range(3):  # the corner alone on its side of the level
+            p, q = (k + 1) % 3, (k + 2) % 3
+            alone = (up[k] != up[p]) & (up[p] == up[q])
+            if not alone.any():
+                continue
+            ends = []
+            for o in (p, q):
+                u, w = v[k][alone], v[o][alone]
+                t = (level - u) / (w - u)
+                for axis, at in ((0, cx), (1, cy)):
+                    a, b = at[tri[k][axis][alone]], at[tri[o][axis][alone]]
+                    ends.append(a + t * (b - a))
+            out.append(np.stack(ends, axis=1))
+    return np.concatenate(out) if out else np.zeros((0, 4))
+
+
+# ---- contours of a column's values ---------------------------------------------------------
+
+VALUE_LEVELS = 10
+"""About how many levels contours of a column's values have."""
+
+GRID_FILLED = 0.25
+"""The least share of a grid's places (each x with each y) that hold a value: with fewer,
+the points are scattered, not on a grid."""
+
+
+def value_levels(levels: int | Sequence[float] | None, z: np.ndarray) -> np.ndarray:
+    """The levels of ``z``'s contour lines: those given, or about so many at round values
+    within its range, the edges a binned colour scale of as many steps has."""
+    if levels is not None and not isinstance(levels, int):
+        return np.array(levels, dtype=np.float64)
+    if not len(z) or not z.max() > z.min():
+        return np.zeros(0)
+    lo, hi = float(z.min()), float(z.max())
+    found = round_steps(lo, hi, VALUE_LEVELS if levels is None else levels)
+    return found[(found > lo) & (found < hi)]  # (at an end: no line, or a dot at a peak)
+
+
+def _places(v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The distinct coordinates of a grid, and each value's index among them: those that
+    differ by rounding alone (0.3 and 0.1 + 0.2) are one."""
+    uniq, at = _codes(v)
+    if len(uniq) < 2:
+        return uniq, at
+    new = np.r_[True, np.diff(uniq) > 1e-9 * (uniq[-1] - uniq[0])]
+    return uniq[new], (np.cumsum(new) - 1)[at]
+
+
+def value_contour(layer: Layer, table: Table, panel_of: np.ndarray | None,
+                  npanels: int, also: np.ndarray | None = None) -> list[Part]:  # fmt: skip
+    """Lines where a column's values, on a grid of x and y, cross levels every panel shares.
+    Each panel's grid (and each colour's) is traced once, and its lines drawn in the panels
+    that show its rows. A place without a value is left open: nothing is guessed there."""
+    assert layer.x is not None
+    assert layer.y is not None
+    z = layer.stat_args["z"]
+    xc, yc, zc = table.column(layer.x), table.column(layer.y), table.column(z)
+    for col in (xc, yc):
+        if col.kind == "category":
+            raise ValueError(f"contour(): x and y must be numbers or times; {col.name!r} holds "
+                             "categories")  # fmt: skip
+    if zc.kind != "number":
+        raise ValueError(f"contour(z={z!r}): the values must be numbers; {z!r} holds "
+                         f"{'categories' if zc.kind == 'category' else 'times'}")  # fmt: skip
+    color = None if layer.color == z else _color(layer, table)
+    source = np.zeros(table.n, dtype=np.int64) if panel_of is None else panel_of
+    keep = np.isfinite(xc.values) & np.isfinite(yc.values)
+    if layer.facet != "all":
+        keep &= source >= 0
+    rows = np.flatnonzero(keep)
+    x, y, v = xc.values[rows], yc.values[rows], zc.values[rows].astype(np.float64)
+    levels = value_levels(layer.stat_args["levels"], v[np.isfinite(v)])
+    labels, c = _color_codes(color, rows)
+    nc = len(labels)
+    groups, at = _codes(source[rows] * nc + c)
+    order = np.argsort(at, kind="stable")
+    bounds = np.searchsorted(at[order], np.arange(len(groups) + 1))
+    filled = places = 0
+    ends, seg_group, seg_level = [np.zeros((0, 4))], [], []
+    box = np.zeros((len(groups), 4))
+    for k in range(len(groups)):
+        mine = order[bounds[k] : bounds[k + 1]]
+        cx, xi = _places(x[mine])
+        cy, yi = _places(y[mine])
+        box[k] = cx[0], cy[0], cx[-1], cy[-1]
+        filled += len(mine)
+        places += len(cx) * len(cy)
+        if len(mine) < GRID_FILLED * len(cx) * len(cy):
+            continue  # (scattered: a grid of it may be huge)
+        cell = xi * len(cy) + yi
+        if len(np.unique(cell)) < len(cell):
+            raise ValueError(
+                f"contour(z={z!r}): a panel has several values at one {layer.x!r} and "
+                f"{layer.y!r}. Facet or colour by the column that tells them apart, or take "
+                "their mean first"
+            )
+        d = np.full((len(cx), len(cy)), np.nan)
+        d[xi, yi] = v[mine]
+        d[~np.isfinite(d)] = np.nan
+        for i, level in enumerate(levels):
+            s = np.concatenate([_isolines(d, cx, cy, float(level)),
+                                _corner_lines(d, cx, cy, float(level))])  # fmt: skip
+            s = s[(s[:, 0] != s[:, 2]) | (s[:, 1] != s[:, 3])]  # (a point at the level)
+            ends.append(s)
+            seg_group.append(np.full(len(s), k))
+            seg_level.append(np.full(len(s), i))
+    if filled < GRID_FILLED * places:
+        raise ValueError(
+            f"contour(z={z!r}) needs values on a grid: every {layer.x!r} with every "
+            f"{layer.y!r}. These are at {filled:,} of the {places:,} places of their grid; "
+            "interpolate scattered points onto a grid first (scipy.interpolate.griddata)"
+        )
+    seg = np.concatenate(ends)
+    g = np.concatenate([np.zeros(0, np.int64), *seg_group]).astype(np.int64)
+    li = np.concatenate([np.zeros(0, np.int64), *seg_level]).astype(np.int64)
+
+    def shown(of: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The panels that show these groups' lines, as ``expand``'s rows and panels."""
+        own = None if panel_of is None else groups[of] // nc
+        return expand(own, len(of), npanels, layer.facet, also)
+
+    pick, panel = shown(g)
+    seg, g, li = seg[pick], g[pick], li[pick]
+    n = len(seg)
+    cols = [Column(PANEL, "number", panel.astype(np.float64)),
+            Column(xc.name, xc.kind, seg[:, 0], scale=xc.scale),
+            Column(yc.name, yc.kind, seg[:, 1], scale=yc.scale),
+            Column(z, "number", levels[li])]  # fmt: skip
+    if color is not None:
+        cols.append(Column(color.name, "category", labels[groups[g] % nc], color.levels))
+    tips = [z] + ([color.name] if color is not None else [])
+
+    def build(_x: Levels, _y: Levels, _c: ColorLevels) -> Geometry:
+        k = np.arange(n)
+        geom = Geometry(panel, seg[:, 0], seg[:, 1], seg[:, 2], seg[:, 3], k)
+        geom.rows_end = k.copy()
+        return _sorted(geom)
+
+    pick, panels = shown(np.arange(len(groups)))
+    extent = Extents(panels, *box[pick].T)
+    drawn = replace(layer, mark="line", tooltip=tips)
+    return [Part(drawn, _table(cols, {}), build, no_members(n), hide=("x", "y"), extent=extent)]
 
 
 # ---- empirical cumulative distributions ---------------------------------------------------

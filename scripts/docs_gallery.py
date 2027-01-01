@@ -42,6 +42,7 @@ class Entry:
 
 
 def _gallery() -> list[Entry]:
+    import numpy as np
     import polars as pl
 
     from anytrellis import Trellis, concat, pairs
@@ -73,6 +74,22 @@ def _gallery() -> list[Entry]:
     def heatmap() -> Trellis:
         daily = weather.with_columns(month=pl.col("date").dt.month(), day=pl.col("date").dt.day())
         return Trellis(daily, wrap="year", cols=2).rect(x="day", y="month", color="temp_max")
+
+    def value_contours() -> Trellis:  # a plate heated at two points, as the heat spreads
+        gx, gy = np.meshgrid(np.linspace(0, 30, 61), np.linspace(0, 20, 41), indexing="ij")
+        x, y = gx.ravel(), gy.ravel()
+        plates = []
+        for minutes in (1, 4):
+            size = 6 + 2.4 * minutes
+            near = [q * 6 / size * np.exp(-((x - a) ** 2 + (y - b) ** 2) / size)
+                    for a, b, q in ((9, 8, 75), (20, 13, 60))]  # fmt: skip
+            plates.append(pl.DataFrame({"x": x, "y": y, "minutes": minutes,
+                                        "temperature": 20 + near[0] + near[1]}))  # fmt: skip
+        return (
+            Trellis(pl.concat(plates), wrap="minutes", aspect="equal", strip_label="{minutes} min")
+            .rect(x="x", y="y", color="temperature", opacity=0.6)
+            .contour(x="x", y="y", z="temperature")
+        )
 
     def labels() -> Trellis:
         eight = gapminder.filter(
@@ -267,6 +284,8 @@ def _gallery() -> list[Entry]:
               "how-to/distributions.md#two-columns-at-once",
               lambda: Trellis(penguins, wrap="island", cols=3)
               .contour(x="bill_length_mm", y="bill_depth_mm", fill=True)),
+        Entry("Two columns at once", "value-contours", "Contour lines over a heatmap",
+              "how-to/more-marks.md#contour-lines", value_contours),
         Entry("Two columns at once", "pairs", "Every pair of columns", "how-to/pairs.md",
               lambda: pairs(penguins, ["bill_length_mm", "bill_depth_mm", "flipper_length_mm"],
                             color="species")),

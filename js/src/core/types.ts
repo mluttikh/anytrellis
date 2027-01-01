@@ -113,6 +113,7 @@ export interface GridSpec {
 export interface ColorSpec {
   /** RGBA bytes per instance, or null (one colour: `solid`). */
   rgba: BufferRef | null;
+  /** Null with no `rgba`: the theme's text colour (contour lines of values). */
   solid: [number, number, number, number] | null;
   /** Per instance, the level of a category colour column (legend `legend`). */
   codes: BufferRef | null;

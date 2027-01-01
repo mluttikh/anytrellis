@@ -322,6 +322,9 @@ of the densities shows how faint). Overlapping groups show through each other, b
 than two or three read better as lines. Hover a band for its level and its lowest density.
 To draw the lines over the bands, add a second `contour()` with `fill=False`.
 
+For lines of a *column's* values (a height, a temperature) on a grid, give `contour()` the
+column as `z=`: see [Contour lines](more-marks.md#contour-lines).
+
 With `load="pages"`, the database counts the rows in each hexagon, and for contours in
 each cell of the grid, so neither reads the rows.
 

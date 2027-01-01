@@ -22,9 +22,16 @@ def _noun(layer: Layer) -> str:
     """What a layer draws, as a noun."""
     if layer.mark == "contour" and layer.stat_args.get("fill"):
         return "filled density contours"
+    if valued(layer):
+        return "contour lines"
     if layer.mark == "errorbar":
         return _intervals(layer)
     return NOUNS[layer.mark]
+
+
+def valued(layer: Layer) -> bool:
+    """Contour lines of a column's values (``z=``), not of a density."""
+    return layer.stat_args.get("z") is not None
 
 
 def _intervals(layer: Layer) -> str:
@@ -97,7 +104,10 @@ def describe(
         nouns[0] = "scatter"
     what = _joined(nouns)
     what = what[0].upper() + what[1:]
-    if first.y is None or first.mark in ("hist", "density", "ecdf"):
+    if valued(first):
+        of = (f" of {label(first.stat_args['z'])} over {_title(x, first.x, label)} and "
+              f"{_title(y, first.y, label)}")  # fmt: skip
+    elif first.y is None or first.mark in ("hist", "density", "ecdf"):
         of = f" of {_title(x, first.x, label)}" if first.x else ""
     elif first.x is None:
         of = f" of {_title(y, first.y, label)}"

@@ -34,6 +34,13 @@ All notable changes to anytrellis. The format follows
   differences and errors read against zero. Each group of panels that shares the axis gets
   its own range, so `share=` may change later. `midpoint=1` on a log axis centres ratios; a
   time axis takes a date. One end given by `limits=` is mirrored.
+- **Contour lines of a column's values**: `contour(x=, y=, z="height")` draws the lines of
+  equal height, temperature or error over a grid, as a map does. The levels are round values
+  that every panel shares (`levels=10`, about as many; or a list), the same steps as
+  `colormap(scale="binned")` has. Places without a value are left open. The lines take the
+  theme's text colour, so they read over a heat map; `color=` the same column colours each
+  by its level, a category column draws a set of lines for each. Without `z=`, `contour()`
+  draws density contours as before.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

@@ -127,7 +127,7 @@ def parts(layer: Layer, whole: Table, grid: Grid,
             return ask.ecdf()
         if mark == "hexbin":
             return ask.hexbin()
-        if mark == "contour":
+        if mark == "contour" and args.get("z") is None:  # (values: a grid of every row)
             return ask.contour()
     except _Unable:
         return None
