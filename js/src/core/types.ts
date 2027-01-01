@@ -296,6 +296,9 @@ export interface TrellisSpec {
   panel_height: number | null;
   /** Each panel's height as a multiple of its width (unless height or panel_height). */
   aspect?: number | null;
+  /** `aspect="equal"`: a unit of x as long on screen as one of y, at any size and zoom
+   * (equal.ts); `aspect` is then the shape of the data's ranges. */
+  equal?: boolean;
   /** Panels sized by their range (`space=`): each column as wide as its x range takes of
    * them all (`x`), each row as high as its y range (`y`); a band axis's range is its
    * levels. Absent: every panel the same size. */

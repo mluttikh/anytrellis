@@ -282,7 +282,7 @@ print(plot._embed_html())  # markdown-exec: hide
 | `stat="count"` | the colour: the rows in each hexagon; `"percent"`, of each panel's rows |
 
 The hexagons are the same in every panel, and as tall as wide on screen when the plot has
-a number `aspect=` (otherwise, for a panel about 0.6 as high as wide). Hover one for its
+a number `aspect=` or `aspect="equal"` (otherwise, for a panel about 0.6 as high as wide). Hover one for its
 count; brush to select its rows.
 
 `contour()` draws the lines of a two-dimensional density instead: where the rows are

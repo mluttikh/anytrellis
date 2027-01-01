@@ -76,6 +76,7 @@ Trellis(cars, wrap="origin").axis("both", share=False)  # every panel its own x 
 Trellis(cars, wrap="origin").axis("y", scale="log")  # also "sqrt", "symlog", "linear"
 Trellis(cars, wrap="origin").axis("x", show=False)  # no x axis: no ticks, labels, title
 Trellis(cars, wrap="origin", aspect=1)  # square panels; aspect="bank": slopes at 45°
+Trellis(cars, aspect="equal")  # a unit of x as long as one of y: maps; zoomed too
 Trellis(cars, col="origin", space="free_x").axis("x", share="col")  # widths by their x ranges
 Trellis(cars, wrap="origin", panel_height=150)  # or height=600, the whole plot
 Trellis(cars, wrap="origin", fit_y=True)  # y follows the data in view as x zooms

@@ -39,6 +39,7 @@ from anytrellis.channels import (
     swarm,
 )
 from anytrellis.codec import DTYPES, Buffers
+from anytrellis.equal import Ranges, fit_equal, linked_panels
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
 from anytrellis.pages import page_list, pins_of
@@ -1054,7 +1055,20 @@ def layout(spec: dict[str, Any], width: float, height: float | None = None,
     The panels' text is the look's size; ``"auto"`` text (``font_step``) steps from it, to
     11/12 of it when the panels would be under ``NARROW`` px wide (a paged wrap's: those of
     its first page, so every page, even an empty one, has the same) and to 13/12 in an
-    opened panel (layout.ts: layout)."""
+    opened panel (layout.ts: layout). At equal units, the labels' room is measured on the
+    ranges the panels start at, which their sizes widen: so laid out twice."""
+    lay = _layout_once(spec, width, height, focused, page, frame)
+    if not spec.get("equal"):
+        return lay
+    panels = list(spec["panels"])
+    for box, (x, y) in zip(lay.panels, _ranges(spec, lay, {}), strict=True):
+        panels[box.index] = {**panels[box.index], "x": x, "y": y}
+    return _layout_once({**spec, "panels": panels}, width, height, focused, page, frame)
+
+
+def _layout_once(spec: dict[str, Any], width: float, height: float | None,
+                 focused: int | None, page: list[int] | None,
+                 frame: Frame | None) -> Layout:  # fmt: skip
     look = look_of(spec)
     base = look["font_size"]
     one = focused is not None and 0 <= focused < len(spec["panels"])
@@ -1686,12 +1700,22 @@ class _View:
     y: tuple[float, float]
 
 
+def _ranges(spec: dict[str, Any], lay: Layout, shown: dict[str, Any]) -> list[Ranges]:
+    """The range each panel laid out shows: as ``shown``, or its own; at equal units
+    (``aspect="equal"``) widened to them."""
+    of = [spec["panels"][box.index] for box in lay.panels]
+    out = [(shown.get("x", {}).get(p["xg"], p["x"]), shown.get("y", {}).get(p["yg"], p["y"]))
+           for p in of]  # fmt: skip
+    if not spec.get("equal"):
+        return out
+    links = linked_panels(spec)
+    return fit_equal([links[box.index] for box in lay.panels], out,
+                     [(box.rect.w, box.rect.h) for box in lay.panels])  # fmt: skip
+
+
 def _views(spec: dict[str, Any], lay: Layout, shown: dict[str, Any]) -> list[_View]:
     out = []
-    for box in lay.panels:
-        p = spec["panels"][box.index]
-        x = shown.get("x", {}).get(p["xg"], p["x"])
-        y = shown.get("y", {}).get(p["yg"], p["y"])
+    for box, (x, y) in zip(lay.panels, _ranges(spec, lay, shown), strict=True):
         r = box.rect
         # (scene.ts panelMap) a reversed x runs right to left, a reversed y top to bottom
         rx, ry = bool(spec["x"].get("reverse")), bool(spec["y"].get("reverse"))

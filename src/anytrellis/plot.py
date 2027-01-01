@@ -64,6 +64,7 @@ from anytrellis.detail import (
     Shown,
     shaded,
 )
+from anytrellis.equal import equal_shape, fit_equal, linked_panels
 from anytrellis.facets import (
     DIRECTION_NAMES,
     Grid,
@@ -246,7 +247,9 @@ class Trellis:
             changes are easiest to compare (Cleveland's banking; the ``smooth()`` fits', or
             without them the ``line()`` layers'), unless
             ``height`` or ``panel_height`` is given (default: about 0.62, between 90 and
-            300 px).
+            300 px). ``"equal"``: one unit of x as long as one of y (a map, x and y both in
+            mm), however the plot is zoomed or sized: the panels take the data's shape, and
+            a height given, or a zoom, widens a range instead. Both axes linear numbers.
         title: A title over the plot: what it shows, or better what it says.
         subtitle: A line or two under the title (what is plotted, the units, the period).
         caption: A note under the plot (the source, a footnote). Like the title and
@@ -2318,28 +2321,30 @@ class Trellis:
     def height(self) -> int | None:
         """The whole plot's height in pixels, or None. It sets the panels' height over
         ``aspect``; setting it (not None) lets ``aspect`` go, so the latest of the two
-        decides. Setting it redraws a shown plot."""
+        decides (``"equal"`` stays: a unit is as long on both axes at any height).
+        Setting it redraws a shown plot."""
         return self._height
 
     @height.setter
     def height(self, height: int | None) -> None:
         self._height = _pixels("height", height)
         if height is not None:
-            self._aspect_given, self._banked = None, None
+            self._let_shape_go()
         self._changed()
 
     @property
     def panel_height(self) -> int | None:
         """Each panel's height in pixels, or None. It sets the panels' height over
         ``aspect``; setting it (not None) lets ``aspect`` go, so the latest of the two
-        decides. Setting it redraws a shown plot."""
+        decides (``"equal"`` stays: a unit is as long on both axes at any height).
+        Setting it redraws a shown plot."""
         return self._panel_height
 
     @panel_height.setter
     def panel_height(self, height: int | None) -> None:
         self._panel_height = _pixels("panel_height", height)
         if height is not None:
-            self._aspect_given, self._banked = None, None
+            self._let_shape_go()
         self._changed()
 
     @property
@@ -2418,8 +2423,8 @@ class Trellis:
 
     @property
     def aspect(self) -> float | str | None:
-        """Each panel's height as a multiple of its width, ``"bank"``, or ``None`` (as the
-        plot's height and the panels fit)."""
+        """Each panel's height as a multiple of its width, ``"bank"``, ``"equal"`` (a unit
+        as long on both axes), or ``None`` (as the plot's height and the panels fit)."""
         return self._aspect_given
 
     @aspect.setter
@@ -2429,9 +2434,12 @@ class Trellis:
 
     def _set_aspect(self, aspect: Any) -> None:
         """A panel shape chosen: it sets the panels' height, so a height or panel height
-        given before lets go (the settings panel's "Panel shape" does the same)."""
+        given before lets go (the settings panel's "Panel shape" does the same). Equal
+        units hold at any height: it stays."""
         self._aspect_given, self._banked = _aspect_of(aspect), None
         self._keep_aspect()
+        if aspect == "equal":
+            return
         if self._height is not None or self._panel_height is not None:
             self._let_go = (self._height, self._panel_height)
         self._height = self._panel_height = None
@@ -2446,6 +2454,13 @@ class Trellis:
         """The height a panel shape replaced, chosen again in the settings panel."""
         if self._height is None and self._panel_height is None and self._let_go is not None:
             self._height, self._panel_height = self._let_go
+        if self._height is not None or self._panel_height is not None:
+            self._aspect_given, self._banked = None, None
+
+    def _let_shape_go(self) -> None:
+        """A height given: it decides instead of a shape (not of equal units, which hold at
+        any height)."""
+        if self._aspect_given != "equal":
             self._aspect_given, self._banked = None, None
 
     @property
@@ -2634,10 +2649,12 @@ class Trellis:
             shapes.insert(at, own)
         if any(lr.mark in ("line", "smooth") for lr in self._layers):
             shapes.append(("bank", "Banked to 45°"))
+        if self._aspect_given == "equal" or self._offers_equal(spec):
+            shapes.append(("equal", "Equal units"))
         shape: Any = self._aspect_given
         height, panel_height = self._height, self._panel_height
-        if height is not None or panel_height is not None:  # their height set
-            shape = "fixed"
+        if shape != "equal" and (height is not None or panel_height is not None):
+            shape = "fixed"  # their height set
         elif self._let_go is not None:  # replaced by a shape: offered again
             height, panel_height = self._let_go
         if height is not None or panel_height is not None:
@@ -4497,7 +4514,11 @@ class Trellis:
                 yd: list[tuple[float, float]], x_levels: list[str] | None,
                 y_levels: list[str] | None) -> float | None:  # fmt: skip
         """The panels' height as a multiple of their width: ``aspect``, or (``"bank"``) the
-        one banking the plot's lines to 45 degrees."""
+        one banking the plot's lines to 45 degrees, or (``"equal"``) the one of the
+        data's ranges."""
+        if self._aspect_given == "equal":
+            self._check_equal()
+            return equal_shape(xd, yd, BANK_LIMITS)
         if not isinstance(self._aspect_given, str):
             return self._aspect_given
         if self._banked is not None:
@@ -4527,6 +4548,31 @@ class Trellis:
         if self._load == "pages":
             self._banked = aspect
         return aspect
+
+    def _offers_equal(self, spec: dict[str, Any]) -> bool:
+        """Whether the settings panel lists equal units: numbers on both axes, of ranges
+        alike enough to be of one unit (not weight and miles per gallon, in a sliver)."""
+        if not spec["x"]["kind"] == spec["y"]["kind"] == "number" or self.fit_y \
+                or self._space != "fixed":  # fmt: skip
+            return False
+        shape = equal_shape(*([p[a] for p in spec["panels"]] for a in ("x", "y")), (0.0, math.inf))
+        return EQUAL_OFFERED[0] <= shape <= EQUAL_OFFERED[1]
+
+    def _check_equal(self) -> None:
+        """Equal units need units of one kind, on axes free to follow each other."""
+        for axis in ("x", "y"):
+            kind = self._axes[axis][0]
+            if kind != "number":
+                what = {"band": "categories", "time": "times"}.get(kind, f"a {kind} scale")
+                raise ValueError(f"aspect='equal' makes a unit of x as long as one of y: both "
+                                 "must be numbers on a linear scale; "
+                                 f"{axis} has {what}")  # fmt: skip
+        if self._space != "fixed":
+            raise ValueError(f"space={self._space!r} sizes the panels by their ranges and "
+                             "aspect='equal' by their units: give one of them")  # fmt: skip
+        if self.fit_y:
+            raise ValueError("fit_y=True fits y alone, which aspect='equal' doesn't let it: "
+                             "give one of them")  # fmt: skip
 
     def _page_summary(self, layer: Layer, grid: Grid, scales: dict[str, str]) -> list[Part]:
         """``load="pages"``: a summary layer's parts, every panel's: from the database, or
@@ -4690,7 +4736,7 @@ class Trellis:
         # every layer as the plain layers it draws: a summary (hist, box, ...) as its parts
         drawn: list[_Drawn] = []
         scales = {axis: s for axis, s in self._scales.items() if s in TRANSFORMS}
-        shape = self._aspect_given if isinstance(self._aspect_given, int | float) else None
+        shape = None if self._aspect_given == "bank" else self._aspect_given
         for layer in self._layers:
             if layer.mark == "hexbin":  # hexagons regular in panels of the plot's shape
                 layer.stat_args["shape"] = shape
@@ -4957,6 +5003,7 @@ class Trellis:
             "height": self.height,
             "panel_height": self.panel_height,
             "aspect": self._aspect(drawn, grid, xd, yd, x_levels, y_levels),
+            **({"equal": True} if self._aspect_given == "equal" else {}),
             "space": self._space_spec(grid, pages),
             "legend_position": self._legend["position"],
             "fit_y": self.fit_y,
@@ -5279,13 +5326,14 @@ class Trellis:
         xs = {int(g): r for g, r in view.get("x") or []}
         ys = {int(g): r for g, r in view.get("y") or []}
         out: dict[int, Shown] = {}
-        for item in view.get("panels") or []:
-            p, w, h = int(item[0]), float(item[1]), float(item[2])
-            if not 0 <= p < len(spec["panels"]):
-                continue
-            panel = spec["panels"][p]
-            x = xs.get(panel["xg"], panel["x"])
-            y = ys.get(panel["yg"], panel["y"])
+        sizes = {int(p): (float(w), float(h)) for p, w, h in view.get("panels") or []
+                 if 0 <= int(p) < len(spec["panels"])}  # fmt: skip
+        of = [spec["panels"][p] for p in sizes]
+        ranges = [(xs.get(p["xg"], p["x"]), ys.get(p["yg"], p["y"])) for p in of]
+        if spec.get("equal"):
+            links = linked_panels(spec)
+            ranges = fit_equal([links[p] for p in sizes], ranges, list(sizes.values()))
+        for (p, (w, h)), (x, y) in zip(sizes.items(), ranges, strict=True):
             out[p] = Shown(min(x) + x_origin, max(x) + x_origin, min(y) + y_origin,
                            max(y) + y_origin, w, h)  # fmt: skip
         return out
@@ -6217,6 +6265,9 @@ def _concat_geometry(a: Geometry, b: Geometry) -> Geometry | None:
     return Geometry(*out)  # ty: ignore[invalid-argument-type]
 
 
+EQUAL_OFFERED = (0.2, 5.0)
+"""The panel shapes for which the settings panel lists equal units."""
+
 BANK_LIMITS = (0.02, 5.0)
 """The flattest and the tallest panels banking gives (height as a multiple of width)."""
 
@@ -6769,10 +6820,10 @@ def _span(extent: Extent, scale: str | None) -> tuple[float, float] | None:
 
 
 def _aspect_of(aspect: Any) -> float | str | None:
-    """An aspect checked: positive, ``"bank"`` or None."""
+    """An aspect checked: positive, ``"bank"``, ``"equal"`` or None."""
     number = isinstance(aspect, int | float) and not isinstance(aspect, bool)
-    if aspect is not None and aspect != "bank" and not (number and aspect > 0):
-        raise ValueError(f"aspect must be positive or 'bank', got {aspect!r}")
+    if aspect not in (None, "bank", "equal") and not (number and aspect > 0):
+        raise ValueError(f"aspect must be positive, 'bank' or 'equal', got {aspect!r}")
     return aspect
 
 
