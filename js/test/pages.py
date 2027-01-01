@@ -73,6 +73,15 @@ def main(out: Path) -> None:
                      title="Fertility and life expectancy, 1955-2005")  # fmt: skip
     linked.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
     linked.save_html(out / "gap-link.html")
+    # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
+    # page's, and the step of a scale clicked in the legend
+    n = 160
+    tiles = pl.DataFrame({"col": [i % n for i in range(n * n)] * 2,
+                          "row": [i // n for i in range(n * n)] * 2,
+                          "half": ["a"] * n * n + ["b"] * n * n})  # fmt: skip
+    tiles = tiles.with_columns(level=((pl.col("col") + pl.col("row")) / 100))
+    heat = Trellis(tiles, wrap="half").rect(x="col", y="row", color="level")
+    heat.colormap(scale="binned", bins=16).save_html(out / "many-tiles.html")
     # tooltips (tooltip.mjs): every series at one x; lines grouped within a colour: one
     some = gapminder.filter(pl.col("country").is_in(
         ["Japan", "Chile", "Brazil", "India", "Kenya", "Iceland"]))  # fmt: skip

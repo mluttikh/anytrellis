@@ -263,3 +263,13 @@ export function axisFormat(kind: string, format: string | null | undefined): ((v
   }
   return f;
 }
+
+/** A number as Python writes it in a tooltip without a format: `f"{v:.6g}"`. */
+export function sixDigits(v: number): string {
+  if (!Number.isFinite(v)) return Number.isNaN(v) ? "nan" : v > 0 ? "inf" : "-inf";
+  const [digits, exp] = v.toExponential(5).split("e");
+  const e = Number(exp);
+  const trim = (s: string): string => (s.includes(".") ? s.replace(/\.?0+$/, "") : s);
+  if (e < -4 || e >= 6) return `${trim(digits)}e${e < 0 ? "-" : "+"}${String(Math.abs(e)).padStart(2, "0")}`;
+  return trim(v.toFixed(5 - e));
+}

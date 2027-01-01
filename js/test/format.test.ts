@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { axisFormat, numberFormat, timeFormat } from "../src/core/format";
+import { axisFormat, numberFormat, sixDigits, timeFormat } from "../src/core/format";
 import { formatValue, ticks } from "../src/core/ticks";
 
 const D3 = JSON.parse(readFileSync(join(__dirname, "d3-formats.json"), "utf8")) as {
@@ -40,4 +40,19 @@ describe("formats", () => {
     expect(formatValue("number", 0.1234, 0, 1, null, ".1%")).toBe("12.3%");
     expect(formatValue("number", 0.1234, 0, 1)).toBe("0.123");
   });
+});
+
+describe("six digits, as Python's .6g", () => {
+  it.each([
+    [0, "0"],
+    [-0.7880971, "-0.788097"],
+    [123456, "123456"],
+    [1234567, "1.23457e+06"],
+    [999999.9, "1e+06"],
+    [0.0001, "0.0001"],
+    [0.00001234, "1.234e-05"],
+    [1e-300, "1e-300"],
+    [100, "100"],
+    [Number.POSITIVE_INFINITY, "inf"],
+  ])("%d", (v, text) => expect(sixDigits(v)).toBe(text));
 });

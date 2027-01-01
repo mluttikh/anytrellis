@@ -64,7 +64,7 @@ from anytrellis.code import (
     template,
     written,
 )
-from anytrellis.codec import Buffers, packed
+from anytrellis.codec import Buffers, packed, refs_of, slim
 from anytrellis.data import (
     MEASURE,
     Table,
@@ -5485,6 +5485,8 @@ class Trellis:
         )
         # its tooltip columns: in the spec (saved pages show them), unless too many
         spec_layer.update(_inline_tips(layer, table, geom, buffers, self._label))
+        if "tips" not in spec_layer and spec_layer["color"].get("values"):
+            spec_layer["color"]["tip"] = _color_tip(layer, table, self._label)
         spec_layer["end_labels"] = self._end_labels(layer, table, geom, buffers)
         spec_layer["line_labels"] = _line_labels(layer, table, geom, buffers)
         return spec_layer
@@ -6175,7 +6177,7 @@ def _buffer_ids(spec_layer: dict[str, Any]) -> list[str]:
         given = spec_layer.get(channel)
         if isinstance(given, dict):
             refs += [given.get(n) for n in names]
-    return [r["id"] for r in refs if isinstance(r, dict) and "id" in r]
+    return [b["id"] for r in refs if isinstance(r, dict) and "id" in r for b in refs_of(r)]
 
 
 def _strip_text(text: str | None, panel: Panel, paged: int) -> str:
@@ -6859,7 +6861,8 @@ def _layer_spec(
         if geom.codes is not None:
             color["codes"] = buffers.add(geom.codes, "uint16")
         if geom.values is not None and color["legend"] is not None:  # a range of it selects
-            color["values"] = buffers.add(geom.values, "float64")
+            values = slim(geom.values, colors.breaks.get(str(layer.color)) or ())
+            color["values"] = buffers.add(values, str(values.dtype))
     elif not _inked(layer):  # (no colour: the theme's text colour)
         solid = layer.color if layer.color is not None else colors.default(layer, index)
         color["solid"] = list(rgba(solid))
@@ -6880,7 +6883,9 @@ def _layer_spec(
         "name": layer.name,
         "count": geom.count,
         "base": base,
-        "coords": buffers.add(coords, "float64", components=4),
+        "coords": buffers.add_tiles(coords)
+        if layer.mark == "rect"
+        else buffers.add(coords, "float64", components=4),
         "starts": buffers.add(geom.starts(npanels), "uint32"),
         "color": color,
         "width": layer.width,
@@ -6931,7 +6936,8 @@ def _dash_spec(layer: Layer, geom: Geometry, buffers: Buffers) -> dict[str, Any]
 TIP_CELLS = 50_000
 """A layer's tooltip columns go in the spec (no round trip to Python; saved pages show
 them) when the rows it draws have at most this many cells of them; more: the widget asks
-Python on hover, and a saved page shows only the marks' own values."""
+Python on hover, and a saved page shows only the marks' own values and a number colour's
+(``_color_tip``)."""
 
 
 def _inline_tips(layer: Layer, table: Table, geom: Geometry, buffers: Buffers,
@@ -7032,6 +7038,20 @@ def _tip_formats(layer: Layer, table: Table) -> dict[str, Callable[[float], str]
             raise ValueError(f"tooltip={{{name!r}: {spec!r}}}: {name!r} holds categories, which "
                              f"are written as they are; give None")  # fmt: skip
     return out
+
+
+def _color_tip(layer: Layer, table: Table, label: Callable[[str], str]) -> dict[str, Any] | None:
+    """How a saved page writes the colour's value in the tooltip of a layer with too many rows
+    for ``_inline_tips``, from the values it has: under which name, in which format, and
+    whether they are whole numbers (written in full)."""
+    name = layer.color
+    if name is None or name not in _tooltip_columns(layer, table):
+        return None
+    if table.column(name).kind != "number":
+        return None
+    first = next((v for v in table.raw(name)[:1000] if v is not None), None)
+    whole = isinstance(first, int | np.integer) and not isinstance(first, bool)
+    return {"name": label(name), "format": layer.tooltip_formats.get(name), "whole": whole}
 
 
 def _tip_text(value: Any, fmt: Callable[[float], str] | None) -> str:

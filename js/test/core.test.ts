@@ -494,6 +494,15 @@ describe("legend entries", () => {
     expect(selects({ x: null, y: null, legend: { index: 0, levels: [], range: [1, 2] } })).toBe(true);
   });
 
+  it("values of 32 bits: the range's ends are rounded as they are, and stay in it", () => {
+    const scene = coloured();
+    const points = scene.layers[0] as unknown as { values: Float32Array; codes: Uint16Array | null };
+    points.values = new Float32Array([0.1, 0.2, 0.7]);
+    points.codes = null;
+    const s = select(scene, { x: null, y: null, legend: { index: 0, levels: [], range: [0.2, 0.7] } });
+    expect([...s.masks[0]!]).toEqual([0, 1, 1]);
+  });
+
   it("a stepped scale's range: up to the next step's edge, which is that step's", () => {
     const scene = coloured();
     const points = scene.layers[0] as unknown as { values: Float64Array | null; codes: Uint16Array | null };
@@ -591,6 +600,27 @@ describe("layers in detail", () => {
     return { has: (id: string) => data.has(id), get: (id: string) => data.get(id)!, ensure: async () => {} };
   };
   const spec = (layers: MarkLayerSpec[]) => ({ panels: [{ ...panel(0, 0), x: [0, 1], y: [0, 1] }], layers }) as unknown as TrellisSpec;
+
+  it("puts a grid of tiles together from its columns and rows", () => {
+    const part = (id: string, dtype: string, count: number, components = 1) => ({ id, dtype, count, components, byteLength: 0 });
+    const tiles = {
+      ...line("unused", 3),
+      type: "rect",
+      coords: { id: "g", dtype: "float64", count: 3, components: 4, x: { ends: part("xe", "float64", 2, 2), at: part("xa", "uint8", 3) }, y: { ends: part("ye", "float64", 2, 2), at: part("ya", "uint16", 3) } },
+    } as unknown as MarkLayerSpec;
+    const data: Record<string, ArrayBuffer> = {
+      xe: new Float64Array([0, 1, 1, 3]).buffer,
+      xa: new Uint8Array([0, 1, 1]).buffer,
+      ye: new Float64Array([5, 6, 6, 7]).buffer,
+      ya: new Uint16Array([0, 0, 1]).buffer,
+      "unused-starts": new Uint32Array([0, 3]).buffer,
+    };
+    const all = spec([tiles]);
+    expect(bufferIds(all).sort()).toEqual(Object.keys(data).sort());
+    const scene = buildScene(all, { has: (id) => id in data, get: (id) => data[id], ensure: async () => {} });
+    expect([...scene.layers[0].coords]).toEqual([0, 5, 1, 6, 1, 5, 3, 6, 1, 6, 3, 7]);
+    expect(scene.layers[0].set.key).toContain("g");
+  });
 
   it("rebuilds only the layers that changed", () => {
     const a = line("a", 3);
