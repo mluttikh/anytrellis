@@ -42,14 +42,14 @@ TIME_UNITS: dict[str, tuple[str, float]] = {
 """A time step's units (``every="2 weeks"``): fixed ms, or calendar months or years."""
 
 
-def time_step(text: str, axis: str = "x") -> tuple[str, float]:
+def time_step(text: str, axis: str = "x", setting: str = "every") -> tuple[str, float]:
     """``"1 month"``, ``"2 weeks"``, ``"6 hours"``, ``"year"``: (unit, size), size in ms
     for a fixed step, else in months or years."""
     m = re.fullmatch(r"\s*(\d+)?\s*([a-z]+?)s?\s*", text.lower())
     unit = TIME_UNITS.get(m.group(2)) if m else None
     n = int(m.group(1) or 1) if m else 0
     if unit is None or n < 1:
-        raise ValueError(f"axis({axis!r}, every={text!r}): a time step is a whole number and "
+        raise ValueError(f"axis({axis!r}, {setting}={text!r}): a time step is a whole number and "
                          "a unit, such as '1 month', '2 weeks' or '6 hours' (units: "
                          f"{', '.join(TIME_UNITS)})")  # fmt: skip
     return unit[0], unit[1] * n
@@ -78,6 +78,39 @@ def check_every(axis: str, value: Any) -> Any:
     elif not value > 0:
         raise ValueError(f"axis({axis!r}, every={value!r}): the step is above 0")
     return value
+
+
+def check_min_span(axis: str, value: Any) -> Any:
+    """``axis(min_span=)``: a number above 0, a length of time (``"1 day"``) or a timedelta."""
+    if isinstance(value, str):
+        time_step(value, axis, "min_span")
+        return value
+    timed = isinstance(value, dt.timedelta | np.timedelta64)
+    if not timed and (isinstance(value, bool) or not isinstance(value, int | float)):
+        raise TypeError(f"axis({axis!r}, min_span=...) is a number, a length of time such as "
+                        f"'1 day', or a timedelta; got {value!r}")  # fmt: skip
+    if not 0 < (_ms(value) if timed else value) < float("inf"):
+        raise ValueError(f"axis({axis!r}, min_span={value!r}): the span is above 0")
+    return value
+
+
+def min_span_units(axis: str, value: Any, kind: str) -> float:
+    """``axis(min_span=)`` in the axis's units (ms on a time axis; a month or a year: its
+    mean length)."""
+    timed = isinstance(value, str | dt.timedelta | np.timedelta64)
+    if kind == "time" and timed:
+        if not isinstance(value, str):
+            return _ms(value)
+        unit, size = time_step(value, axis, "min_span")
+        return size * {"fixed": 1.0, "months": 365.25 / 12 * DAY, "years": 365.25 * DAY}[unit]
+    if kind == "number" and not timed:
+        return float(value)
+    holds, give = {
+        "time": ("times", "a length of time such as '1 day' or a timedelta"),
+        "number": ("numbers", "a number"),
+    }.get(kind, ("categories", "min_span='auto': they have no width"))
+    raise ValueError(f"axis({axis!r}, min_span={value!r}): the {axis} axis holds {holds}; "
+                     f"give {give}")  # fmt: skip
 
 
 def check_ticks(axis: str, value: Any) -> list[Any] | dict[Any, str]:

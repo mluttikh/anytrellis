@@ -180,6 +180,7 @@ def main(out: Path) -> None:
     keyboard(out)
     figures(out)
     equal_units(out)
+    min_span(out)
     embeds(out)
 
 
@@ -242,6 +243,18 @@ def figures(out: Path) -> None:
                  for keep in (pl.col("mpg") < 25, pl.col("mpg") >= 20))  # fmt: skip
     concat(west, east, low, high, cols=2, share_color=True, legend="collect").save_html(
         out / "concat-colors.html")  # fmt: skip
+
+
+def min_span(out: Path) -> None:
+    """Noise beside a signal, y free and at least 0.02 wide (minspan.mjs)."""
+    import numpy as np
+
+    x = np.arange(60.0)
+    noise = np.random.default_rng(1).uniform(-1e-12, 1e-12, 60)
+    data = {"x": np.r_[x, x], "y": np.r_[noise, x / 60 - 0.5],
+            "g": ["noise"] * 60 + ["signal"] * 60}  # fmt: skip
+    t = Trellis(data, wrap="g", cols=2).line(x="x", y="y")
+    t.axis("y", share=False, min_span=0.02).save_html(out / "min-span.html")
 
 
 def equal_units(out: Path) -> None:

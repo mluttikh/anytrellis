@@ -107,15 +107,17 @@ def domains(
     band_size: int = 0,
     zero_base: bool = False,
     sliced: bool = False,
+    min_span: float | None = None,
 ) -> list[tuple[float, float]]:
-    """Each panel's domain: the union of its group's extents, padded. ``sliced``: each
-    group's own, widened to the widest (see ``slice_domains``)."""
+    """Each panel's domain: the union of its group's extents, padded, and at least
+    ``min_span`` wide. ``sliced``: each group's own, widened to the widest (see
+    ``slice_domains``)."""
     out: list[tuple[float, float]] = []
     cache: dict[int, tuple[float, float]] = {}
     groups_arr = np.asarray(groups)
     for g in groups:
         if g not in cache:
-            cache[g] = _padded(extent, groups_arr == g, kind, band_size, zero_base)
+            cache[g] = _padded(extent, groups_arr == g, kind, band_size, zero_base, min_span)
         out.append(cache[g])
     if sliced:
         data = [bool(np.isfinite(extent.lo[groups_arr == g]).any()) for g in groups]
@@ -145,7 +147,12 @@ def slice_domains(
 
 
 def _padded(
-    extent: Extent, members: np.ndarray, kind: AxisKind, band_size: int, zero_base: bool
+    extent: Extent,
+    members: np.ndarray,
+    kind: AxisKind,
+    band_size: int,
+    zero_base: bool,
+    min_span: float | None = None,
 ) -> tuple[float, float]:
     lo = np.nanmin(extent.lo[members]) if np.isfinite(extent.lo[members]).any() else np.nan
     hi = np.nanmax(extent.hi[members]) if np.isfinite(extent.hi[members]).any() else np.nan
@@ -155,10 +162,18 @@ def _padded(
         return (float(np.floor(lo + 0.5)) - 0.5, float(np.ceil(hi - 0.5)) + 0.5)
     if not np.isfinite(lo):
         return (0.0, 1.0)
+    keep_lo = zero_base and lo == 0
+    keep_hi = zero_base and hi == 0
+    if min_span is not None and (hi - lo) * (1 + PAD * (2 - keep_lo - keep_hi)) < min_span:
+        # fit.ts: about the data's centre, a bar's base at 0 kept
+        if keep_lo:
+            return (0.0, min_span)
+        if keep_hi:
+            return (-min_span, 0.0)
+        mid = (lo + hi) / 2
+        return (float(mid - min_span / 2), float(mid + min_span / 2))
     if hi == lo:
         half = abs(lo) * 0.05 or (3_600_000.0 if kind == "time" else 0.5)
         return (float(lo - half), float(hi + half))
     span = hi - lo
-    keep_lo = zero_base and lo == 0
-    keep_hi = zero_base and hi == 0
     return (float(lo if keep_lo else lo - PAD * span), float(hi if keep_hi else hi + PAD * span))

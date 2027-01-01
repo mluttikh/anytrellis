@@ -155,6 +155,41 @@ free. Zooming starts from the limits, and Reset returns to them. A log axis take
 values (`axis("x", limits=(1, 1000))`), a category axis takes none: choose its categories with
 `order()` or by filtering the data.
 
+## Keep noise flat: `axis(min_span=)`
+
+On a free scale, a panel holding only rounding errors fills its height with them, as a
+signal would. `min_span=` is the least width a range starts with, in the axis's units: take
+the smallest difference that matters in your data.
+
+```python exec="on" source="above" session="scales" html="true"
+import numpy as np
+
+t = np.arange(200)
+noise = np.random.default_rng(1).uniform(-1e-12, 1e-12, 200)
+shift = pl.DataFrame({
+    "time": np.tile(t, 2),
+    "shift": np.concatenate([noise, 0.05 * np.sin(t / 20)]),
+    "sensor": ["at rest"] * 200 + ["moving"] * 200,
+})
+plot = Trellis(shift, wrap="sensor", panel_height=140, title="Wavelength shift (nm)")
+plot.line(x="time", y="shift").axis("y", share=False, min_span=0.02)
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+Without it, *at rest* would run from -1e-12 to 1e-12 and look like the busier of the two.
+
+- A narrower range is widened about its data's centre, whatever its level; a wider one
+  stays as it is. The room at its ends counts.
+- Bars keep their base at 0, and an end given by `limits=` stays: the other one moves. With
+  both given, `limits=` decides.
+- It holds while y is fitted to the data in view (**y**). Zooming in by hand goes closer.
+- A time axis takes `"1 day"`, `"2 weeks"` or a timedelta. A log, sqrt, symlog or category
+  axis takes none.
+
+To keep certain values in view instead, such as a tolerance, draw them:
+`rule(y=[-0.01, 0.01])` is part of every panel's range.
+
 ## Write the values: `axis(format=)`
 
 ```python
