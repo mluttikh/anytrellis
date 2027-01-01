@@ -201,6 +201,11 @@ plot.order("site", by="median", of="yield")             # by a summary of anothe
 plot.order("site", by="median", of="yield", descending=True)
 ```
 
+The list may have levels that the data hasn't: they are ignored, and make no empty panel or
+band. So one list of every month or site, in order, serves each plot. When none of them is
+in the data, or one differs from the data's in case only (`"jan"` for `"Jan"`), a warning
+says so.
+
 Months are text, so they too would be alphabetical (Apr, Aug, Dec, ...). Listing them puts
 them in calendar order, on the axis here:
 

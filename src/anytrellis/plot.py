@@ -78,8 +78,10 @@ from anytrellis.facets import (
     build_grid,
     direction_of,
     layout_places,
+    order_doubt,
     ordered_levels,
     place,
+    reorder,
     strip_columns,
     strip_texts,
 )
@@ -490,6 +492,8 @@ class Trellis:
         self._period: dict[str, Any] = {}
         """A time axis's labels in the middle of their periods (``axis(period=True)``)."""
         self._orders: dict[str, Order] = {}
+        self._checked_orders: dict[str, Order] = {}
+        """Those whose levels were compared with the data's (``_check_orders``)."""
         if self._repeat:  # the rows as the columns were given
             self._orders[MEASURE] = Order(levels=self._repeat)
         self._categories: frozenset[str] = frozenset()
@@ -3011,7 +3015,8 @@ class Trellis:
         descending: bool = False,
     ) -> Self:
         """Order a category column's levels (a number column's too, read as categories:
-        ``as_category``): as ``levels`` lists them (the rest after), or
+        ``as_category``): as ``levels`` lists them (the rest after;
+        those not in the data are ignored, so a domain's every level may be listed), or
         by a summary of a column per level (Cleveland's ordering by the median, for one),
         rather than alphabetically. This orders panels (facet columns), bands on an axis
         and colours alike.
@@ -4821,6 +4826,25 @@ class Trellis:
                 out[name] = tuple(ordered_levels(name, order, having))
         return out
 
+    def _check_orders(self, grid: Grid, tables: list[Table]) -> None:
+        """Warn of levels listed in ``order()`` that are likely a mistake (``order_doubt``),
+        once for each call: others that the data hasn't are ignored."""
+        for name, order in self._orders.items():
+            if order.levels is None or self._checked_orders.get(name) is order:
+                continue
+            self._checked_orders[name] = order
+            if name in grid.columns:
+                levels = grid.levels_of(name)
+            else:  # (load="pages": the table's levels from a query, its rows not read)
+                having = [t for t in tables if name in t and t.kind(name) == "category"]
+                levels = list(dict.fromkeys(
+                    v for t in having for v in
+                    (t.levels(name) if self._load == "pages" else t.column(name).levels)
+                ))  # fmt: skip
+            doubt = order_doubt(name, order.levels, levels)
+            if doubt is not None:
+                warnings.warn(doubt, skip_file_prefixes=(str(Path(__file__).parent),), stacklevel=2)
+
     def _want_columns(self) -> None:
         """Tell each lazy table the columns the plot reads, so it reads them in one query."""
         named = [] if self.strip_label is None else strip_columns(self.strip_label)
@@ -4897,6 +4921,7 @@ class Trellis:
             else:  # summaries only: from the database, every panel's
                 tables = [self._data, *own] if self._data is not None else own
         given = self._given_orders(tables)
+        self._check_orders(grid, tables)
         # every layer as the plain layers it draws: a summary (hist, box, ...) as its parts
         drawn: list[_Drawn] = []
         scales = {axis: s for axis, s in self._scales.items() if s in TRANSFORMS}
@@ -4962,7 +4987,7 @@ class Trellis:
         colors = _ColorScales(shown, lambda lr: table_of(id(lr)), self._palette(), given,
                               self._named_colors, self._number_scale,
                               self._joined_colors)  # fmt: skip
-        colors.channels = Channels(shown, lambda lr: table_of(id(lr)), given, _reorder)
+        colors.channels = Channels(shown, lambda lr: table_of(id(lr)), given, reorder)
         for scale in (colors.channels.shapes, colors.channels.dashes):  # as its colours
             scale.update({n: colors.levels[n] for n in colors.joined
                           if n in scale and n in colors.levels})  # fmt: skip
@@ -6065,16 +6090,6 @@ def _names(value: str | Sequence[str] | None) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _reorder(levels: list[str], given: tuple[str, ...] | None) -> list[str]:
-    """``levels`` with those in ``given`` first, in its order."""
-    if not given:
-        return levels
-    present = set(levels)
-    first = [v for v in given if v in present]
-    chosen = set(first)
-    return first + [v for v in levels if v not in chosen]
-
-
 def _axis(
     marks: list[Layer], table_of: Any, axis: str, given: dict[str, tuple[str, ...]]
 ) -> tuple[AxisKind, list[str] | None]:
@@ -6088,7 +6103,7 @@ def _axis(
         column = table_of(layer).column(name)
         kinds.setdefault(column.kind, []).append(f"{layer.name}.{axis}={name!r}")
         if column.kind == "category":
-            levels.update(dict.fromkeys(_reorder(list(column.levels), given.get(name))))
+            levels.update(dict.fromkeys(reorder(list(column.levels), given.get(name))))
     if len(kinds) > 1:
         detail = "; ".join(f"{k}: {', '.join(v)}" for k, v in kinds.items())
         raise ValueError(f"the layers' {axis} columns are of different kinds ({detail})")
@@ -6282,7 +6297,7 @@ class _ColorScales:
                     )
                 seen = self.levels.setdefault(name, [])
                 seen.extend(
-                    v for v in _reorder(list(column.levels), given.get(name)) if v not in seen
+                    v for v in reorder(list(column.levels), given.get(name)) if v not in seen
                 )
             elif self.numbers.limits is not None and column.kind != "number":
                 raise ValueError(f"colormap(limits=...) is for a column of numbers; {name!r} "
