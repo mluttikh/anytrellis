@@ -355,6 +355,62 @@ describe("pick", () => {
     expect(hit.distance).toBe(0);
   });
 
+  describe("over and under filled marks", () => {
+    // a tile from (0, 0) to (10, 10), and a point of radius 3 px at (5, 5): pixel (50, 50)
+    const tile = (alpha: number, opacity = 1) => {
+      const l = layer("rect", [0, 0, 10, 10], KIND_RECT, 0);
+      l.spec.opacity = opacity;
+      l.set.colors[3] = alpha;
+      return l;
+    };
+    const point = () => layer("points", [5, 5, 5, 5], KIND_CAPSULE, 3);
+    const at = (layers: unknown[], px: number, py: number, skip?: Parameters<typeof pick>[6]) => pick({ layers } as unknown as Scene, 0, map, px, py, 10, skip);
+
+    it("a point is found on top of a tile, on it or 3 px from its edge", () => {
+      const [under, dot] = [tile(255), point()];
+      expect(at([under, dot], 52, 51)?.layer).toBe(dot);
+      expect(at([under, dot], 55.9, 50)?.layer).toBe(dot);
+      expect(at([under, dot], 56.1, 50)?.layer).toBe(under); // near it: the tile's value
+    });
+
+    it("and under one that it shows through, not under a solid one", () => {
+      const dot = point();
+      for (const clear of [tile(255, 0.25), tile(60)]) expect(at([dot, clear], 52, 51)?.layer).toBe(dot);
+      const cover = tile(255);
+      expect(at([dot, cover], 52, 51)?.layer).toBe(cover);
+      expect(at([dot, cover, tile(60)], 52, 51)?.layer).not.toBe(dot);
+    });
+
+    it("the topmost of two filled marks", () => {
+      const [a, b] = [tile(60), tile(60)];
+      expect(at([a, b], 20, 20)?.layer).toBe(b);
+    });
+
+    it("a line over a tile only where the pointer is on it", () => {
+      const line = layer("line", [4, 5, 6, 5], KIND_CAPSULE, 1);
+      const under = tile(255);
+      expect(at([under, line], 46, 53)?.layer).toBe(line);
+      expect(at([under, line], 46, 55)?.layer).toBe(under);
+      expect(at([line], 46, 55)?.layer).toBe(line); // with nothing under it: near is enough
+    });
+
+    it("a point the pointer is in, before a line passing closer by", () => {
+      const line = layer("line", [5.2, 4.9, 9, 4.9], KIND_CAPSULE, 1);
+      const dot = point();
+      expect(at([dot, line], 52, 51)?.layer).toBe(dot);
+      const through = layer("line", [5, 5, 9, 5], KIND_CAPSULE, 1); // its own point: the one on top
+      expect(at([dot, through], 51, 50)?.layer).toBe(through);
+      expect(at([through, dot], 51, 50)?.layer).toBe(dot);
+    });
+
+    it("passes over marks not shown", () => {
+      const [dot, other] = [point(), point()];
+      expect(at([dot, other], 50, 50, (l) => l === (other as unknown))?.layer).toBe(dot);
+      const cover = tile(255);
+      expect(at([dot, cover], 50, 50, (l) => l === (cover as unknown))?.layer).toBe(dot);
+    });
+  });
+
   it("follows a step line's levels and shows the point each starts at", () => {
     // step="post" through (0, 1), (1, 2), (3, 5): levels, risers and the last point
     const steps = layer("line", [0, 1, 1, 1, 1, 2, 3, 2, 1, 2, 1, 1, 3, 5, 3, 2, 3, 5, 3, 5], KIND_CAPSULE, 1);

@@ -311,31 +311,55 @@ export interface Hit {
   distance: number;
 }
 
-/** The instance of panel `p` nearest the pointer (px), within `radius` px. */
-export function pick(scene: Scene, p: number, map: PanelMap, px: number, py: number, radius: number): Hit | null {
-  let best: Hit | null = null;
+/** Within this of a point's or a line's edge (px), the pointer is on it. */
+const ON_MARK = 3;
+
+/** Whether nothing shows through an instance. */
+const solid = (layer: LayerData, i: number): boolean => (layer.spec.opacity ?? 1) * (layer.set.colors[i * 4 + 3] / 255) >= 0.99;
+
+/** Whether a mark starts or ends at a point's place. */
+function shared(a: Hit, point: Hit): boolean {
+  const c = a.layer.coords;
+  const q = point.layer.coords;
+  const at = (k: number): boolean => c[a.instance * 4 + k] === q[point.instance * 4] && c[a.instance * 4 + k + 1] === q[point.instance * 4 + 1];
+  return at(0) || at(2);
+}
+
+/** The mark at a pixel of a panel, or null: none within `radius` px. A point or a line the
+ * pointer is on comes before the bars, tiles, areas and bands it is in, over or under them,
+ * unless a solid one covers it; then the topmost of those; then the nearest mark. A point
+ * the pointer is in comes before a line passing by. `skip`: marks not shown. */
+export function pick(scene: Scene, p: number, map: PanelMap, px: number, py: number, radius: number, skip?: (layer: LayerData, i: number) => boolean): Hit | null {
+  let near: Hit | null = null; // of all
+  let on: Hit | null = null; // of the points and lines the pointer is on
+  let dot: Hit | null = null; // of the points it is in
+  let fill: Hit | null = null; // the topmost filled mark it is in
   for (let li = scene.layers.length - 1; li >= 0; li--) {
     const layer = scene.layers[li];
     if (layer.spec.context || layer.spec.pin) continue; // a rug: not hovered
     const c = layer.coords;
     const radii = layer.radii;
+    const filled = layer.kind === KIND_RECT || layer.kind === KIND_TRAP;
+    let covered = false;
     for (let i = layer.starts[p]; i < layer.starts[p + 1]; i++) {
-      const reach = radius + (radii ? radii[i] : layer.halfWidth);
+      const size = radii ? radii[i] : layer.halfWidth;
+      const reach = radius + size;
       if (!(reach >= 0)) continue; // a point without a size
       const ax = map.ox + c[i * 4] * map.sx;
       const ay = map.oy + c[i * 4 + 1] * map.sy;
       const bx = map.ox + c[i * 4 + 2] * map.sx;
       const by = map.oy + c[i * 4 + 3] * map.sy;
       let d: number;
+      let off = NaN; // from the mark's line, where that is not d
       if (layer.kind === KIND_TRAP && layer.set.base) {
         // inside the area: 0; else the nearer end of its top
         const sb = layer.set.base;
-        const off = map.oy + scene.baseY[p] * map.sy;
+        const zero = map.oy + scene.baseY[p] * map.sy;
         const lo = Math.min(ax, bx);
         const hi = Math.max(ax, bx);
         const t = hi > lo ? (px - ax) / (bx - ax) : 0;
         const top = ay + (by - ay) * t;
-        const bottom = off + (sb[i * 2] + (sb[i * 2 + 1] - sb[i * 2]) * t) * map.sy;
+        const bottom = zero + (sb[i * 2] + (sb[i * 2 + 1] - sb[i * 2]) * t) * map.sy;
         const inside = px >= lo && px <= hi && py >= Math.min(top, bottom) && py <= Math.max(top, bottom);
         d = inside ? 0 : Math.min(Math.hypot(px - ax, py - ay), Math.hypot(px - bx, py - by));
       } else if (layer.kind === KIND_RECT) {
@@ -350,14 +374,30 @@ export function pick(scene: Scene, p: number, map: PanelMap, px: number, py: num
       } else {
         // the nearest end of a segment: lines report their points
         const da = Math.hypot(px - ax, py - ay);
-        const db = Math.hypot(px - bx, py - by);
-        d = layer.spec.type === "line" ? Math.min(da, db) : da;
+        d = layer.spec.type === "line" ? Math.min(da, Math.hypot(px - bx, py - by)) : da;
+        const ll = (bx - ax) ** 2 + (by - ay) ** 2;
+        if (ll > 0 && d <= reach) {
+          const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (py - ay) * (by - ay)) / ll));
+          off = Math.hypot(px - (ax + t * (bx - ax)), py - (ay + t * (by - ay)));
+        }
       }
-      if (d <= reach && (!best || d < best.distance)) best = { layer, instance: i, distance: d };
+      if (!(d <= reach) || skip?.(layer, i)) continue;
+      const hit = { layer, instance: i, distance: d };
+      if (!near || d < near.distance) near = hit;
+      if (filled) {
+        if (d > 0) continue;
+        fill ??= hit;
+        covered ||= solid(layer, i);
+      } else if ((off >= 0 ? off : d) <= size + ON_MARK) {
+        if (!on || d < on.distance) on = hit;
+        if (layer.spec.type === "points" && d <= Math.min(size, radius) && (!dot || d < dot.distance)) dot = hit;
+      }
     }
-    if (best && best.distance === 0) break;
+    if (covered) break; // what is under it doesn't show
   }
-  return best;
+  // (a line whose own point it is: the one on top, for the values of all its series)
+  if (dot && on && !(on.distance === dot.distance && shared(on, dot))) on = dot;
+  return on ?? fill ?? near;
 }
 
 /** A hit's data point; ``y0`` (``x0``): a bar's or stacked area's base, its value from it. */

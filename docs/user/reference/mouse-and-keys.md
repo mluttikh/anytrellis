@@ -66,6 +66,9 @@ format says (`tooltip={"pop": ".3s"}`). The `tooltip=` columns come with the plo
 saved page shows them too, for up to 50,000 values a layer; past that, the notebook asks
 Python for them on hover.
 
+A point or a line in a band, or on a bar or a tile, is found when the pointer is on it;
+beside it, the tooltip is the band's, bar's or tile's. What a solid mark covers isn't found.
+
 Over lines coloured by a category column, the tooltip lists every series at the x nearest
 the pointer, from top to bottom. The series nearest the pointer is in bold, and each one
 gets a ring. Where a colour holds several lines (`group=` within a colour), the tooltip

@@ -73,6 +73,25 @@ def main(out: Path) -> None:
                      title="Fertility and life expectancy, 1955-2005")  # fmt: skip
     linked.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
     linked.save_html(out / "gap-link.html")
+    # points with filled marks over and under them (tooltip.mjs, fills)
+    quartet = load("anscombe")
+    fit = {"x": "x", "y": "y", "method": "linear", "fullrange": True, "color": "#d62728"}
+    spots = {"x": [1.3, 2.2, 3.4, 4.1, 5.3, 6.2], "y": [2.2, 5.1, 3.3, 6.2, 1.4, 4.3]}
+    squares = {"x": [i % 8 for i in range(64)], "y": [i // 8 for i in range(64)],
+               "z": [i % 8 + i // 8 for i in range(64)]}  # fmt: skip
+    for name, plot in {
+        "band-over": Trellis(quartet, wrap="dataset", panel_height=150)
+        .points(x="x", y="y", size=7).smooth(**fit),
+        "band-under": Trellis(quartet, wrap="dataset", panel_height=150)
+        .smooth(**fit).points(x="x", y="y", size=7),
+        "tiles-under": Trellis(squares).rect(x="x", y="y", color="z")
+        .points(x="x", y="y", data=spots, size=8, color="black"),
+        "tiles-over": Trellis(squares).points(x="x", y="y", data=spots, size=8)
+        .rect(x="x", y="y", color="z"),
+        "bars-under": Trellis(spots).bars(x="x", y="y", width=0.8, color="#bbb")
+        .points(x="x", y="y", data={"x": spots["x"], "y": [v / 2 for v in spots["y"]]}),
+    }.items():  # fmt: skip
+        plot.save_html(out / f"fills-{name}.html")
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160
