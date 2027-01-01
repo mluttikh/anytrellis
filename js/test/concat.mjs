@@ -246,6 +246,27 @@ const japan = await page.evaluate(() => window.anytrellisViews.slice(0, 2).map((
 check(japan[0] === 0 && japan[1] > 0, `a click on one only the second plot has selects there alone (${japan})`);
 await page.screenshot({ path: join(out, `concat-colors-${tag}.png`), fullPage: true });
 
+// an empty cell: the others where Python's image puts them, in their own rows and columns
+await page.goto(`file://${join(dir, "concat-blank.html")}${renderer ? `?renderer=${renderer}` : ""}`);
+await page.waitForFunction(() => document.querySelectorAll(".anytrellis-embed[data-state='ready']").length === 3);
+await page.waitForTimeout(300);
+const grid = JSON.parse(readFileSync(join(dir, "concat-blank.json"), "utf8"));
+const cells = await page.evaluate(() => {
+  const at = document.querySelector(".anytrellis-concat > div:last-child").getBoundingClientRect();
+  return window.anytrellisViews.map((v) => {
+    const e = v.stage.closest(".anytrellis-embed").getBoundingClientRect();
+    const r = v.views[0].rect;
+    const s = v.stage.getBoundingClientRect();
+    return { x: e.left - at.left, y: e.top - at.top, w: e.width, left: s.left + r.x, top: s.top + r.y, yr: v.spec.panels[0].y.join() };
+  });
+});
+const close = (a, b) => Math.abs(a - b) < 1;
+check(cells.every((c, i) => close(c.x, grid[i][0]) && close(c.w, grid[i][1])), `an empty cell: the plots where the image has them (${cells.map((c) => c.x.toFixed(0))})`);
+check(close(cells[0].y, 0) && cells[1].y > 100 && close(cells[1].y, cells[2].y), `the empty cell keeps its row (${cells.map((c) => c.y.toFixed(0))})`);
+check(close(cells[0].left, cells[1].left) && close(cells[1].top, cells[2].top), "panels line up past the empty cell");
+check(cells[1].yr === cells[2].yr && cells[0].yr !== cells[1].yr, "a row's range is its own plots'");
+await page.screenshot({ path: join(out, `concat-blank-${tag}.png`), fullPage: true });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);

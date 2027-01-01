@@ -152,6 +152,87 @@ def test_in_a_notebook_a_grid_of_the_plots_widgets(plots: tuple[Trellis, ...]) -
     )
 
 
+def test_none_is_an_empty_cell(plots: tuple[Trellis, ...]) -> None:
+    a, b, c = plots
+    grid = concat(a, None, b, c, cols=2, widths=[2, 1])
+    assert grid.plots == [a, b, c]
+    assert repr(grid) == "Concat(4 items in 2 columns, 1 empty)"
+    # where the same grid with a plot there puts them, each row as high as its plots
+    _, placed = _placed(grid._svg(824, "light"))
+    spare = Trellis(load("cars"), height=100).points(x="weight", y="mpg")
+    _, full = _placed(concat(a, spare, b, c, cols=2, widths=[2, 1])._svg(824, "light"))
+    del full[1]
+    at = [[_num(e, n) for n in ("x", "width")] for e in placed]
+    assert at == [[_num(e, n) for n in ("x", "width")] for e in full]
+    assert _num(placed[1], "y") == _num(placed[0], "height") + GAP
+    ids = re.findall(r' id="([^"]+)"', grid._svg(824, "light"))
+    assert len(ids) == len(set(ids))
+    # its panels line up with those in their own column and row
+    left, lower, right = _boxes(grid, 824)
+    assert left[0] == pytest.approx(lower[0], abs=0.01)
+    assert lower[1] == pytest.approx(right[1], abs=0.01)
+
+
+def test_an_empty_cell_everywhere_a_figure_is_shown(plots: tuple[Trellis, ...]) -> None:
+    a, b, c = plots
+    grid = concat(a, None, b, c, cols=2, legend="collect")
+    cells = [grid._places()[id(p)] for p in plots]
+    assert [(p["row"], p["col"], p["order"]) for p in cells if p] == [
+        (0, 0, 0),
+        (1, 0, 1),
+        (1, 1, 2),
+    ]
+    page = grid.to_html()
+    assert page.count("class='anytrellis-embed'") == 3
+    assert page.count("<div></div>") == 1
+    plain = concat(a, None, b, c, cols=2).widget
+    assert [w in (a.widget, b.widget, c.widget) for w in plain.children] == [
+        True,
+        False,
+        True,
+        True,
+    ]
+    marimo = pytest.importorskip("marimo")
+    assert isinstance(grid._display_(), marimo.Html)
+
+
+def test_empty_cells_at_the_ends_and_whole_columns(plots: tuple[Trellis, ...]) -> None:
+    a, b, _ = plots
+    _, placed = _placed(concat(None, a, None, widths=[1, 2, 1])._svg(848, "light"))
+    assert [(_num(e, "x"), _num(e, "width")) for e in placed] == [(200 + GAP, 400)]
+    _, placed = _placed(concat(a, None)._svg(824, "light"))
+    assert [_num(e, "width") for e in placed] == [400]
+    _, placed = _placed(concat(None, None, a, b, cols=2)._svg(824, "light"))
+    assert [_num(e, "y") for e in placed] == [GAP, GAP]  # a row without plots: no height
+    nested = concat(concat(None, a), b, cols=1)
+    assert len(_placed(nested._svg(824, "light"))[1]) == 2
+    # as last shown: a column without plots has its share of the width
+    a._view = {"width": 400}
+    assert concat(None, a, None, widths=[1, 2, 1])._width() == 800 + 2 * GAP
+    b._view = {"width": 400}
+    assert nested._width() == 824
+
+
+def test_empty_cells_share_nothing() -> None:
+    a, b, c = _sharing_plots()
+    grid = concat(a, None, b, c, cols=2, share_x="col", share_y="row")
+    assert grid._share_groups("y") == [[b, c]]
+    assert grid._share_groups("x") == [[a, b]]
+    grid._svg(824, "light")
+    assert _ranges(b, "y") == _ranges(c, "y") != _ranges(a, "y")
+
+
+def test_none_where_it_is_no_cell(plots: tuple[Trellis, ...]) -> None:
+    a = plots[0]
+    for make in (lambda: concat(None), lambda: concat(None, None, cols=1)):
+        with pytest.raises(ValueError, match="a plot or more"):
+            make()
+    for make in (lambda: a | None, lambda: None | a, lambda: a / None, lambda: (a | a) / None):  # ty: ignore
+        with pytest.raises(TypeError, match=r"None"):
+            make()
+    assert (a | concat(None, a)).items == [a, None, a]  # a plain row, added to
+
+
 def _boxes(fig: Concat, width: float) -> list[tuple[float, float, float, float]]:
     """Each plot's panels' box in the figure's image: left, top, right, bottom."""
     from anytrellis.figure import figure_box
@@ -161,6 +242,8 @@ def _boxes(fig: Concat, width: float) -> list[tuple[float, float, float, float]]
     aligned = fig._aligned(col_w)
     out = []
     for i, item in enumerate(fig.items):
+        if item is None:
+            continue
         assert isinstance(item, Trellis)
         c = i % fig.cols
         frame, height = aligned.get(i, (None, None))

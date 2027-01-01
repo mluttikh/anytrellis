@@ -297,6 +297,7 @@ c = Trellis(cars).box(x="origin", y="mpg")
 (a | b) / c  # a figure: a and b side by side, c under them
 figure = concat(a, b, c, cols=2, widths=[2, 1], title="Cars")  # a grid; a Concat
 figure.plots  # its plots, row by row
+concat(a, None, b, c, cols=2)  # None: an empty cell
 concat(a, b, align=False)  # panels not lined up: each plot as it is alone
 concat(a, b, legend="collect")  # one legend under the figure, its clicks in each plot
 concat(a, b, share_y=True)  # one y range for both ("row", "col": in each row, column)

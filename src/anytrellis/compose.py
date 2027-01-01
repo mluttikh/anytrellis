@@ -1,5 +1,6 @@
 """Different plots in one figure: ``a | b`` side by side, ``a / b`` one under the other,
-``concat(a, b, c, d, cols=2)`` a grid, nested as deep as you like.
+``concat(a, b, c, d, cols=2)`` a grid, nested as deep as you like; ``None`` in it is an empty
+cell.
 
 One layout everywhere, so the notebook, a saved page and an image agree: a grid of
 ``cols`` columns as wide as ``widths`` say (shares of the width left after the gaps),
@@ -296,7 +297,7 @@ class Concat:
 
     def __init__(
         self,
-        items: Sequence[Item],
+        items: Sequence[Item | None],
         *,
         cols: int | None = None,
         widths: Sequence[float] | None = None,
@@ -310,12 +311,13 @@ class Concat:
         from anytrellis.plot import Trellis
 
         items = list(items)
-        if not items:
+        if all(item is None for item in items):
             raise ValueError("concat() needs a plot or more")
         for item in items:
-            if not isinstance(item, Trellis | Concat):
+            if item is not None and not isinstance(item, Trellis | Concat):
                 raise TypeError(
-                    f"concat() takes Trellis plots and concat()s, got {type(item).__name__}"
+                    "concat() takes Trellis plots, concat()s and None (an empty cell), "
+                    f"got {type(item).__name__}"
                 )
         cols = len(items) if cols is None else cols
         if not (isinstance(cols, int) and cols >= 1):
@@ -334,8 +336,8 @@ class Concat:
             raise TypeError(f"align must be True or False, got {align!r}")
         if legend not in ("keep", "collect"):
             raise ValueError(f'legend must be "keep" or "collect", got {legend!r}')
-        self.items: list[Item] = items
-        """The plots (and figures) in it, row by row."""
+        self.items: list[Item | None] = items
+        """The plots (and figures) in it, row by row; None: an empty cell."""
         self.cols = cols
         """How many columns."""
         self.widths = widths
@@ -398,11 +400,15 @@ class Concat:
     def plots(self) -> list[Trellis]:
         """Every plot in it, nested figures' too, row by row."""
         out: list[Trellis] = []
-        for item in self.items:
+        for item in self._filled():
             out += item.plots if isinstance(item, Concat) else [item]
         return out
 
-    def _rows(self) -> list[list[Item]]:
+    def _filled(self) -> list[Item]:
+        """Its items without the empty cells."""
+        return [item for item in self.items if item is not None]
+
+    def _rows(self) -> list[list[Item | None]]:
         return [self.items[i : i + self.cols] for i in range(0, len(self.items), self.cols)]
 
     def _bare(self) -> bool:
@@ -436,6 +442,8 @@ class Concat:
                 if isinstance(item, Concat):
                     walk(item, collect)
                     continue
+                if item is None:
+                    continue
                 place = dict(fig._cell(i) or {})
                 if collect:
                     place["legend"] = collect
@@ -454,8 +462,9 @@ class Concat:
         plot in common are one."""
         lines: list[list[Trellis]] = []
 
-        def plots_of(items: Sequence[Item]) -> list[Trellis]:
-            return [p for it in items for p in (it.plots if isinstance(it, Concat) else [it])]
+        def plots_of(items: Sequence[Item | None]) -> list[Trellis]:
+            return [p for it in items if it is not None
+                    for p in (it.plots if isinstance(it, Concat) else [it])]  # fmt: skip
 
         def walk(fig: Concat) -> None:
             mode = getattr(fig, f"share_{axis}")
@@ -539,7 +548,8 @@ class Concat:
 
         collects = self._collects(collected)
         children = [item._box(collected or collects) if isinstance(item, Concat)
-                    else item.widget for item in self.items]  # fmt: skip
+                    else widgets.Box() if item is None else item.widget
+                    for item in self.items]  # fmt: skip
         grid = widgets.GridBox(children, layout=widgets.Layout(
             grid_template_columns=_columns(self.widths), grid_gap=f"{GAP}px",
             align_items="flex-start", width="100%"))  # fmt: skip
@@ -580,7 +590,8 @@ class Concat:
         rows = []
         for row in self._rows():
             shown = [item._stacks(collected or collects) if isinstance(item, Concat)
-                     else item._display_() for item in row]  # fmt: skip
+                     else mo.md("") if item is None else item._display_()
+                     for item in row]  # fmt: skip
             shown += [mo.md("") for _ in range(self.cols - len(row))]  # a short last row
             rows.append(mo.hstack(shown, widths=list(self.widths), gap=GAP / 16, align="start"))
         body = rows[0] if len(rows) == 1 else mo.vstack(rows, gap=GAP / 16)
@@ -608,6 +619,9 @@ class Concat:
         collects = self._collects(collected)
         cells = []
         for item in self.items:
+            if item is None:
+                cells.append("<div></div>")
+                continue
             if isinstance(item, Concat):
                 inner = item._embed_html(links, places, collected or collects)
             else:
@@ -662,19 +676,19 @@ class Concat:
         column (at least ``DEFAULT_WIDTH``)."""
         from anytrellis.figure import DEFAULT_WIDTH
 
-        known = [self._shown_width(item) for item in self.items]
-        shown = [w for w in known if w is not None]
-        if len(shown) == len(known):
-            cols = [max(shown[c :: self.cols]) for c in range(self.cols)]
-            # a column of a share `s` of the width less the gaps: the whole, from each
-            total = max(w * sum(self.widths) / s for w, s in zip(cols, self.widths, strict=True))
+        shown = {i: self._shown_width(item) for i, item in enumerate(self.items)
+                 if item is not None}  # fmt: skip
+        known = {i: w for i, w in shown.items() if w is not None}
+        if len(known) == len(shown):
+            # a column of a share `s` of the width less the gaps: the whole, from each plot
+            total = max(w * sum(self.widths) / self.widths[i % self.cols] for i, w in known.items())
             return total + GAP * (self.cols - 1)
         return max(DEFAULT_WIDTH, DEFAULT_WIDTH / 2 * self.cols + GAP * (self.cols - 1))
 
     @staticmethod
     def _shown_width(item: Item) -> float | None:
         if isinstance(item, Concat):
-            known = [Concat._shown_width(i) for i in item.items]
+            known = [Concat._shown_width(i) for i in item._filled()]
             return item._width() if all(w is not None for w in known) else None
         view = getattr(item, "_view", None) or {}
         width = view.get("width")
@@ -735,6 +749,8 @@ class Concat:
             aligned = self._aligned(col_w, legends)
             more = 1.0
             for i, item in enumerate(self.items):
+                if item is None:
+                    continue
                 w = col_w[i % self.cols]
                 if isinstance(item, Concat):
                     need = item._fitting(w, not legends)
@@ -785,6 +801,8 @@ class Concat:
             for c, item in enumerate(row):
                 key = f"{ids}p{n}-"
                 n += 1
+                if item is None:
+                    continue
                 w = col_w[c]
                 if isinstance(item, Concat):
                     parts, h = item._svg_parts(w, theme, key, not legends)
@@ -888,10 +906,12 @@ class Concat:
     def __repr__(self) -> str:
         shape = f"{self.cols} column{'s' if self.cols != 1 else ''}"
         title = f", title={self.title!r}" if self.title else ""
-        return f"Concat({len(self.items)} items in {shape}{title})"
+        blank = len(self.items) - len(self._filled())
+        empty = f", {blank} empty" if blank else ""
+        return f"Concat({len(self.items)} items in {shape}{empty}{title})"
 
 
-def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None = None,
+def concat(*plots: Item | None, cols: int | None = None, widths: Sequence[float] | None = None,
            title: str | None = None, align: bool = True, legend: str = "keep",
            share_x: bool | str = False, share_y: bool | str = False,
            share_color: bool | str = False) -> Concat:  # fmt: skip
@@ -903,12 +923,14 @@ def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None
 
     concat(scatter, counts)                       # side by side, as scatter | counts
     concat(a, b, c, d, cols=2)                    # a grid: two rows of two
+    concat(a, None, b, c, cols=2)                 # its top right cell empty
     concat(scatter, counts, widths=[2, 1], title="Cars")  # the first twice as wide
     concat(measured, modeled, share_color=True, legend="collect")  # one scale, one legend
     ```
 
     Args:
-        plots: The plots, and figures made by ``concat``, ``|`` or ``/``.
+        plots: The plots, and figures made by ``concat``, ``|`` or ``/``. ``None`` leaves
+            a cell empty; it counts for ``cols`` and ``widths`` as a plot does.
         cols: How many columns (default: every plot in one row; 1: one under another).
         widths: Each column's share of the width (default: equal).
         title: The figure's title, over its plots.
@@ -935,10 +957,19 @@ def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None
                   share_x=share_x, share_y=share_y, share_color=share_color)  # fmt: skip
 
 
+def _sides(a: Item, b: Item, sign: str) -> tuple[Item, Item]:
+    """Both sides of ``a | b`` or ``a / b``, neither of them None: there it is a function
+    that forgot to return its plot, rather than an empty cell."""
+    if a is None or b is None:
+        raise TypeError(f"a side of {sign} is None, not a plot; for an empty cell use "
+                        "concat(plot, None)")  # fmt: skip
+    return a, b
+
+
 def beside(left: Item, right: Item) -> Concat:
     """``left | right``: a row; a plain row on either side is added to, not nested."""
-    items: list[Item] = []
-    for side in (left, right):
+    items: list[Item | None] = []
+    for side in _sides(left, right, "|"):
         row = isinstance(side, Concat) and side._bare() and len(side._rows()) == 1
         items += side.items if row else [side]  # type: ignore[union-attr]
     return Concat(items)
@@ -946,8 +977,8 @@ def beside(left: Item, right: Item) -> Concat:
 
 def under(top: Item, bottom: Item) -> Concat:
     """``top / bottom``: a column; a plain column on either side is added to, not nested."""
-    items: list[Item] = []
-    for side in (top, bottom):
+    items: list[Item | None] = []
+    for side in _sides(top, bottom, "/"):
         column = isinstance(side, Concat) and side._bare() and side.cols == 1
         items += side.items if column else [side]  # type: ignore[union-attr]
     return Concat(items, cols=1)
