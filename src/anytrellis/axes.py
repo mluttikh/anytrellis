@@ -148,12 +148,30 @@ def check_ticks(axis: str, value: Any) -> list[Any] | dict[Any, str]:
             if not isinstance(label, str):
                 raise TypeError(f"axis({axis!r}, ticks={{...}}): {v!r}'s label is a string, "
                                 f"got {label!r}")  # fmt: skip
-        return dict(value)
-    listed = isinstance(value, Sequence | np.ndarray) or hasattr(value, "to_list")
-    if isinstance(value, str | bytes) or not listed:
+        return {_plain(v): label for v, label in value.items()}
+    if not _listed(value):
         raise TypeError(f"axis({axis!r}, ticks=...) is a list of values or a dict of values "
                         f"to labels, got {value!r}")  # fmt: skip
-    return list(value.to_list() if hasattr(value, "to_list") else value)
+    return _values(value)
+
+
+def _listed(value: Any) -> bool:
+    """Whether a value is a list, an array or a column (not a string)."""
+    listed = isinstance(value, Sequence | np.ndarray) or hasattr(value, "to_list")
+    return listed and not isinstance(value, str | bytes)
+
+
+def _values(value: Any) -> list[Any]:
+    """A list, an array or a column as a list of Python's own numbers."""
+    return [_plain(v) for v in (value.to_list() if hasattr(value, "to_list") else value)]
+
+
+def _plain(value: Any) -> Any:
+    """A NumPy number (of any width) or date as Python's own; other values as they are."""
+    if isinstance(value, np.datetime64):
+        return value.astype("datetime64[ms]").item()  # of ns, item() is a whole number
+    number = isinstance(value, np.integer | np.floating) and not isinstance(value, np.timedelta64)
+    return value.item() if number else value
 
 
 def _ms(value: Any) -> float:
@@ -196,7 +214,8 @@ def ticks_spec(axis: str, given: list[Any] | dict[Any, str], kind: str,
             for (_, label), u, x, a in zip(pairs, at, values, auto, strict=True)]  # fmt: skip
 
 
-def _axis_value(axis: str, value: Any, kind: str, levels: list[str] | None) -> float:
+def _axis_value(axis: str, value: Any, kind: str, levels: list[str] | None,
+                setting: str = "ticks") -> float:  # fmt: skip
     """A tick's value in axis units (a category: its index)."""
     if kind == "band":
         lookup = {v: i for i, v in enumerate(levels or [])}
@@ -209,7 +228,7 @@ def _axis_value(axis: str, value: Any, kind: str, levels: list[str] | None) -> f
     if kind == "time" and not isinstance(value, int | float):
         return float(np.datetime64(value, "ms").astype(np.int64))
     if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError(f"axis({axis!r}, ticks=...): the {axis} axis holds numbers, "
+        raise ValueError(f"axis({axis!r}, {setting}=...): the {axis} axis holds numbers, "
                          f"got {value!r}")  # fmt: skip
     return float(value)
 
@@ -317,30 +336,50 @@ def labels_spec(axis: str, kind: str, labels: str | None, angle: float | None,
     return out
 
 
-def check_minor(axis: str, value: Any) -> bool | int:
-    """``axis(minor=)``: True (as many as suit the step), False (none), or the parts each
-    step is cut into, 2 to 20."""
+def check_minor(axis: str, value: Any) -> bool | int | list[Any]:
+    """``axis(minor=)``: True (as many as suit the step), False (none), the parts each step
+    is cut into, 2 to 20, or the positions themselves."""
     if isinstance(value, bool):
         return value
+    if isinstance(value, Mapping):
+        raise TypeError(f"axis({axis!r}, minor={{...}}): minor ticks have no labels; give a list "
+                        "of positions, and those with labels as ticks={...}")  # fmt: skip
+    if _listed(value):
+        if isinstance(value, np.ndarray) and value.ndim != 1:
+            raise ValueError(f"axis({axis!r}, minor=...): a list of positions, got an array of "
+                             f"{value.ndim} dimensions")  # fmt: skip
+        positions = _values(value)
+        for v in positions:
+            if v is None or v != v or (isinstance(v, float) and math.isinf(v)):
+                raise ValueError(f"axis({axis!r}, minor=[...]): {v!r} is not a position")
+        return positions
     if not isinstance(value, int):
-        raise TypeError(f"axis({axis!r}, minor=...) is True, False or a number of parts, "
-                        f"got {value!r}")  # fmt: skip
+        raise TypeError(f"axis({axis!r}, minor=...) is True, False, a number of parts or a list "
+                        f"of positions, got {value!r}")  # fmt: skip
     if not 2 <= value <= 20:
         raise ValueError(f"axis({axis!r}, minor={value!r}): each step cut into 2 to 20 parts")
     return value
 
 
-def minor_spec(axis: str, kind: str, minor: bool | int | None) -> dict[str, Any]:
-    """``minor`` as the spec holds it, checked against what the axis holds."""
+def minor_spec(axis: str, kind: str, minor: bool | int | list[Any] | None,
+               origin: float = 0.0) -> dict[str, Any]:  # fmt: skip
+    """``minor`` as the spec holds it, checked against what the axis holds: positions in
+    axis units relative to ``origin``, in order, each once."""
     if minor is None:
         return {}
-    if minor is not False and kind in ("band", "sqrt", "symlog"):
-        what = "categories" if kind == "band" else f"a {kind} scale"
-        raise ValueError(f"axis({axis!r}, minor=...): the {axis} axis holds {what}; minor ticks "
-                         "are for number, time and log axes")  # fmt: skip
+    if minor is not False and kind == "band":
+        raise ValueError(f"axis({axis!r}, minor=...): the {axis} axis holds categories; minor "
+                         "ticks are for numbers and times")  # fmt: skip
+    if isinstance(minor, list):
+        at = {_axis_value(axis, v, kind, None, "minor") for v in minor}
+        return {"minor": [u - origin for u in sorted(at)]}
+    if minor is not False and kind in ("sqrt", "symlog"):
+        raise ValueError(f"axis({axis!r}, minor={minor!r}): a {kind} scale's steps don't cut "
+                         "evenly; give the positions, minor=[...]")  # fmt: skip
     if kind == "log" and not isinstance(minor, bool):
         raise ValueError(f"axis({axis!r}, minor={minor!r}): a log axis's minor ticks are 2 to 9 "
-                         "times each decade; give True or False")  # fmt: skip
+                         "times each decade; give True, False or the positions, "
+                         "minor=[...]")  # fmt: skip
     return {"minor": minor}
 
 

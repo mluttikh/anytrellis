@@ -92,6 +92,16 @@ def cases() -> list[dict[str, Any]]:
         origin = float(int(lo)) if kind == "time" else 0.0
         out.append({"kind": kind, "lo": lo - origin, "hi": hi - origin, "origin": origin,
                     "count": count, "pixels": pixels, **opts})  # fmt: skip
+    for n in range(150):  # minor ticks at positions given, many of them in one cluster
+        kind = ("number", "time", "log", "sqrt", "symlog")[n % 5]
+        lo, span = (rnd.uniform(-50, 50), 10 ** rnd.uniform(-1, 3)) if kind == "number" else \
+            (0.0, 10 ** rnd.uniform(5, 11)) if kind == "time" else \
+            (rnd.uniform(0, 2), rnd.uniform(0.5, 4))  # fmt: skip
+        at = [lo + span * rnd.uniform(-0.3, 1.3) for _ in range(rnd.choice([0, 3, 12, 40, 90]))]
+        at += [lo + span * (0.5 + rnd.uniform(0, 0.02)) for _ in range(n % 3 * 15)]
+        origin = 1.7e12 if kind == "time" else 0.0
+        out.append({"kind": kind, "lo": lo, "hi": lo + span, "origin": origin, "count": 4,
+                    "pixels": rnd.choice([90, 240, 700]), "minor": sorted(at)})  # fmt: skip
     for case in out:
         case["want"] = [list(t) for t in placed(case)]
         if "minor" in case:

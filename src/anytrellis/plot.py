@@ -481,7 +481,7 @@ class Trellis:
         self._ticks: dict[str, Any] = {}
         """An axis's ticks (``axis(ticks=)``), as given: values, or values to labels."""
         self._minor: dict[str, Any] = {}
-        """An axis's minor ticks (``axis(minor=)``): True, False or a number of parts."""
+        """An axis's minor ticks (``axis(minor=)``): True, False, a number of parts or positions."""
         self._panels: dict[str, Any] = {}
         """Which panels draw an axis (``axis(panels=)``)."""
         self._side: dict[str, Any] = {}
@@ -1983,8 +1983,8 @@ class Trellis:
         share: bool | str | None = None,
         spacing: float | str | None = None,
         every: float | str | dt.timedelta | None = None,
-        ticks: Sequence[Any] | Mapping[Any, str] | str | None = None,
-        minor: bool | int | str | None = None,
+        ticks: Sequence[Any] | np.ndarray | Mapping[Any, str] | str | None = None,
+        minor: bool | int | Sequence[Any] | np.ndarray | str | None = None,
         labels: str | None = None,
         angle: float | str | None = None,
         period: bool | str | None = None,
@@ -2074,7 +2074,11 @@ class Trellis:
                 cut into 5, 4, 5, 3, 4, 5; a week into days, a day into 6 hours, a year into
                 quarters), the parts each step is cut into (``4``: quarters), or ``False``.
                 None closer than 5 px. A log axis has its own (2 to 9 times each decade, as
-                its gridlines) unless ``False``; sqrt, symlog and category axes have none.
+                its gridlines) unless ``False``; sqrt and symlog axes have none of their own.
+                Or their positions, evenly spaced or not, as a list, an array or a column:
+                ``[0, 2.3, 5.1, 9.7]``, dates on a time axis. One on a tick isn't drawn
+                twice, and they don't widen the axis. Once they would cover over a fifth of
+                the axis none is drawn, until you zoom in. Not on a category axis.
             labels: How the labels are set: ``"auto"`` (side by side; categories too long
                 for that on two lines, else angled), ``"flat"`` (side by side, those that
                 don't fit left out), ``"wrap"`` (categories on two lines), ``"angle"``,
@@ -2402,7 +2406,7 @@ class Trellis:
             out["every"] = every_spec(axis, look["every"], kind)
         if "ticks" in look:
             out["ticks"] = ticks_spec(axis, look["ticks"], kind, levels, origin, format)
-        out.update(minor_spec(axis, kind, look.get("minor")))
+        out.update(minor_spec(axis, kind, look.get("minor"), origin))
         out.update(labels_spec(axis, kind, look.get("labels"), look.get("angle"),
                                look.get("period", False)))  # fmt: skip
         out.update(placement_spec(axis, self._panels.get(axis), self._side.get(axis)))
