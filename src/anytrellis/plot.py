@@ -57,7 +57,7 @@ from anytrellis.channels import (
 from anytrellis.code import Call, call_text, chained, literal, recorded, recorded_init
 from anytrellis.codec import Buffers
 from anytrellis.data import MEASURE, Table, number_label, repeated, stacked
-from anytrellis.describe import Axis, describe, facet_phrase
+from anytrellis.describe import Axis, describe, facet_phrase, valued
 from anytrellis.detail import (
     DENSE,
     START_WIDTH,
@@ -1316,8 +1316,9 @@ class Trellis:
         *,
         x: str,
         y: str,
+        z: str | None = None,
         color: str | None = None,
-        levels: int = 6,
+        levels: int | Sequence[float] | np.ndarray | None = None,
         bw_adjust: float = 1.0,
         gridsize: int = 100,
         fill: bool = False,
@@ -1326,45 +1327,94 @@ class Trellis:
         facet: FacetMode = "auto",
         name: str | None = None,
     ) -> Self:
-        """Density contours in each panel (and of each colour): lines where a Gaussian
-        kernel density estimate of x and y crosses levels that every panel shares, so
-        the panels compare. Where points overlap, it shows the shape of where they are.
+        """Contour lines in each panel (and of each colour), at levels that every panel
+        shares, so the panels compare: with ``z``, lines of equal value of a column on a
+        grid of x and y, as a map's height lines; without, lines of equal density of the
+        rows (a Gaussian kernel estimate), the shape of where points that overlap are.
 
         ```python
         Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm",
                                                  color="species")
         Trellis(penguins).contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
+        Trellis(heights).rect(x="x", y="y", color="height").contour(x="x", y="y", z="height")
+        Trellis(heights).contour(x="x", y="y", z="height", levels=[100, 150, 200])
         ```
 
         Args:
             data: The layer's table (default: the plot's).
             x: The x column (numbers or times).
             y: The y column (numbers or times).
-            color: A category column (contours of each) or one colour.
-            levels: How many levels: evenly spaced up to the highest density of any panel.
-            bw_adjust: The bandwidth, as a multiple of Scott's rule's (each way).
-            gridsize: Bins each way the rows are counted in before smoothing.
+            z: A number column: the lines of its values, one value at each x and y of a
+                grid. Places without a value (missing, or no row) are left open.
+            color: A category column (contours of each) or one colour. With ``z``, also
+                ``z``'s own column: each line in its level's colour. Lines of values are
+                in the text's colour by default.
+            levels: How many levels (default 6): evenly spaced up to the highest density
+                of any panel. With ``z``: about how many (default 10), at round values, as
+                ``colormap(scale="binned", bins=)`` has its steps; or the values, a list.
+            bw_adjust: The bandwidth, as a multiple of Scott's rule's (each way). Not
+                with ``z``, whose values are drawn as they are.
+            gridsize: Bins each way the rows are counted in before smoothing (not with
+                ``z``).
             fill: Fill the bands between the levels instead of drawing lines: coloured
                 by density on the plot's colour scale, or with ``color``, each group's
-                colour, fainter in the lower bands.
+                colour, fainter in the lower bands. Not with ``z``: draw ``rect`` under
+                the lines.
             width: Line width in CSS pixels.
             opacity: 0 to 1.
             facet: As for ``line``; ``"exclude"``: the other panels' contours, in grey.
             name: The layer's name.
 
         Each group's density covers a volume of 1, so a group of few rows has contours as
-        high as one of many. ``load="pages"``: the database counts the rows in the bins.
+        high as one of many. ``load="pages"``: the database counts the rows in the bins;
+        with ``z``, every panel's rows are read once.
+
+        Lines of values run straight between neighbouring places, where the value between
+        them, in proportion, is the level. They stand for no rows: a brush selects none.
         """
+        if z is not None:
+            return self._value_contour(
+                Layer("contour", name or self._name("contour"), data, x, y, color, (), facet,
+                      width=width, opacity=opacity, stat_args={"z": z, "levels": levels}),
+                smoothed=bw_adjust != 1.0 or gridsize != 100, fill=fill)  # fmt: skip
+        if levels is None:
+            levels = 6
         if not bw_adjust > 0:
             raise ValueError("bw_adjust must be positive")
         if isinstance(levels, bool) or not isinstance(levels, int) or levels < 1:
-            raise ValueError(f"levels must be a whole number, at least 1; got {levels!r}")
+            raise ValueError(f"levels must be a whole number, at least 1; got {levels!r} (a "
+                             "list of values is for contours of a column, z=)")  # fmt: skip
         if isinstance(gridsize, bool) or not isinstance(gridsize, int) or gridsize < 4:
             raise ValueError(f"gridsize must be a whole number, at least 4; got {gridsize!r}")
         args = {"levels": levels, "bw_adjust": bw_adjust, "gridsize": gridsize, "fill": bool(fill)}
         return self._add(Layer("contour", name or self._name("contour"), data, x, y, color, (),
                                facet, width=width, opacity=opacity,
                                stat_args=args))  # fmt: skip
+
+    def _value_contour(self, layer: Layer, smoothed: bool, fill: bool) -> Self:
+        """``contour(z=)``, checked."""
+        z, levels = layer.stat_args["z"], layer.stat_args["levels"]
+        if smoothed:
+            raise ValueError("contour(z=) draws the column's values as they are: bw_adjust= and "
+                             "gridsize= are for contours of a density, without z=")  # fmt: skip
+        if fill:
+            raise ValueError("contour(z=) draws lines, not filled bands. For colour between "
+                             f"them, draw the values first: .rect(x={layer.x!r}, y={layer.y!r}, "
+                             f"color={z!r}) with .colormap(scale='binned')")  # fmt: skip
+        if z in (layer.x, layer.y):
+            raise ValueError(f"contour(z={z!r}): z is a column of its own, not x or y")
+        if levels is not None and not isinstance(levels, int | np.integer):
+            try:
+                values = np.asarray(list(levels), dtype=np.float64)
+            except (TypeError, ValueError):
+                values = np.zeros(0)
+            if not len(values) or not np.isfinite(values).all():
+                raise ValueError("levels must be a whole number or a list of values (numbers); "
+                                 f"got {levels!r}")  # fmt: skip
+            layer.stat_args["levels"] = np.unique(values).tolist()
+        elif isinstance(levels, bool) or (levels is not None and levels < 1):
+            raise ValueError(f"levels must be at least 1, or a list of values; got {levels!r}")
+        return self._add(layer)
 
     @recorded
     def ecdf(
@@ -4372,7 +4422,7 @@ class Trellis:
             table = self._data if layer.data is None else Table(layer.data)
             if table is None:
                 raise ValueError(f"{layer.mark}() needs data: give the plot or the layer a table")
-            ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
+            ends = _stat_columns(layer)
             for name in [layer.x, layer.y, layer.x2, layer.y2, *layer.group, *layer.tooltip,
                          *ends]:  # fmt: skip
                 if name is not None:
@@ -4751,7 +4801,7 @@ class Trellis:
                 continue
             table = self._tables[id(layer)]
             tables.append(table)
-            ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
+            ends = _stat_columns(layer)
             table.want(layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text,
                        layer.shape, layer.size_by, layer.dash_by, layer.opacity_by,
                        layer.width_by, *layer.group, *layer.tooltip, *ends)  # fmt: skip
@@ -4937,6 +4987,11 @@ class Trellis:
                 value = "y" if d.user.mark in FROM_ZERO else None
             if value is not None and scales.get(value) in ("sqrt", "symlog"):
                 geom = _transformed(geom, value, scales[value])
+            more = None if d.part is None else d.part.extent
+            if more is not None:
+                for axis, lo, hi in (("x", more.x0, more.x1), ("y", more.y0, more.y1)):
+                    extents[axis].add(more.panel, lo)
+                    extents[axis].add(more.panel, hi)
             pin = pinned(layer)  # a rug's pixels from the edge: not the axis's
             if pin != "x":
                 extents["x"].add(geom.panel, geom.x0)
@@ -5720,9 +5775,22 @@ def _transformed(geom: Geometry, axis: str, scale: str) -> Geometry:
     )  # fmt: skip
 
 
+def _stat_columns(layer: Layer) -> list[str]:
+    """The columns a summary reads besides its channels': intervals given, a contour's z."""
+    args = layer.stat_args
+    z = args.get("z")
+    return [*args.get("x_columns", ()), *args.get("y_columns", ()), *([] if z is None else [z])]
+
+
+def _inked(layer: Layer) -> bool:
+    """A layer drawn in the theme's text colour unless given one: contour lines of values,
+    which read over a heat map as a map's do."""
+    return valued(layer) and layer.color is None and layer.facet != "exclude"
+
+
 def _layer_columns(layer: Layer) -> list[str | None]:
     """The columns a layer draws."""
-    ends = [*layer.stat_args.get("x_columns", ()), *layer.stat_args.get("y_columns", ())]
+    ends = _stat_columns(layer)
     return [layer.x, layer.y, layer.x2, layer.y2, layer.color, layer.text, layer.shape,
             layer.size_by, layer.dash_by, layer.opacity_by, layer.width_by, *layer.group,
             *layer.tooltip, *ends]  # fmt: skip
@@ -5876,7 +5944,7 @@ def _plain_indices(drawn: list[_Drawn]) -> dict[int, int]:
     for d in drawn:
         if last is not None and d.user is not last:
             plain += last.mark not in ("text", "rug") and last.color is None and \
-                last.facet != "exclude"  # fmt: skip
+                last.facet != "exclude" and not _inked(last)  # fmt: skip
         last = d.user if d.layer.mark != "rule" else last
         index = max(plain - 1, 0) if d.user.mark == "rug" else plain
         out.setdefault(id(d.layer), index)
@@ -6594,7 +6662,7 @@ def _layer_spec(
             color["codes"] = buffers.add(geom.codes, "uint16")
         if geom.values is not None and color["legend"] is not None:  # a range of it selects
             color["values"] = buffers.add(geom.values, "float64")
-    else:
+    elif not _inked(layer):  # (no colour: the theme's text colour)
         solid = layer.color if layer.color is not None else colors.default(layer, index)
         color["solid"] = list(rgba(solid))
     if geom.alphas is not None:  # an opacity column: each mark's, times its colour's alpha

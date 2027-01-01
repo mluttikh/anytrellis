@@ -21,6 +21,7 @@ redo well-known figures of both.
 | `geom_bar()`, `stat_summary(geom = "bar")` | `.bars(x=..., stat="count")`, `.bars(stat="mean")` |
 | `stat_ecdf()` | `.ecdf()` |
 | `geom_area()`, `geom_ribbon()`, `geom_tile()`, `geom_text()` | `.area()`, `.band()`, `.rect()`, `.text()` |
+| `geom_contour(aes(z = height))`, `geom_density_2d()` | `.contour(z="height")`, `.contour()` |
 | `geom_hline()`, `geom_vline()` | `.rule(y=...)`, `.rule(x=...)` |
 | `ggrepel::geom_text_repel()` | `.text(..., repel=True)` |
 | `directlabels::geom_dl(method = "last.points")`, `ggrepel` at the lines' ends | `.line(..., label="end")` |

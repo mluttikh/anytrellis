@@ -51,6 +51,58 @@ print(plot.embed_html())  # markdown-exec: hide
 `width=` and `height=` shrink the tiles (as a share of the step). With `x2=` and `y2=`, a
 rect goes from (x, y) to (x2, y2) instead: periods, ranges, regions.
 
+## Contour lines
+
+`contour(z=)` draws lines of equal value, as a map draws height: where a column measured on
+a grid of x and y is 30, 40, 50. Over a heatmap they give the colours values to read, and
+the shape of the surface:
+
+```python exec="on" source="above" session="more" html="true"
+import numpy as np
+
+gx, gy = np.meshgrid(np.linspace(0, 30, 61), np.linspace(0, 20, 41), indexing="ij")
+x, y = gx.ravel(), gy.ravel()
+
+def plate(minutes):  # a plate heated at two points, as the heat spreads (simulated)
+    size = 6 + 2.4 * minutes
+    near = lambda a, b: 6 / size * np.exp(-((x - a) ** 2 + (y - b) ** 2) / size)
+    return pl.DataFrame({"x": x, "y": y, "minutes": minutes,
+                         "temperature": 20 + 75 * near(9, 8) + 60 * near(20, 13)})
+
+heat = pl.concat([plate(m) for m in (1, 4, 16)])
+plot = Trellis(heat, wrap="minutes", cols=3, aspect="equal", strip_label="{minutes} min",
+               title="A plate heated at two points (simulated)")
+plot.rect(x="x", y="y", color="temperature", opacity=0.6)
+plot.contour(x="x", y="y", z="temperature")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+Hover a line for its value. Every panel has the same levels, so a line means the same
+everywhere.
+
+| Argument | Sets |
+| --- | --- |
+| `levels=10` | about how many levels, at round values; or the values, a list: `[25, 50]` |
+| `color=` | by default the text's colour, light or dark as the page; the `z` column itself colours each line by its level; a category column draws a set of lines for each |
+| `width=1`, `opacity=1` | as for `line()` |
+
+With `colormap(scale="binned", bins=10)` and `levels=10`, the lines are where the heatmap's
+colours change. (A colour scale with a `midpoint=` or `limits=` has steps of its own: give
+those as a list.)
+
+The values must be on a grid: each x with each y, one value a place. The steps needn't be
+even. Where a value is missing, the lines stop rather than guess, so a round plate or a
+coast keeps its shape. Scattered points need interpolating onto a grid first (for example
+with SciPy's `griddata`). Several values at one place need their mean, a facet or a
+category `color=` to tell them apart.
+
+The lines stand for no rows, so a brush selects none. With `load="pages"`, every panel's
+grid is read at once, as the levels come from them all.
+
+Without `z=`, `contour()` draws where the *rows* are thickest: see
+[Show distributions](distributions.md#two-columns-at-once).
+
 ## Segments
 
 `segments()` draws a line from (x, y) to (x2, y2) for each row: a change, a link, a move.

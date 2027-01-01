@@ -44,6 +44,7 @@ from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
 from anytrellis.pages import page_list, pins_of
 from anytrellis.selection import boxes_meet_polygon, ends_before, in_polygon, legend_range
+from anytrellis.styling import rgba
 from anytrellis.theme import CONTEXTS, NARROW, PRESETS
 from anytrellis.transforms import TRANSFORMS, forward, inverse
 
@@ -1520,7 +1521,10 @@ class _Texts:
     colors: np.ndarray | None
 
 
-def _scene(spec: dict[str, Any], buffers: Buffers) -> tuple[list[_Marks], list[_Texts]]:
+def _scene(spec: dict[str, Any], buffers: Buffers,
+           ink: str = THEMES["light"]["text"]) -> tuple[list[_Marks], list[_Texts]]:  # fmt: skip
+    """The marks and texts of a spec's layers; ``ink``: the theme's text colour, of a layer
+    that has none (contour lines of values; scene.ts: ``inkLines``)."""
     marks: list[_Marks] = []
     texts: list[_Texts] = []
     for index, lr in enumerate(spec["layers"]):
@@ -1540,7 +1544,7 @@ def _scene(spec: dict[str, Any], buffers: Buffers) -> tuple[list[_Marks], list[_
         if color["rgba"] is not None:
             colors = _array(buffers, color["rgba"]).reshape(n, 4)
         else:
-            colors = np.tile(np.array(color["solid"] or [76, 86, 106, 255], np.uint8), (n, 1))
+            colors = np.tile(np.array(color["solid"] or rgba(ink), np.uint8), (n, 1))
         if color.get("alphas") is not None:  # an opacity column's (scene.ts, alike)
             colors = colors.copy()
             alphas = _array(buffers, color["alphas"]).astype(np.uint32)
@@ -3191,7 +3195,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
     svg.open(f'transform="translate(0 {_n(plot_top)})"' if plot_top else 'class="plot"')
 
     views = _views(spec, lay, shown)
-    marks, texts = _scene(spec, buffers)
+    marks, texts = _scene(spec, buffers, th["text"])
     _swarm_marks(spec, lay, marks)
     base_x = np.array([p["x"][0] for p in spec["panels"]], dtype=np.float64)
     base_y = np.array([p["y"][0] for p in spec["panels"]], dtype=np.float64)

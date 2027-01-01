@@ -148,6 +148,37 @@ check(!overRug.some((l) => l === rugX || l === rugY), "a rug is not hovered");
 const rugSvg = await exportSvg("contours");
 check((rugSvg.match(/<path/g) ?? []).length > 10, "the exported SVG draws contours and rugs");
 
+// ---- contours of a column's values ---------------------------------------------------------
+await open("valuecontours.html");
+/** The first panel's line at height 50, where it meets y = 0: on the stage, and its colours
+ * in the scene, the theme and the pixels drawn there. */
+const valued = () => page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const w = v.views[0];
+  const r = v.stage.getBoundingClientRect();
+  return { x: r.left + w.map.ox + (15 + Math.sqrt(50)) * w.map.sx, y: r.top + w.map.oy, ink: [...v.scene.layers[0].set.colors.slice(0, 4)], theme: v.theme.text, count: v.scene.layers[0].spec.count };
+});
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const light = await valued();
+check(light.count > 50 && light.ink.slice(0, 3).join() === rgb(light.theme).join(), `lines of values in the theme's text colour (${light.ink})`);
+await page.mouse.move(light.x, light.y - 1);
+await page.waitForTimeout(120);
+const at50 = await tip();
+check(at50.shown && at50.rows.some(([k, v]) => k === "height" && v === "50"), `hovering a line tells its value (${JSON.stringify(at50.rows)})`);
+await page.mouse.move(5, 5);
+await page.screenshot({ path: join(out, `marks-values-${tag}.png`) });
+// another theme: drawn again in its text colour, faded by a selection too
+await page.evaluate(() => window.anytrellisViews[0].setSelection({ x: [0, 1], y: null, panel: null, legend: null }));
+await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+await page.waitForTimeout(200);
+const dark = await valued();
+check(dark.theme !== light.theme && dark.ink.slice(0, 3).join() === rgb(dark.theme).join(), `in a dark page, its text colour (${dark.ink})`);
+const faded = await page.evaluate(() => [...window.anytrellisViews[0].selectionSets[0].dim.colors.slice(0, 3)]);
+check(faded.join() === dark.ink.slice(0, 3).join(), "what is faded follows");
+await page.screenshot({ path: join(out, `marks-values-dark-${tag}.png`) });
+const valueSvg = await exportSvg("valuecontours");
+check(valueSvg.includes(dark.theme) || valueSvg.includes(`rgb(${dark.ink.slice(0, 3).join(",")}`), "the exported SVG too");
+
 // ---- filled contours -----------------------------------------------------------------------
 await open("filled.html");
 // the first panel's largest piece (a run of whole cells of one band): its middle

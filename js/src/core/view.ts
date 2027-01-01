@@ -29,7 +29,7 @@
 // 2D context: a canvas at PNG_SCALE for a PNG, or SvgContext for an SVG. It is copied, or
 // downloaded, or (in a notebook) saved by Python next to the notebook.
 
-import { type FrontState, type PanelView, type Theme, drawBack, drawFront, readTheme } from "./drawing";
+import { type FrontState, type PanelView, type Theme, drawBack, drawFront, readTheme, rgbBytes } from "./drawing";
 import { canCopyImages, canCopySvg, canDownload, copyPng, copySvg, download, fileName, NO_DOWNLOADS, PNG_SCALE, pageMeasure, paintHtml, SvgContext, svgMessage } from "./export";
 import { SWARM_REACH, arrowHeads, dashPieces, swarm } from "./channels";
 import { LegendMember, type LegendPlot } from "./figurelegend";
@@ -51,7 +51,7 @@ import { type Brush, type Highlight, type LegendChoice, type Selection, filled, 
 import { CANVAS_MOST, fitDpr, KIND_RECT } from "./renderers/renderer";
 
 export type { Highlight } from "./selection";
-import { type Hit, type HitPoint, type LayerData, type PanelMap, type Scene, barsAlongY, buildScene, bufferIds, hitPoint, layerMap, panelMap, pick, xUnits, yExtent, yUnits } from "./scene";
+import { type Hit, type HitPoint, type LayerData, type PanelMap, type Scene, barsAlongY, buildScene, bufferIds, hitPoint, inkLines, layerMap, panelMap, pick, xUnits, yExtent, yUnits } from "./scene";
 import { formatHeight, formatValue } from "./ticks";
 import { type Stop, nextStop, stopsOf } from "./stops";
 import { type DataSource, type LegendSpec, type MarkLayerSpec, type Paging, type RendererPreference, type SavedView, type TableView, type TrellisSpec, type Zoom, isMark } from "./types";
@@ -1856,6 +1856,13 @@ export class TrellisView {
       this.fitGroups();
     }
     this.tellZooms();
+    if (inkLines(this.scene, this.theme.text, () => rgbBytes(this.theme.text))) {
+      // the theme's text colour, or another than it was: what was made from it again
+      this.renderer?.retain(new Set(this.scene.layers.map((l) => l.set.key)));
+      this.selectionSets = [];
+      this.isolatedSets = [];
+      this.needSelect = true;
+    }
     this.settleSelection();
     // the panels on their way to their places: drawn where they are now, a frame at a time
     let lay = this.lay;

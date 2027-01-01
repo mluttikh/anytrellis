@@ -84,6 +84,7 @@ Each mark is a method that adds a layer; layers draw in the order they were adde
 | `rug(x=, y=, color, length=8)` | a tick at the panel's edge per value, beside a summary |
 | `hexbin(x, y, bins=30, stat="count"\|"percent")` | rows counted in hexagons, coloured by count |
 | `contour(x, y, color, levels=6, bw_adjust=1)` | the lines of a 2-D density per panel and colour |
+| `contour(x, y, z, levels=10 \| [...])` | lines of equal value of a column on a grid, at round levels all panels share |
 | `smooth(x, y, color, method="loess"\|"linear", se=True)` | a fitted line per panel and colour, with a confidence band |
 | `horizon(x, y, bands=3, origin=0, step=None)` | a horizon chart per panel: a series in bands, for many series in little height |
 

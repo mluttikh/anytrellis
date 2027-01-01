@@ -68,6 +68,22 @@ function systemColor(el: HTMLElement, value: string): string {
   return resolved || value;
 }
 
+/** A colour's red, green and blue, as the browser draws it (any CSS colour). */
+export function rgbBytes(color: string): [number, number, number] {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.fillStyle = color;
+  const hex = /^#([0-9a-f]{6})$/i.exec(String(ctx.fillStyle)); // (how a canvas writes most)
+  if (hex) {
+    const n = parseInt(hex[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255];
+  }
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return [r, g, b];
+}
+
 /** A view's x ticks. Categories: as many as their labels fit side by side (estimated: ~0.6
  * em per character), every one on two lines, or at 45 degrees as many as are a line apart. */
 export function xTicks(spec: TrellisSpec, v: PanelView, mode: XLabels = "flat", fs = 12): Tick[] {

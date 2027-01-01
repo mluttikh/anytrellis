@@ -197,6 +197,15 @@ def _nice_step(span: float, count: float) -> float:
     return rounded(float((1 if f < 1.5 else 2 if f < 3.5 else 5 if f < 7.5 else 10) * power))
 
 
+def round_steps(lo: float, hi: float, count: int, zero: float = 0.0) -> np.ndarray:
+    """The edges of about ``count`` steps of round width around ``lo`` to ``hi``, at
+    multiples of it from ``zero``: a binned colour scale's, and contour levels."""
+    step = _nice_step(hi - lo, count) if hi > lo else 1.0
+    first = np.floor((lo - zero) / step + 1e-9)
+    last = np.ceil((hi - zero) / step - 1e-9)
+    return steps_from(zero, step, int(first), int(max(last, first + 1)))
+
+
 @dataclass(frozen=True)
 class NumberScale:
     """How a number colour column takes its colours (``Trellis.colormap``).
@@ -280,11 +289,7 @@ class NumberScale:
         if self.scale == "binned":
             if not hi > lo and self.center is None:
                 return [lo, lo + 1.0]
-            step = _nice_step(hi - lo, self.bins) if hi > lo else 1.0
-            zero = self.center or 0.0
-            first = np.floor((lo - zero) / step + 1e-9)
-            last = np.ceil((hi - zero) / step - 1e-9)
-            return steps_from(zero, step, int(first), int(max(last, first + 1))).tolist()
+            return round_steps(lo, hi, self.bins, self.center or 0.0).tolist()
         if self.scale == "quantile":
             finite = np.asarray(values if values is not None else [], dtype=np.float64)
             finite = finite[np.isfinite(finite)]

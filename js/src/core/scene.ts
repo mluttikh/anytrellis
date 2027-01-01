@@ -35,6 +35,8 @@ export interface LayerData {
   dash: { patterns: number[][]; codes: Uint8Array | null } | null;
   /** A line labelled at its ends: each instance's series. */
   endSeries: Uint16Array | null;
+  /** Drawn in the theme's text colour: the one it has now ("": none yet). */
+  ink?: string;
 }
 
 /** A text layer: its labels decoded, at points (axis units, relative to the origins). */
@@ -102,6 +104,23 @@ function view(source: DataSource, ref: BufferRef): ArrayBufferView {
   }
 }
 
+/** Layers without a colour (contour lines of values) in the theme's text colour, `ink`, as
+ * `rgb` bytes: whether any changed. A new set under a key of its own: what is made from the
+ * old one (faded, cut) is made again. */
+export function inkLines(scene: Scene, ink: string, rgb: () => [number, number, number]): boolean {
+  const plain = scene.layers.filter((l) => !l.spec.color.rgba && !l.spec.color.solid && l.ink !== ink);
+  if (!plain.length) return false;
+  const [r, g, b] = rgb();
+  for (const l of plain) {
+    const colors = new Uint8Array(l.set.count * 4);
+    for (let i = 0; i < l.set.count; i++) colors.set([r, g, b, 255], i * 4);
+    const key = l.ink === undefined ? l.set.key : l.set.key.slice(0, l.set.key.lastIndexOf("|"));
+    l.set = { ...l.set, key: `${key}|${ink}`, version: nextVersion++, colors };
+    l.ink = ink;
+  }
+  return true;
+}
+
 /** The scene of a spec; `previous`: a scene of the same spec with other layers in detail,
  * whose layers that did not change are kept as they are. */
 export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Scene | null): Scene {
@@ -139,7 +158,7 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
     if (l.color.rgba) colors = view(source, l.color.rgba) as Uint8Array;
     else {
       colors = new Uint8Array(n * 4);
-      const [r, g, b, a] = l.color.solid ?? [76, 86, 106, 255];
+      const [r, g, b, a] = l.color.solid ?? [76, 86, 106, 255]; // (none: inkLines)
       for (let i = 0; i < n; i++) colors.set([r, g, b, a], i * 4);
     }
     if (l.color.alphas) {

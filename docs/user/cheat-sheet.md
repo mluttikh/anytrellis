@@ -188,6 +188,7 @@ Trellis(penguins, wrap="island").density(x="body_mass_g").rug(x="body_mass_g")  
 Trellis(gapminder, wrap="region").hexbin(x="fertility", y="life_expect", bins=20)
 Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm", levels=5)
 Trellis(penguins, wrap="island").contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
+# lines of a column's values on a grid (every x with every y): .contour(x=, y=, z="height")
 ```
 
 See [Show distributions](how-to/distributions.md) and [Fit a smooth line](how-to/smooth.md).
