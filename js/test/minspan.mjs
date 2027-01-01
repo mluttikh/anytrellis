@@ -1,5 +1,5 @@
-// axis(min_span=): a panel of noise keeps the least width while y is fitted to the data in
-// view, and may be zoomed closer:
+// axis(min_span=, midpoint=): a panel of noise keeps the least width while y is fitted to the data in
+// view, and may be zoomed closer; a midpoint stays in the middle while fitted:
 //   node test/minspan.mjs <pages dir> [screenshot dir] [webgpu|webgl2|canvas2d]
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -53,6 +53,21 @@ await page.keyboard.up("Shift");
 await page.waitForTimeout(150);
 s = await state();
 check(!s.fit && s.y[0] < 0.019, "zooming y by hand goes closer");
+
+await page.goto(`file://${join(dir, "midpoint.html")}${renderer ? `?renderer=${renderer}` : ""}`);
+await page.waitForSelector(".anytrellis-embed[data-state='ready']");
+await page.waitForTimeout(200);
+const ends = () => page.evaluate(() => window.anytrellisViews[0].views.map((w) => [...w.y]));
+const centred = (ys) => ys.every(([a, b]) => near(a, -b));
+const wide = await ends();
+check(centred(wide), "a midpoint is in the middle at the start");
+await page.screenshot({ path: join(out, "midpoint.png") });
+await page.mouse.click(...at);
+await page.keyboard.press("y");
+await page.mouse.wheel(0, -400);
+await page.waitForTimeout(150);
+const close = await ends();
+check(centred(close) && close[0][1] < wide[0][1], "and while y is fitted to the data in view");
 check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
 await browser.close();
 process.exit(failures.length ? 1 : 0);

@@ -1,5 +1,5 @@
 // The range an axis takes when fitted to its data in view: padded, and at least as wide as
-// `axis(min_span=)` (scales.py: _padded, for the ranges a plot starts with).
+// `axis(min_span=)`, with `axis(midpoint=)` in its middle (scales.py: _padded, for the ranges a plot starts with).
 
 /** The room past the data at each end, a share of its range. */
 const FIT_PAD = 0.04;
@@ -12,8 +12,13 @@ export interface Extent {
   baseHi: boolean;
 }
 
-export function fitted(e: Extent, minSpan = 0): [number, number] {
+export function fitted(e: Extent, minSpan = 0, midpoint?: number): [number, number] {
   const { lo, hi } = e;
+  if (midpoint !== undefined) {
+    const reach = Math.max(Math.abs(lo - midpoint), Math.abs(hi - midpoint));
+    const half = Math.max(reach * (1 + 2 * FIT_PAD), minSpan / 2) || Math.abs(midpoint) * 0.05 || 1;
+    return [midpoint - half, midpoint + half];
+  }
   const span = hi - lo;
   const a = e.baseLo ? lo : lo - FIT_PAD * span;
   const b = e.baseHi ? hi : hi + FIT_PAD * span;

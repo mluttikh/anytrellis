@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
+import math
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -111,6 +112,33 @@ def min_span_units(axis: str, value: Any, kind: str) -> float:
     }.get(kind, ("categories", "min_span='auto': they have no width"))
     raise ValueError(f"axis({axis!r}, min_span={value!r}): the {axis} axis holds {holds}; "
                      f"give {give}")  # fmt: skip
+
+
+def check_midpoint(axis: str, value: Any) -> Any:
+    """``axis(midpoint=)``: a value of the axis (a number, a date or datetime, or its text)."""
+    if isinstance(value, bool):
+        raise TypeError(f"axis({axis!r}, midpoint=...) is the value in the middle, such as "
+                        f"midpoint=0; got {value!r}")  # fmt: skip
+    if isinstance(value, int | float):
+        if not math.isfinite(value):
+            raise ValueError(f"axis({axis!r}, midpoint={value!r}): the midpoint is a finite value")
+    elif not isinstance(value, str | dt.date | np.datetime64):
+        raise TypeError(f"axis({axis!r}, midpoint=...) is a number, or a time axis's date or "
+                        f"datetime; got {value!r}")  # fmt: skip
+    return value
+
+
+def check_midpoint_kind(axis: str, value: Any, kind: str) -> None:
+    """Whether a midpoint suits the axis as its data make it."""
+    timed = not isinstance(value, int | float)
+    if kind == "band":
+        raise ValueError(f"axis({axis!r}, midpoint={value!r}): the {axis} axis holds "
+                         "categories, which have no middle value; take it away with "
+                         "midpoint='auto'")  # fmt: skip
+    if timed != (kind == "time"):
+        holds, give = ("times", "a date or datetime") if kind == "time" else ("numbers", "a number")
+        raise ValueError(f"axis({axis!r}, midpoint={value!r}): the {axis} axis holds {holds}; "
+                         f"give {give}")  # fmt: skip
 
 
 def check_ticks(axis: str, value: Any) -> list[Any] | dict[Any, str]:

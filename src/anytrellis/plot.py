@@ -28,6 +28,8 @@ from anytrellis.axes import (
     check_angle,
     check_every,
     check_labels,
+    check_midpoint,
+    check_midpoint_kind,
     check_min_span,
     check_minor,
     check_panels,
@@ -470,6 +472,7 @@ class Trellis:
         """The px between an axis's ticks (``axis(spacing=)``); absent: 80 along x, 36 y."""
         self._every: dict[str, Any] = {}
         self._min_span: dict[str, Any] = {}
+        self._midpoint: dict[str, Any] = {}
         """An axis's step (``axis(every=)``), as given."""
         self._ticks: dict[str, Any] = {}
         """An axis's ticks (``axis(ticks=)``), as given: values, or values to labels."""
@@ -1898,6 +1901,7 @@ class Trellis:
         *,
         limits: tuple[Any, Any] | str | None = None,
         min_span: float | str | dt.timedelta | None = None,
+        midpoint: Any = None,
         scale: str | Sequence[str] | None = None,
         format: str | None = None,
         share: bool | str | None = None,
@@ -1922,6 +1926,7 @@ class Trellis:
         ```python
         t.axis("y", limits=(0, None))          # y from 0, its top the data's
         t.axis("y", min_span=0.02)             # each panel's y at least 0.02 wide
+        t.axis("y", midpoint=0)                # 0 in the middle of each y range
         t.axis("y", scale="log", format=".2s") # log10, labels 1k, 10k, 100k
         t.axis("x", format="%b %Y")            # Mar 2026
         t.axis("y", share="row")               # each row of panels its own y
@@ -1949,6 +1954,13 @@ class Trellis:
                 data's centre, a wider one left alone; an end at a bar's base or given by
                 ``limits`` stays. It holds while y is fitted to the data in view; zooming in
                 goes closer. Not on a log, sqrt, symlog or category axis.
+            midpoint: The value in the middle of each range, which then reaches as far to
+                both sides as its data do to one: ``0`` for coefficients, differences and
+                errors, ``1`` on a log axis for ratios, a date on a time axis. Each group of
+                panels that shares the axis has its own range, also when ``share`` changes.
+                One end given by ``limits`` is mirrored; both given decide. It holds while
+                y is fitted to the data in view, not as you zoom and pan. Not on a sqrt or
+                category axis.
             scale: ``"linear"``; ``"log"`` (log10: values of 0 or less are left out; a
                 histogram's bins and a density are computed on the log scale); ``"sqrt"``
                 (the square root: sizes, counts; values of 0 and up); ``"symlog"``
@@ -2018,8 +2030,8 @@ class Trellis:
             raise ValueError(f'axis must be "x", "y" or "both", got {axis!r}')
         before = self._axis_state()
         try:
-            self._set_axis(axis, limits, min_span, scale, format, share, spacing, every,
-                           ticks, minor, labels, angle, period, panels, side, title, show,
+            self._set_axis(axis, limits, min_span, midpoint, scale, format, share, spacing,
+                           every, ticks, minor, labels, angle, period, panels, side, title, show,
                            reset)  # fmt: skip
         except Exception:
             self._axis_restore(before)  # all or nothing
@@ -2036,12 +2048,13 @@ class Trellis:
             d.update(saved)
 
     def _axis_settings(self) -> list[dict[str, Any]]:
-        return [self._limits, self._min_span, self._scales, self._reverse, self._formats,
-                self._share, self._spacing, self._every, self._ticks, self._minor, self._labels,
-                self._angle, self._period, self._panels, self._side, self._titles,
-                self._shown]  # fmt: skip
+        return [self._limits, self._min_span, self._midpoint, self._scales, self._reverse,
+                self._formats, self._share, self._spacing, self._every, self._ticks,
+                self._minor, self._labels, self._angle, self._period, self._panels,
+                self._side, self._titles, self._shown]  # fmt: skip
 
-    def _set_axis(self, axis: str, limits: Any, min_span: Any, scale: Any, format: Any, share: Any,
+    def _set_axis(self, axis: str, limits: Any, min_span: Any, midpoint: Any,
+                  scale: Any, format: Any, share: Any,
                   spacing: Any, every: Any, ticks: Any, minor: Any, labels: Any, angle: Any,
                   period: Any, panels: Any, side: Any, title: Any, show: Any,
                   reset: bool) -> None:  # fmt: skip
@@ -2062,6 +2075,7 @@ class Trellis:
                 (self._spacing, spacing, check_spacing),
                 (self._every, every, check_every),
                 (self._min_span, min_span, check_min_span),
+                (self._midpoint, midpoint, check_midpoint),
                 (self._ticks, ticks, check_ticks),
                 (self._minor, minor, check_minor),
                 (self._labels, labels, check_labels),
@@ -2085,6 +2099,7 @@ class Trellis:
                                  f"at each place of a {self._scales[name]} axis; set the range "
                                  "with limits=(low, high), or take it away with "
                                  "min_span='auto'")  # fmt: skip
+            self._check_midpoint(name)
             placement_spec(name, self._panels.get(name), self._side.get(name))  # refused here
             if title is not None:
                 if not isinstance(title, str):
@@ -2094,6 +2109,19 @@ class Trellis:
                 if not isinstance(show, bool):
                     raise TypeError(f"axis(show=...) is True or False, got {show!r}")
                 self._shown[name] = show
+
+    def _check_midpoint(self, axis: str) -> None:
+        """Whether the axis's midpoint can be its middle, with its scale and limits."""
+        if axis not in self._midpoint:
+            return
+        value, scale = self._midpoint[axis], self._scales[axis]
+        if scale == "sqrt":
+            raise ValueError(f"axis({axis!r}, midpoint=...): a sqrt axis has nothing below 0, so "
+                             "a range can't reach as far to both sides of a value; use "
+                             "scale='symlog', or take it away with midpoint='auto'")  # fmt: skip
+        if scale == "log" and isinstance(value, int | float) and value <= 0:
+            raise ValueError(f"axis({axis!r}, midpoint={value!r}): a log axis holds values above "
+                             "0; ratios are centred on 1, midpoint=1")  # fmt: skip
 
     def _default_share(self, axis: str) -> Share:
         """How an axis is shared as a plot starts: by all panels (y with ``repeat``: by
@@ -2108,7 +2136,8 @@ class Trellis:
         self._formats.pop(axis, None)
         self._titles[axis] = None
         self._shown[axis] = True
-        for setting in (self._min_span, self._spacing, self._every, self._ticks, self._minor,
+        for setting in (self._min_span, self._midpoint, self._spacing, self._every,
+                        self._ticks, self._minor,
                         self._labels, self._angle, self._period, self._panels,
                         self._side):  # fmt: skip
             setting.pop(axis, None)
@@ -2154,6 +2183,8 @@ class Trellis:
             out["limits"] = self._limits[axis]
         if axis in self._min_span:
             out["min_span"] = self._min_span[axis]
+        if axis in self._midpoint:
+            out["midpoint"] = self._midpoint[axis]
         if self._scales[axis] != "linear" or self._reverse[axis]:
             out["scale"] = _scale_given(self._scales[axis], self._reverse[axis])
         if axis in self._formats:
@@ -4959,19 +4990,31 @@ class Trellis:
                  for axis, kind in (("x", x_kind), ("y", y_kind))
                  if axis in self._min_span}  # fmt: skip
 
+        middle: dict[str, float] = {}
+        for axis, kind in (("x", x_kind), ("y", y_kind)):
+            if axis in self._midpoint:
+                check_midpoint_kind(axis, self._midpoint[axis], kind)
+                middle[axis] = _scalar(self._midpoint[axis], kind, None)
+        if horizons and "y" in middle:
+            raise ValueError("axis('y', midpoint=...): a horizon plot's y is the height in a "
+                             "band, from 0; horizon(origin=) is the value its bands "
+                             "start from")  # fmt: skip
+
         def ranges(axis: str, groups: list[int], sliced: bool) -> list[tuple[float, float]]:
             """Each panel's range on ``axis``: its group's data, padded, as ``axis(limits=,
-            min_span=)`` give."""
+            min_span=, midpoint=)`` give."""
             kind, levels = (x_kind, x_levels) if axis == "x" else (y_kind, y_levels)
             out = domains(extents[axis], groups, kind, band_size=len(levels or []),
                           zero_base=zero_x if axis == "x" else zero, sliced=sliced,
-                          min_span=least.get(axis))  # fmt: skip
+                          min_span=least.get(axis), midpoint=middle.get(axis))  # fmt: skip
             if axis == "y" and horizons:  # the bands' height, unpadded
                 top = float(np.nanmax(extents["y"].hi, initial=0.0)) or 1.0
                 out = [(0.0, top)] * len(out)
             if axis == "x" and room:
-                out = [(lo, hi + room * (hi - lo)) for lo, hi in out]
-            return _limited(out, self._limits.get(axis), kind, levels, axis, least.get(axis))
+                low = room if "x" in middle else 0.0  # the middle stays in the middle
+                out = [(lo - low * (hi - lo), hi + room * (hi - lo)) for lo, hi in out]
+            return _limited(out, self._limits.get(axis), kind, levels, axis, least.get(axis),
+                            middle.get(axis))  # fmt: skip
 
         xd = ranges("x", xg, self._share["x"] == "sliced")
         yd = ranges("y", yg, self._share["y"] == "sliced")
@@ -5048,6 +5091,7 @@ class Trellis:
                 "format": y_format,
                 **({} if self._shown["y"] else {"show": False}),
                 **({"min_span": least["y"]} if "y" in least else {}),
+                **({"midpoint": middle["y"] - y_origin} if "y" in middle else {}),
                 **self._tick_spec("y", y_kind, y_levels, y_origin, y_format),
             },
             "layers": [],
@@ -5944,9 +5988,10 @@ def _scalar(value: Any, kind: AxisKind, levels: list[str] | None) -> float:
 
 def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, kind: AxisKind,
              levels: list[str] | None, axis: str,
-             min_span: float | None = None) -> list[tuple[float, float]]:  # fmt: skip
+             min_span: float | None = None,
+             midpoint: float | None = None) -> list[tuple[float, float]]:  # fmt: skip
     """Each panel's range with the ends ``axis(limits=)`` gives in place of the data's; with
-    one given, the other moves to keep ``min_span``."""
+    one given, the other mirrors it about the ``midpoint``, or moves to keep ``min_span``."""
     if limits is None:
         return doms
     if kind == "band":
@@ -5955,6 +6000,13 @@ def _limited(doms: list[tuple[float, float]], limits: tuple[Any, Any] | None, ki
     lo, hi = (None if v is None else _scalar(v, kind, levels) for v in limits)
     if lo is not None and hi is not None and not lo < hi:
         raise ValueError(f"axis({axis!r}, limits={limits!r}): low must be under high")
+    if midpoint is not None and (lo is None) != (hi is None):
+        half = midpoint - lo if lo is not None else (hi or 0.0) - midpoint
+        if not half > 0:
+            side = "low must be under" if lo is not None else "high must be over"
+            raise ValueError(f"axis({axis!r}, limits={limits!r}): {side} the midpoint, which is "
+                             "in the middle of the range")  # fmt: skip
+        return [(midpoint - half, midpoint + half)] * len(doms)
     out = []
     for d0, d1 in doms:
         a = d0 if lo is None else lo

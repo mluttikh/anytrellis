@@ -255,6 +255,9 @@ def min_span(out: Path) -> None:
             "g": ["noise"] * 60 + ["signal"] * 60}  # fmt: skip
     t = Trellis(data, wrap="g", cols=2).line(x="x", y="y")
     t.axis("y", share=False, min_span=0.02).save_html(out / "min-span.html")
+    # coefficients about zero, one panel all above it, sliced: fitted, zero stays in the middle
+    t = Trellis(data | {"y": np.r_[x / 60, 3 - x / 15]}, wrap="g", cols=2).bars(x="x", y="y")
+    t.axis("y", share="sliced", midpoint=0).save_html(out / "midpoint.html")
 
 
 def equal_units(out: Path) -> None:
