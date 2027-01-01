@@ -165,6 +165,7 @@ export class WebGL2Renderer implements Renderer {
   }
 
   destroy(): void {
+    this.onFailure = null; // letting the context go is no failure
     this.retain(new Set());
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }

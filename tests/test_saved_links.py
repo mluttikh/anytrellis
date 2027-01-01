@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from html import unescape
 from typing import Any
 
 import duckdb
@@ -104,8 +105,8 @@ def layer_sizes(page: str) -> list[list[tuple[int, int]]]:
     """Per plot of a saved page, per linked layer: its marks, and the marks its keys are
     for (a plain mark's keys, a summary's starts)."""
     out = []
-    for m in re.findall(r"<script type='application/json'>(.*?)</script>", page):
-        payload = json.loads(m.replace("<\\/", "</"))
+    for m in re.findall(r"data-plot='(.*?)'", page):
+        payload = json.loads(unescape(m))
         sizes = []
         for layer, keys in zip(payload["spec"]["layers"], payload["link"]["layers"], strict=True):
             if keys is not None:
@@ -197,8 +198,8 @@ def test_the_page_holds_every_plot_and_the_selection(cars: pl.DataFrame) -> None
     assert page.count("class='anytrellis-embed'") == 2
     assert "<title>Weight</title>" in page
     assert "repeat(2," in page
-    payloads = [json.loads(m.replace("<\\/", "</")) for m in
-                re.findall(r"<script type='application/json'>(.*?)</script>", page)]  # fmt: skip
+    payloads = [json.loads(unescape(m)) for m in
+                re.findall(r"data-plot='(.*?)'", page)]  # fmt: skip
     assert payloads[0]["selection"] is not None
     assert payloads[1]["selection"] is None
     assert payloads[0]["link"]["group"] == payloads[1]["link"]["group"]

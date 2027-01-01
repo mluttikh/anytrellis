@@ -14,7 +14,7 @@ plot = Trellis(penguins, wrap="species", panel_height=170)
 plot.points(x="flipper_length_mm", y="body_mass_g", color="sex", size=6, opacity=0.7,
             tooltip=["island"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `size=` is the diameter in pixels, `opacity=` from 0 to 1, and `tooltip=` adds columns to
@@ -33,7 +33,7 @@ plot = Trellis(gapminder.filter(pl.col("year") == 2005), labels={"pop": "Populat
 plot.points(x="fertility", y="life_expect", color="region",
             tooltip={"country": None, "pop": ".3s", "year": "d"})
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Hovering a point shows *Population 1.31G*, not *1311700000*. A format the column can't
@@ -53,7 +53,7 @@ plot = Trellis(penguins, wrap="island", cols=3, panel_height=170)
 plot.points(x="bill_length_mm", y="bill_depth_mm", color="species", shape="species",
             size="body_mass_g", opacity=0.75)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A shape's name (`shape="square"`) draws every point so. Where points are dense enough to
@@ -70,7 +70,7 @@ cars = load("cars")
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=170)
 plot.points(x="weight", y="mpg", opacity="year", size=6, tooltip=["name"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A row without a value is drawn at the faintest, not left out. Opacity is hard to read
@@ -87,7 +87,7 @@ gapminder = load("gapminder")
 plot = Trellis(gapminder, wrap="region", cols=3, panel_height=120)
 plot.line(x="year", y="life_expect", group="country", width=1, tooltip=["country"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `group=["station", "sensor"]` takes several columns: a line per combination.
@@ -105,7 +105,7 @@ some = gapminder.filter(pl.col("country").is_in(["Japan", "Brazil", "India", "Ni
 plot = Trellis(some, panel_height=200)
 plot.line(x="year", y="life_expect", color="country", dash="country", width=2)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `dash=(4, 3)` dashes every line alike: dash and gap lengths in pixels, as a rule's.
@@ -122,7 +122,7 @@ big = ["China", "India", "United States", "Brazil", "Japan", "Nigeria", "Germany
 plot = Trellis(gapminder.filter(pl.col("country").is_in(big)), panel_height=220)
 plot.line(x="year", y="life_expect", color="country", width="pop", label="end")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `segments()` takes one too, a width each. A row without a value is drawn at the thinnest.
@@ -136,7 +136,7 @@ the legend: the reader's eye stays on the data. It suits up to about seven lines
 plot = Trellis(some, panel_height=200)
 plot.line(x="year", y="life_expect", color="country", label="end", width=2)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Each name appears once in the plot, in the panel where its line ends rightmost, at the
@@ -161,7 +161,7 @@ monthly = weather.group_by(
 plot = Trellis(monthly, wrap="year", cols=2, panel_height=120).axis("y", title="rain (mm)")
 plot.line(x="month", y="precipitation", step="mid")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | `step=` | Each row's value |
@@ -184,7 +184,7 @@ barley = load("barley").with_columns(pl.col("year").cast(pl.String))
 plot = Trellis(barley, wrap="site", cols=3, panel_height=140)
 plot.bars(x="variety", y="yield", color="year", position="dodge")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The years are cast to text so they are categories (two colours), not numbers (a colour
@@ -199,7 +199,7 @@ category names then read across, and ranked bars read from the top:
 plot = Trellis(barley, wrap="site", cols=3, panel_height=170)
 plot.bars(x="yield", y="variety", color="year")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ### Shares: `position="fill"`
@@ -212,7 +212,7 @@ reads in percent (`format(y=...)` changes it):
 plot = Trellis(barley, wrap="site", cols=3, panel_height=140)
 plot.bars(x="variety", y="yield", color="year", position="fill")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `area()` and `hist()` take `position="fill"` too: each region's share of the population
@@ -229,14 +229,14 @@ cars = load("cars")
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=140)
 plot.bars(x="cylinders", stat="count")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ```python exec="on" source="above" session="marks" html="true"
 plot = Trellis(barley, panel_height=260, title="Mean yield over the six sites")
 plot.bars(x="yield", y="variety", stat="mean", color="year")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Counts and sums stack by colour, like other bars; means and medians go side by side
@@ -260,7 +260,7 @@ plot = (
     .rule(y=0, color="#888888", dash=(4, 3))
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `rule()` draws reference lines across every panel, `rule(y=0)`, `rule(x=[1960, 1980])`,
@@ -281,7 +281,7 @@ plot = (
     .line(x="year", y="life_expect", group="country", color="region", tooltip=["country"])
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | `facet=` | Each panel draws |

@@ -14,7 +14,7 @@ penguins = load("penguins")
 plot = Trellis(penguins, wrap="island", cols=3, panel_height=180)
 plot.points(x="flipper_length_mm", y="body_mass_g", color="species")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `cols=` sets how many panels go in a row; without it, a wrap has about the square root
@@ -42,7 +42,7 @@ gapminder = load("gapminder")
 plot = Trellis(gapminder, wrap="year", cols=4, direction="v", panel_height=110)
 plot.points(x="fertility", y="life_expect", color="region", size=4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Two letters name any start and direction: the first where a run starts (`l`eft, `r`ight,
@@ -76,7 +76,7 @@ in_europe = gapminder.filter(pl.col("region") == "Europe & Central Asia")
 plot = Trellis(in_europe, wrap="country", layout=europe, panel_height=70)
 plot.area(x="year", y="fertility")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The table can be a DataFrame, a DuckDB query or any table the plot takes, and can hold
@@ -99,7 +99,7 @@ plot = Trellis(weather, repeat=["temp_max", "precipitation", "wind"],
                        "wind": "Wind (m/s)"}, panel_height=90)
 plot.line(x="date", y="value", width=0.8)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The data is melted: a row per row and column, the column's name in `measure` and its value
@@ -119,7 +119,7 @@ known = penguins.drop_nulls("sex")
 plot = Trellis(known, row="sex", col="species", panel_height=150)
 plot.points(x="bill_length_mm", y="bill_depth_mm", color="island")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A grid keeps every combination, also those without rows, so its rows and columns stay
@@ -134,7 +134,7 @@ their levels.
 plot = Trellis(penguins, wrap=["species", "island"], cols=3, panel_height=150)
 plot.points(x="flipper_length_mm", y="body_mass_g", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Each column gets a strip, the first on the outside. A strip spans the panels next to each
@@ -169,7 +169,7 @@ plot = Trellis(counted, row="species", col="island", empty="blank", strip_label=
                panel_height=140)
 plot.points(x="flipper_length_mm", y="body_mass_g", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Keep the default, `empty="draw"`, when an empty cell is news: data that should be there
@@ -193,7 +193,7 @@ gapminder = load("gapminder")
 plot = Trellis(gapminder, wrap="country", rows=2, cols=4, strip_label="{country} ({region})")
 plot.line(x="year", y="life_expect")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Each column must have one value per panel, as the facet columns have; a column with
@@ -214,7 +214,7 @@ cars = load("cars").filter(pl.col("cylinders").is_in([4, 6, 8]))
 plot = Trellis(cars, row="origin", col="cylinders", margins=True, panel_height=110)
 plot.points(x="horsepower", y="mpg", size=4).smooth(x="horsepower", y="mpg")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `margins="row"` adds the (all) row alone, `margins="col"` the (all) column. A row selected
@@ -255,7 +255,7 @@ cars = load("cars").with_columns(cyl=pl.col("cylinders").cast(pl.String))
 plot = Trellis(cars, col="origin", space="free_x", panel_height=180).axis("x", share="col")
 plot.bars(x="cyl", stat="count", color="cyl")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `space="free_y"` sizes each row by its y range in the same way, and `space="free"` both.
@@ -287,7 +287,7 @@ plate = pl.DataFrame(
 plot = Trellis(plate, wrap="side", cols=2, aspect="equal")
 plot.rect(x="x (mm)", y="y (mm)", color="height")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The panels take the shape of the data, its tiles whole. It stays true as you zoom: the
@@ -314,7 +314,7 @@ weather = load("seattle_weather").with_columns(
 plot = Trellis(weather, wrap="year", cols=1, aspect="bank")
 plot.smooth(x="day", y="temp_max", span=0.3, se=False)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 It banks the `smooth()` fits, or without them the `line()` layers. Day-to-day noise has
@@ -424,7 +424,7 @@ plot = Trellis(cars, wrap="origin", theme=at.Theme(context="talk"),
                title="Heavier cars use more fuel")
 plot.points(x="weight", y="mpg", color="cylinders")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Line widths and point sizes you give are scaled too, so `width=2` draws 3 px lines in
@@ -488,7 +488,7 @@ plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130)
 plot.line(x="year", y="life_expect", group="country", width=1)
 plot.compare("Europe & Central Asia")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `plot.compare()` stops comparing, and `plot.compared` is the panel compared with. Images

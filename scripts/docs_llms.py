@@ -187,7 +187,11 @@ def markdown(page: str) -> str:
     while i < len(lines):
         line = lines[i]
         i += 1
-        if m := re.match(r'--8<-- "(.+)"$', line):
+        if line.startswith("````"):  # a page's source shown: as it is
+            end = lines.index("````", i)
+            out += [line, *lines[i : end + 1]]
+            i = end + 1
+        elif m := re.match(r'--8<-- "(.+)"$', line):
             out.append(_snippet(m.group(1)))
         elif m := re.match(r"::: (\S+)$", line):
             block = []

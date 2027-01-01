@@ -147,12 +147,14 @@ def test_llms_txt_lists_every_page_and_each_page_is_plain_markdown(tmp_path: Pat
 
     full = (tmp_path / "llms-full.txt").read_text(encoding="utf-8")
     for page in nav:
-        text = (tmp_path / page).read_text(encoding="utf-8")
+        text = written = (tmp_path / page).read_text(encoding="utf-8")
         assert text.startswith("# "), page
+        # (but what a page shows or says of it: how-to/embed.md)
+        text = re.sub(r"(?ms)^````.*?^````$|`[^`\n]+`|\[markdown-exec\]\(\S+\)", "", text)
         for syntax in (r'exec="on"', "markdown-exec", r"^::: ", r"^--8<--", r"^\s*</?div"):
             assert not re.search(syntax, text, flags=re.MULTILINE), f"{page} keeps {syntax}"
         if page not in llms.OPTIONAL:
-            assert text in full, page
+            assert written in full, page
     trellis = (tmp_path / "reference" / "trellis.md").read_text(encoding="utf-8")
     assert "### Trellis.points" in trellis
     assert "Select the marks in a range of x" in trellis  # a docstring, written out

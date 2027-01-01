@@ -26,7 +26,7 @@ power.hist(x="horsepower", binwidth=10)
 
 both = link(scatter, power)
 scatter
-print(both._embed_html())  # markdown-exec: hide
+print(both.embed_html())  # markdown-exec: hide
 ```
 
 Brush the heaviest cars in the scatter (**s**, then drag): the histograms
@@ -58,7 +58,7 @@ lives.line(x="year", y="life_expect", color="region", group="country", tooltip=[
 
 by_country = link(years, lives, on="country")
 years
-print(by_country._embed_html())  # markdown-exec: hide
+print(by_country.embed_html())  # markdown-exec: hide
 ```
 
 ```python exec="on" source="above" result="python" session="link"

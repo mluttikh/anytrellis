@@ -1116,3 +1116,30 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
     forced-color-adjust: none;
   }
 }
+
+/* plots embedded in a page (embed_html): a height while they wait to start (a plot starts
+   when it comes near the screen), so the page moves less */
+.anytrellis-embed:not([data-state="ready"]):not([data-state="error"]) {
+  min-height: 160px;
+}
+
+/* Material for MkDocs and Zensical: room around a plot; and their styles for every button,
+   heading, list and table of a page, not inside one */
+.md-typeset .anytrellis-embed {
+  margin: 1em 0 1.5em;
+}
+.md-typeset .atr-root {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.md-typeset .atr-root button {
+  font-size: inherit;
+}
+.md-typeset .atr-root ul,
+.md-typeset .atr-root li {
+  margin: 0;
+  padding: 0;
+}
+.md-typeset .atr-root li::before {
+  content: none;
+}

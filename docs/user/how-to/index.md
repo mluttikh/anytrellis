@@ -39,6 +39,7 @@ Steps for a task you already have in mind. Each guide starts from a plot like th
 - [Change a plot from its settings panel](settings.md): columns, scales, colour and order,
   then *Copy as Python*.
 - [Share a plot](share.md): a page that opens without Python.
+- [Put live plots in your documentation](embed.md): many plots a page, their code once.
 - [Use anytrellis in marimo](marimo.md)
 
 **Coming from another library**

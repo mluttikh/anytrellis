@@ -49,6 +49,7 @@ nav = [
     { "Page through many panels" = "how-to/pages.md" },
     { "Change a plot from its settings panel" = "how-to/settings.md" },
     { "Share a plot" = "how-to/share.md" },
+    { "Put live plots in your documentation" = "how-to/embed.md" },
     { "Use anytrellis in marimo" = "how-to/marimo.md" },
     { "Coming from ggplot2 or seaborn" = "how-to/from-ggplot2-seaborn.md" },
     { "Coming from Altair or lattice" = "how-to/from-altair-lattice.md" },
@@ -61,6 +62,7 @@ nav = [
     { "link and Link" = "reference/link.md" },
     { "concat and Concat" = "reference/concat.md" },
     { "Shortcuts and df.plot" = "reference/shortcuts.md" },
+    { "save_bundle" = "reference/bundle.md" },
     { "Theme and set_theme" = "reference/theme.md" },
     { "anytrellis.datasets" = "reference/datasets.md" },
     { "anytrellis.synthetic" = "reference/synthetic.md" },
@@ -80,8 +82,7 @@ nav = [
 
 [project.theme]
 language = "en"
-# no navigation.instant: it swaps pages without loading them, and the plots of a page are
-# started by standalone.js when the page loads
+# (navigation.instant would work too: standalone.js starts the plots of a page swapped in)
 features = [
   "content.action.edit",
   "content.code.copy",

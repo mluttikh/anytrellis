@@ -19,7 +19,7 @@ penguins = load("penguins").drop_nulls("sex")
 grid = Trellis(penguins, row="sex", col="species", panel_height=160)
 grid.points(x="bill_length_mm", y="bill_depth_mm", color="island")
 grid
-print(grid._embed_html())  # markdown-exec: hide
+print(grid.embed_html())  # markdown-exec: hide
 ```
 
 The column labels are on top and the row labels on the right. Every panel shares both
@@ -35,7 +35,7 @@ cars = load("cars")
 grid = Trellis(cars, row="origin", col="cylinders", panel_height=110)
 grid.points(x="horsepower", y="mpg", size=4, tooltip=["name"])
 grid
-print(grid._embed_html())  # markdown-exec: hide
+print(grid.embed_html())  # markdown-exec: hide
 ```
 
 ## 3. Scales of their own
@@ -54,7 +54,7 @@ six = gapminder.filter(
 shared = Trellis(six, wrap="country", cols=3, panel_height=110, title="Population, shared y")
 shared.line(x="year", y="pop")
 shared
-print(shared._embed_html())  # markdown-exec: hide
+print(shared.embed_html())  # markdown-exec: hide
 ```
 
 Only China and India show any change. `axis("y", share=False)` gives each panel its own y
@@ -65,7 +65,7 @@ free = Trellis(six, wrap="country", cols=3, panel_height=110,
                title="Population, free y").axis("y", share=False)
 free.line(x="year", y="pop")
 free
-print(free._embed_html())  # markdown-exec: hide
+print(free.embed_html())  # markdown-exec: hide
 ```
 
 Now each country's growth shows, and each panel draws its own y axis, so you can still
@@ -84,7 +84,7 @@ logged = Trellis(six, wrap="country", cols=3, panel_height=110,
                  title="Population, log y").axis("y", scale="log")
 logged.line(x="year", y="pop")
 logged
-print(logged._embed_html())  # markdown-exec: hide
+print(logged.embed_html())  # markdown-exec: hide
 ```
 
 Nigeria's line is the steepest: its population grew fastest.
@@ -102,7 +102,7 @@ ranked = (
     .points(x="weight", y="mpg", size=4)
 )
 ranked
-print(ranked._embed_html())  # markdown-exec: hide
+print(ranked.embed_html())  # markdown-exec: hide
 ```
 
 `order()` also takes the levels in the order you want them:

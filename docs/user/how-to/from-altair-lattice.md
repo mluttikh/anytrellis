@@ -45,7 +45,7 @@ three = load("gapminder").filter(pl.col("year").is_in([1955, 1980, 2005]))
 plot = Trellis(three, col="year", panel_height=240)
 plot.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 What differs: Altair writes a chart's specification for Vega-Lite to draw; anytrellis
@@ -92,7 +92,7 @@ dots = (
     .points(x="yield", y="variety", color="year", size=7)
 )
 dots
-print(dots._embed_html())  # markdown-exec: hide
+print(dots.embed_html())  # markdown-exec: hide
 ```
 
 Look at Morris: at every other site 1931 yielded more than 1932 for all but at most one

@@ -71,7 +71,7 @@ penguins = load("penguins")
 plot = Trellis(penguins, wrap="species", panel_height=170)
 plot.points(x="flipper_length_mm", y="body_mass_g", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 What differs:
@@ -122,7 +122,7 @@ plot = (
     .smooth(x="flipper_length_mm", y="body_mass_g", color="sex", method="linear")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `catplot(kind="bar")` draws means with confidence intervals; with anytrellis, that is

@@ -27,7 +27,7 @@ plot.points(
     size=5,
     tooltip=["country", "pop"],
 )
-print(plot._embed_html())
+print(plot.embed_html())
 ```
 
 ```python

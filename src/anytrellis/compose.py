@@ -630,6 +630,12 @@ class Concat:
                   if collects else "")  # fmt: skip
         return f"<div class='{kind}'>{title}{grid}{legend}</div>"
 
+    def embed_html(self) -> str:
+        """The figure as an HTML ``<div>`` to put in a page of your own, on one line, as
+        ``Trellis.embed_html``; linked plots stay linked. The page loads the code
+        ``save_bundle`` writes, once."""
+        return self._embed_html().replace("\n", " ")  # (a title's; the data has none)
+
     def to_html(self, *, title: str | None = None) -> str:
         """The figure as one standalone HTML page: data and code inside, no kernel needed;
         linked plots stay linked."""

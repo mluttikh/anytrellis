@@ -350,6 +350,8 @@ how the plot is drawn. See [Plot large data](how-to/large.md).
 ```python
 t = Trellis(cars, wrap="origin").points(x="weight", y="mpg")
 t.save_html("cars.html")  # opens in a browser, no Python needed; t.to_html() as text
+t.embed_html()  # for a page of your own (docs, a web app), as text; figures and links too
+at.save_bundle("docs/assets")  # the code such a page loads once: standalone.js, widget.css
 t.save_svg("cars.svg", width=800)  # drawn in Python, no browser
 t.save_png("cars.png", scale=2)  # needs pip install "anytrellis[png]"
 t.save_svg("figure.svg", width="180mm")  # sizes for print: mm, cm, in, pt

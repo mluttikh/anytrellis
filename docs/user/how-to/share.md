@@ -137,6 +137,7 @@ Sample or summarise before saving a page you want to send.
 
 - **A web page or blog**: put the file on the site and link to it, or show it in an
   `<iframe>`.
-- **Several plots in one page**: these docs do it; the code that draws plots is loaded
-  once, and each plot is a `<div class="anytrellis-embed">` holding its data.
+- **Several plots in one page**, as in these docs: `embed_html()` gives each plot, and the
+  page loads the code that draws them once ([Put live plots in your
+  documentation](embed.md)).
 - **A slide**: export an image (above), or open the page in a browser and present it.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -428,20 +429,20 @@ def test_spec_is_json_and_html_is_self_contained(tmp_path: Any) -> None:
     spec, buffers = scene(t)
     json.dumps(spec)
     page = t.to_html()
-    assert page.count("</script>") == 2  # the data's and the code's; the title is escaped
+    assert page.count("</script>") == 1  # the bundle's: the data is in an attribute
     assert all(ref in page for ref in buffers.data)
     path = t.save_html(tmp_path / "plot.html")
     assert path.read_text(encoding="utf-8") == page
 
 
 def test_embed_html_is_the_plot_without_the_code() -> None:
-    t = Trellis(SMALL, wrap="g", title="</script>").points(x="t", y="v")
+    t = Trellis(SMALL, wrap="g", title="it's </script> & more").points(x="t", y="v")
     embed = t._embed_html()
-    assert embed.startswith("<div class='anytrellis-embed'>")
-    assert embed.count("</script>") == 1  # the data's; no bundle
+    assert embed.startswith("<div class='anytrellis-embed' data-plot='")
+    assert "<" not in embed[1:-6]  # the data escaped; no bundle
     assert embed in t.to_html()
-    payload = embed.split(">", 2)[2].rsplit("</script>", 1)[0].replace("<\\/", "</")
-    assert json.loads(payload)["spec"]["title"] == "</script>"
+    payload = embed.split("data-plot='")[1].split("'")[0]
+    assert json.loads(unescape(payload))["spec"]["title"] == "it's </script> & more"
 
 
 def test_layer_names_are_unique() -> None:

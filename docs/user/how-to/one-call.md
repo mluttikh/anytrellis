@@ -13,7 +13,7 @@ from anytrellis.datasets import load
 cars = load("cars")
 plot = at.points(cars, x="weight", y="mpg", color="cylinders", wrap="origin", cols=3)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Each argument goes to `Trellis()` or to the mark by its name: `wrap=`, `cols=` and

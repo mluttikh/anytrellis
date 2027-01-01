@@ -13,6 +13,7 @@
         - widget
         - save_html
         - to_html
+        - embed_html
         - save_svg
         - save_png
         - save_pdf

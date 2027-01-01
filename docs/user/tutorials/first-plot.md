@@ -32,7 +32,7 @@ their fuel use:
 plot = Trellis(cars, wrap="origin")
 plot.points(x="weight", y="mpg")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The last line, `plot`, shows the plot below the cell. The three panels share their scales:
@@ -63,7 +63,7 @@ hovering shows:
 plot = Trellis(cars, wrap="origin", title="Fuel use and weight, by origin")
 plot.points(x="weight", y="mpg", color="cylinders", tooltip=["name", "year"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Hover over the lightest cars in the Japan panel: their names are in the tooltip.
@@ -81,7 +81,7 @@ plot = (
     .smooth(x="weight", y="mpg", color="#444444")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 In every origin, heavier cars use more fuel. At the same weight, European and Japanese cars

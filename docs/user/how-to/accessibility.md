@@ -74,7 +74,7 @@ penguins = load("penguins")
 plot = Trellis(penguins, wrap="island", cols=3, panel_height=180, redundant=True)
 plot.points(x="bill_length_mm", y="bill_depth_mm", color="species")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A layer's own `shape=` or `dash=` wins, and a number colour keeps its colormap alone. To

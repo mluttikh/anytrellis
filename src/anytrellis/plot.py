@@ -11,7 +11,6 @@ from __future__ import annotations
 import base64
 import copy
 import datetime as dt
-import functools
 import html
 import json
 import math
@@ -41,6 +40,7 @@ from anytrellis.axes import (
     placement_spec,
     ticks_spec,
 )
+from anytrellis.bundle import bundle, package_version
 from anytrellis.channels import (
     DASHES,
     OPACITY_RANGE,
@@ -178,7 +178,6 @@ MARGINS = (False, True, "row", "col")
 LOADS = ("all", "pages")
 PAGE_MARKS = ("points", "line", "text", "segment", "rug")
 """The marks ``load="pages"`` draws from the plot's data (a page's rows each)."""
-_STATIC = Path(__file__).parent / "static"
 
 END_GAP = 5
 """Room between a line's end and its name (px; labels.ts: END_GAP)."""
@@ -4118,9 +4117,26 @@ class Trellis:
             "link": link,
             "figure": figure,
         }
-        data = json.dumps(payload).replace("</", "<\\/")
-        script = f"<script type='application/json'>{data}</script>"
-        return f"<div class='anytrellis-embed'>{script}</div>"
+        # in an attribute: a site's instant navigation runs every <script> again, whatever its
+        # type, and its search reads the text of every other element
+        data = json.dumps(payload)
+        for char, entity in (("&", "&amp;"), ("'", "&#39;"), ("<", "&lt;"), (">", "&gt;")):
+            data = data.replace(char, entity)
+        return f"<div class='anytrellis-embed' data-plot='{data}'></div>"
+
+    def embed_html(self) -> str:
+        """The plot as an HTML ``<div>`` to put in a page of your own (documentation, a
+        report, a web app), on one line: its data, drawn by the code ``save_bundle`` writes,
+        which the page loads once for all its plots.
+
+        ```python
+        print(plot.embed_html())    # in a code block your documentation runs
+        ```
+
+        ``to_html()`` is a whole page, with the code inside. Plots linked with ``link()``
+        stay linked with ``Link.embed_html()``.
+        """
+        return self._embed_html()
 
     def to_html(self, *, title: str | None = None) -> str:
         """The plot as a standalone HTML page: data and code inside, no kernel needed."""
@@ -4958,7 +4974,7 @@ class Trellis:
         y_format = self._axis_format("y", y_kind) or self._share_format("y")
         spec = {
             "version": SPEC_VERSION,
-            "package_version": _package_version(),
+            "package_version": package_version(),
             "title": self.title,
             "subtitle": self.subtitle,
             "caption": self.caption,
@@ -5530,19 +5546,16 @@ class Trellis:
 
 def page_html(body: str, title: str) -> str:
     """A standalone HTML page of plots (``_embed_html``): the bundle and its CSS once."""
-    script = _STATIC / "standalone.js"
-    css = _STATIC / "widget.css"
-    if not script.exists():
-        raise FileNotFoundError("the JavaScript bundle is not built: run `npm run build` in js/")
+    script, css = bundle()
     return (
         "<!doctype html><html><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         f"<title>{html.escape(title)}</title>"
         "<style>body{margin:16px;font-family:system-ui,sans-serif;background:#fff}"
         "@media (prefers-color-scheme: dark){body{background:#12171d}}"
-        f"{css.read_text(encoding='utf-8')}</style>"
+        f"{css}</style>"
         f"</head><body>{body}"
-        f"<script>{script.read_text(encoding='utf-8')}</script></body></html>"
+        f"<script>{script}</script></body></html>"
     )
 
 
@@ -6732,17 +6745,6 @@ def _text_spec(
         "context": layer.facet == "exclude",
         "repel": layer.repel,
     }
-
-
-@functools.cache
-def _package_version() -> str:
-    """This anytrellis's version (shown in the plot's help, ?)."""
-    from importlib.metadata import PackageNotFoundError, version
-
-    try:
-        return version("anytrellis")
-    except PackageNotFoundError:  # a source tree that is not installed
-        return "0.0.0"
 
 
 def _rules_of(layer: Layer, table: Table, grid: Grid, kind: AxisKind, levels: list[str] | None,

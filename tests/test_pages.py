@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from html import unescape
 from typing import Any
 
 import numpy as np
@@ -313,9 +314,9 @@ def test_a_saved_page_has_every_panel_and_the_page_shown():
     import re
 
     t = paged(300).show_page(10)
-    found = re.search(r"<script type='application/json'>(.*?)</script>", t._embed_html())
+    found = re.search(r"data-plot='(.*?)'", t._embed_html())
     assert found is not None
-    payload = json.loads(found.group(1).replace("<\\/", "</"))
+    payload = json.loads(unescape(found.group(1)))
     assert payload["spec"]["layers"][0]["count"] == 300 * 23
     assert payload["paging"] == {"page": 9}
     first = payload["spec"]["layers"][0]

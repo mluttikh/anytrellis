@@ -19,7 +19,7 @@ points = scatter(n=40_000, groups=16)
 plot = Trellis(points, wrap="group", cols=4, panel_height=120, title="40,000 points")
 plot.points(x="x", y="y", color="cluster", size=1.5, opacity=0.4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Small, partly transparent points (`size=1.5`, `opacity=0.4`) show where points crowd.
@@ -33,7 +33,7 @@ million = scatter(n=1_000_000, groups=4)
 plot = Trellis(million, wrap="group", cols=2, panel_height=180, title="A million points")
 plot.points(x="x", y="y", color="cluster", size=1.5)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Hover over a cell for its points, of each colour. In a notebook, zoom in and the cells get
@@ -49,7 +49,7 @@ plot = Trellis(readings, wrap="station", cols=4, panel_height=100, fit_y=True,
                title="Hourly temperatures, two months")
 plot.line(x="time", y="temp", color="sensor", width=0.8, opacity=0.7)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Zoomed out, the daily cycle fills a band; zoom in on a week and the days and the sensors
@@ -95,7 +95,7 @@ week = sensors(stations=60, sensors=1, hours=24 * 7)
 plot = Trellis(week, wrap="station", cols=10, panel_height=55, title="60 stations")
 plot.line(x="time", y="temp", width=1)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ### Horizon charts: many series in little height
@@ -110,7 +110,7 @@ hundred series fit on a screen (Heer, Kong and Agrawala, *Sizing the horizon*, 2
 plot = Trellis(week, wrap="station", cols=2, panel_height=24, title="60 stations")
 plot.horizon(x="time", y="temp", origin=10)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The legend names each band's range, and clicking one selects the times a series reaches

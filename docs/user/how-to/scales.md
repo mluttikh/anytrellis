@@ -50,7 +50,7 @@ plot = Trellis(regions, wrap="region", cols=3, panel_height=120,
                title="Population by region").axis("y", share=False)
 plot.line(x="year", y="pop")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 x is still shared: zoom in on x in one panel and all of them follow.
@@ -68,7 +68,7 @@ plot = Trellis(life, wrap="region", cols=3, panel_height=120,
                title="Median life expectancy by region").axis("y", share="sliced")
 plot.line(x="year", y="life_expect")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Europe's rise is half as tall as South Asia's, as it is in years. Zooming y in one panel
@@ -88,7 +88,7 @@ plot = (
     .points(x="horsepower", y="mpg", size=4, tooltip=["name"])
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Where axes are drawn
@@ -125,7 +125,7 @@ plot = (
     .points(x="weight", y="mpg")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `axis("x", show=False)` draws no x axis at all, neither ticks, labels nor title, and gives
@@ -204,7 +204,7 @@ plot = (
     .line(x="year", y="life_expect")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The automatic ticks use the extended method of Talbot, Lin and Hanrahan (2010), as
@@ -246,7 +246,7 @@ plot = (
     .line(x="date", y="temp_max", width=0.8)
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Minor ticks: `minor`
@@ -273,7 +273,7 @@ plot = (
     .line(x="date", y="temp_max", width=0.8)
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Shared, free, or log?

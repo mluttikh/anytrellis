@@ -139,7 +139,16 @@ export class LegendMember {
   leave(): void {
     this.hub.plots.delete(this.plot);
     redraw(this.hub);
+    forget(this.hub);
   }
+}
+
+/** A figure gone from the page, its plots and its legend: nothing stays chosen for when it
+ * is shown again. */
+function forget(hub: Hub): void {
+  if (hub.plots.size || hub.boxes.size) return;
+  const hubs = (globalThis as { anytrellisLegends?: Registry }).anytrellisLegends;
+  for (const [id, h] of hubs ?? []) if (h === hub) hubs!.delete(id);
 }
 
 function redraw(hub: Hub): void {
@@ -250,5 +259,6 @@ export class FigureLegend {
   destroy(): void {
     this.hub.boxes.delete(this);
     this.root.remove();
+    forget(this.hub);
   }
 }
