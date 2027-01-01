@@ -204,6 +204,12 @@ class Link:
             self._keys = (ids, list(tables), link_keys(tables, self.on))
         return self._keys[2]
 
+    def embed_html(self, *, cols: int = 1) -> str:
+        """The linked plots as an HTML ``<div>`` to put in a page of your own, on one line,
+        as ``Trellis.embed_html``, linked in the browser. ``cols``: the plots side by side,
+        as many in a row. The page loads the code ``save_bundle`` writes, once."""
+        return self._embed_html(cols)
+
     def to_html(self, *, title: str | None = None, cols: int = 1) -> str:
         """The linked plots as one standalone HTML page, linked in the browser: a selection
         in one highlights its rows in the others, with no kernel. ``cols``: the plots side

@@ -120,6 +120,17 @@ export class LinkGroup {
     if (this.chosen && view !== this.source) view.setHighlight(linkHighlight(layers, this.chosen));
   }
 
+  /** A plot taken off the page: what it chose goes with it. Returns whether any is left. */
+  remove(view: LinkedView): boolean {
+    this.members.delete(view);
+    if (view === this.source) {
+      this.source = null;
+      this.chosen = null;
+      for (const other of this.members.keys()) other.setHighlight(null);
+    }
+    return this.members.size > 0;
+  }
+
   /** `view`'s own selection changed (a brush, a lasso, a click, a legend entry). */
   changed(view: LinkedView): void {
     const layers = this.members.get(view);

@@ -17,7 +17,7 @@ by_region = gapminder.group_by("region", "year").agg(pl.col("pop").sum())
 plot = Trellis(by_region, panel_height=240, title="Population by region")
 plot.area(x="year", y="pop", color="region", tooltip=["region"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A plot without a facet column is one panel: a trellis of one.
@@ -32,7 +32,7 @@ plot = Trellis(weather, wrap="year", cols=2, panel_height=130,
                title="Seattle: each day's low to high").axis("x", share=False).axis("y", title="°C")
 plot.band(x="date", ymin="temp_min", ymax="temp_max", color="#d62728", opacity=0.35)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Rects and heatmaps
@@ -45,7 +45,7 @@ daily = weather.with_columns(month=pl.col("date").dt.month(), day=pl.col("date")
 plot = Trellis(daily, wrap="year", cols=2, panel_height=130, title="Seattle: daily high (°C)")
 plot.rect(x="day", y="month", color="temp_max", tooltip=["date"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `width=` and `height=` shrink the tiles (as a share of the step). With `x2=` and `y2=`, a
@@ -66,7 +66,7 @@ plot.segments(x="fertility_1955", y="life_expect_1955", x2="fertility_2005",
               y2="life_expect_2005", tooltip=["country"])
 plot.points(x="fertility_2005", y="life_expect_2005", size=4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `width=`, `color=` and `opacity=` work as for `line()`. A brush selects the segments with
@@ -83,7 +83,7 @@ plot = Trellis(change, wrap="region", cols=3, panel_height=170,
 plot.segments(x="fertility_1955", y="life_expect_1955", x2="fertility_2005",
               y2="life_expect_2005", arrow="end", color="region", tooltip=["country"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A head is two strokes back from the tip, in the segment's colour and width, 6 px plus
@@ -109,7 +109,7 @@ plot = (
     .text(x="fertility", y="life_expect", text="country", align="left", dx=6)
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 With many labels, `repel=True` keeps them apart: each takes the first spot around its
@@ -123,7 +123,7 @@ plot = Trellis(y2005, wrap="region", cols=3, panel_height=170)
 plot.points(x="fertility", y="life_expect")
 plot.text(x="fertility", y="life_expect", text="country", repel=True, size=10)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Notes
@@ -139,7 +139,7 @@ plot.line(x="date", y="temp_max", width=0.8)
 plot.annotate("Heat wave", x="2015-06-27", y=33, panel="sun", dx=-30, dy=18)
 plot.rule(x="2014-01-01").annotate("A new sensor", x="2014-01-01", dx=4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Reference lines
@@ -163,7 +163,7 @@ plot = Trellis(barley, wrap="site", cols=3, panel_height=170)
 plot.points(x="yield", y="variety", color="year")
 plot.rule(targets, x="target", dash=(4, 3))
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Rules are not selected, and neither are text labels.

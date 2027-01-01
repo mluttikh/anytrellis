@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 
 import duckdb
 import numpy as np
@@ -72,5 +73,5 @@ def test_the_widget_answers_and_a_saved_page_keeps_it(cars: pl.DataFrame) -> Non
     assert sent[-1]["request"] == 7
     assert sent[-1]["table"]["panels"]["rows"] == t._table_view()["panels"]["rows"]
     page = t.to_html()
-    payload = json.loads(re.findall(r"<script type='application/json'>(.*?)</script>", page)[0])
+    payload = json.loads(unescape(re.findall(r"data-plot='(.*?)'", page)[0]))
     assert payload["table"]["rows"]["caption"] == f"Rows ({cars.height:,})"

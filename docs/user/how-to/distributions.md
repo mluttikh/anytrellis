@@ -16,7 +16,7 @@ penguins = load("penguins")
 plot = Trellis(penguins, wrap="species", cols=3, panel_height=170)
 plot.hist(x="flipper_length_mm", binwidth=2, color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -41,7 +41,7 @@ plot = (
     .hist(x="flipper_length_mm", binwidth=2, color="species")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Box plots
@@ -58,7 +58,7 @@ cars = load("cars").with_columns(cyl=pl.col("cylinders").cast(pl.String))
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=150, title="Fuel use")
 plot.box(x="mpg", y="cyl", tooltip=["name"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Hover a box for its quartiles, its count and its whiskers' reach; hover an outlier for its
@@ -75,7 +75,7 @@ plot = Trellis(cars, wrap="origin", cols=3, panel_height=150, title="Fuel use")
 plot.box(x="cyl", y="mpg", outliers=False)
 plot.points(x="cyl", y="mpg", jitter=0.4, size=4, opacity=0.6, tooltip=["name"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ### A beeswarm
@@ -88,7 +88,7 @@ the values, a violin made of the values themselves (seaborn's `swarmplot`):
 plot = Trellis(penguins, panel_height=280, title="Body mass")
 plot.points(x="species", y="body_mass_g", color="sex", jitter="swarm", tooltip=["island"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The swarm is laid out at the panel's size, again when the panel is resized, and a saved
@@ -108,7 +108,7 @@ swarms each colour's points within it:
 plot = Trellis(penguins.drop_nulls("sex"), wrap="island", cols=3, panel_height=240)
 plot.points(x="species", y="body_mass_g", color="sex", jitter="swarm", position="dodge")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The slots line up with a dodged `box()`, `violin()` or `errorbar()` of the same colour
@@ -126,7 +126,7 @@ known = penguins.drop_nulls("sex")
 plot = Trellis(known, wrap="species", cols=3, panel_height=170)
 plot.violin(x="sex", y="flipper_length_mm", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -149,7 +149,7 @@ an area of 1.
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=150)
 plot.density(x="mpg", color="cyl", fill=True)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `bw_adjust=` scales the bandwidth (as in seaborn: 2 is smoother, 0.5 more detailed), and
@@ -166,7 +166,7 @@ and a brush selects the rows whose values it covers.
 plot = Trellis(penguins, wrap="species", cols=3, panel_height=170)
 plot.density(x="body_mass_g", color="sex").rug(x="body_mass_g", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -188,7 +188,7 @@ axis.
 plot = Trellis(penguins, wrap="island", cols=3, panel_height=170)
 plot.ecdf(x="body_mass_g", color="species")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -210,7 +210,7 @@ interval: how sure the mean is, not how spread the values are.
 plot = Trellis(known, wrap="species", cols=3, panel_height=170)
 plot.errorbar(x="sex", y="body_mass_g", color="sex")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -233,7 +233,7 @@ one shows both how sure the mean is and how far it might be, without caps to clu
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=170)
 plot.errorbar(x="year", y="mpg", level=(0.66, 0.95))
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Europe's 1982 has two cars, so its 95% interval is far wider than the rest. Several
@@ -256,7 +256,7 @@ by_year = cars.group_by("year", "origin").agg(
 plot = Trellis(by_year, wrap="origin", cols=3, panel_height=150, title="Middle half of mpg")
 plot.errorbar(x="year", y="mpg", ymin="low", ymax="high", cap=0)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Each row is one bar, and brushing it selects that row. For several intervals, give lists
@@ -273,7 +273,7 @@ gapminder = load("gapminder")
 plot = Trellis(gapminder, wrap="region", cols=3, panel_height=170)
 plot.hexbin(x="fertility", y="life_expect", bins=16)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -294,7 +294,7 @@ plot = Trellis(penguins, wrap="island", cols=3, panel_height=200)
 plot.points(x="bill_length_mm", y="bill_depth_mm", color="species", opacity=0.4)
 plot.contour(x="bill_length_mm", y="bill_depth_mm", color="species", levels=4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 | Argument | Sets |
@@ -314,7 +314,7 @@ tints:
 plot = Trellis(penguins, wrap="island", cols=3, panel_height=200)
 plot.contour(x="bill_length_mm", y="bill_depth_mm", fill=True)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 With `color=`, each group's bands take its colour, fainter in the lower bands (a legend

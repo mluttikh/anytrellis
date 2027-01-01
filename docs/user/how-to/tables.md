@@ -16,7 +16,7 @@ df = pd.DataFrame({
 })
 plot = Trellis(df, wrap="shop", panel_height=160).line(x="day", y="visitors")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `selected()` gives the selected rows back as the same kind of table: a pandas table here.
@@ -49,7 +49,7 @@ columns = {
 }
 plot = Trellis(columns, wrap="group", panel_height=150).points(x="x", y="y", size=4)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The [synthetic data](../reference/synthetic.md) in these guides are dicts like this.
@@ -71,7 +71,7 @@ plot = (
     .line(x="day", y="visitors", name="visitors")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `facet="all"` draws every row of a layer in every panel even when it has the facet

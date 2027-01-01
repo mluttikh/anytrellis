@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
+from html import unescape
 from pathlib import Path
 
 import polars as pl
@@ -126,7 +127,7 @@ def test_a_page_of_the_grid_keeps_links(plots: tuple[Trellis, ...]) -> None:
     assert "<title>Cars</title>" in page
     assert "class='anytrellis-concat'" in page  # not linked: no anytrellis-link
     link(a, b)
-    payloads = [json.loads(s) for s in re.findall(r"<script type='application/json'>(.*?)</script>",
+    payloads = [json.loads(unescape(s)) for s in re.findall(r"data-plot='(.*?)'",
                                                   grid.to_html())]  # fmt: skip
     groups = [p["link"] and p["link"]["group"] for p in payloads]
     assert groups[0]
@@ -222,7 +223,7 @@ def test_the_browser_is_told_where_each_plot_is(plots: tuple[Trellis, ...]) -> N
     a, b, c = plots
     inner = a | b
     fig = inner / c
-    payloads = [json.loads(s) for s in re.findall(r"<script type='application/json'>(.*?)</script>",
+    payloads = [json.loads(unescape(s)) for s in re.findall(r"data-plot='(.*?)'",
                                                   fig.to_html())]  # fmt: skip
     cells = [p["figure"] for p in payloads]
     assert cells[0] == {"group": inner._group, "row": 0, "col": 0}
@@ -282,7 +283,7 @@ def test_the_browser_is_told_which_figure_shows_the_legends(
     inner = concat(d, e, legend="collect")
     fig = concat(inner, f, cols=1, legend="collect")
     page = fig.to_html()
-    payloads = [json.loads(s) for s in re.findall(r"<script type='application/json'>(.*?)</script>",
+    payloads = [json.loads(unescape(s)) for s in re.findall(r"data-plot='(.*?)'",
                                                   page)]  # fmt: skip
     places = [p["figure"] for p in payloads]
     # the outermost figure that collects shows them all: one legend on the page
@@ -344,8 +345,8 @@ def test_a_figure_shares_a_range_among_its_plots() -> None:
     # a page (the docs embed it) carries the range too
     c, d = _sharing_plots()[:2]
     page = concat(c, d, share_y=True)._embed_html()
-    specs = [json.loads(m)["spec"] for m in
-             re.findall(r"<script type='application/json'>(.*?)</script>", page)]  # fmt: skip
+    specs = [json.loads(unescape(m))["spec"] for m in
+             re.findall(r"data-plot='(.*?)'", page)]  # fmt: skip
     assert len(specs) == 2
     shown = {(p["y"][0] + sp["y"]["origin"], p["y"][1] + sp["y"]["origin"])
              for sp in specs for p in sp["panels"]}  # fmt: skip

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+from html import unescape
 from typing import Any
 
 import numpy as np
@@ -304,7 +305,7 @@ def test_saved_pages_embed_what_the_plot_starts_with():
     plot = Trellis(walk(), wrap="s").line(x="t", y="v")
     plot._detail(view(plot, (1000, 2000)))
     html = plot._embed_html()
-    payload = json.loads(html.split("<script type='application/json'>")[1].split("</script>")[0])
+    payload = json.loads(unescape(html.split("data-plot='")[1].split("'")[0]))
     spec, buffers = plot._scene()
     assert set(payload["buffers"]) == set(buffers.data)
     assert payload["spec"]["layers"][0]["count"] == spec["layers"][0]["count"]

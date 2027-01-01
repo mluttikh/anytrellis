@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 from typing import Any
 
 import duckdb
@@ -87,7 +88,7 @@ def test_code_and_a_saved_page_keep_the_views(readings: pl.DataFrame) -> None:
     t.show_view("hot")
     assert again.shown_panels() == t.shown_panels()
     page = t.to_html()
-    payload = json.loads(re.findall(r"<script type='application/json'>(.*?)</script>", page)[0])
+    payload = json.loads(unescape(re.findall(r"data-plot='(.*?)'", page)[0]))
     assert payload["views"]["hot"]["sort"] == "max temp"
 
 

@@ -21,6 +21,11 @@ All notable changes to anytrellis. The format follows
   anything else with both axes in the same unit. The panels take the data's shape; zooming
   (wheel, pinch, box) zooms both axes together, and a height given or free scales widen a
   range rather than stretch it. In images too, and in the settings panel (*Equal units*).
+- **Live plots in your own pages**: `embed_html()` on a plot, a figure and a link gives an
+  HTML `<div>` with its data, and `anytrellis.save_bundle(folder)` writes the code a page
+  loads once for all of them. Plots added to a page later (a site's instant navigation, a
+  web app) start by themselves, and those taken off it free what they hold; a page whose
+  code is older than its plots says so. The styles Material for MkDocs needs are included.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed
@@ -36,6 +41,8 @@ All notable changes to anytrellis. The format follows
   and more data on one side, values above it could take the colours of those below. The
   steps now start from the midpoint, both sides equally deep, in `"RdBu_r"` by default.
   Without a midpoint, a binned scale is as before; `midpoint="auto"` takes one away.
+- **A plot closed in a notebook started drawing again**: letting its WebGL context go read as a
+  lost one, so it made another renderer, and warned in the console.
 - **Tiles and bars vanished when positions differed by rounding**: with 0.3 in some rows and
   0.1 + 0.2 in others, a `rect()` tile or a bar was as wide as that difference. Such values
   now count as one position when the width is set.

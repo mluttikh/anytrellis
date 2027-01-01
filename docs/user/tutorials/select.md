@@ -22,7 +22,7 @@ gapminder = load("gapminder")
 years = Trellis(gapminder, wrap="year", cols=4, panel_height=130)
 years.points(x="fertility", y="life_expect", color="region", size=5, tooltip=["country"])
 years
-print(years._embed_html())  # markdown-exec: hide
+print(years.embed_html())  # markdown-exec: hide
 ```
 
 Click the plot, press **s** (or the toolbar's select button), and drag across the top-left
@@ -60,7 +60,7 @@ followed = Trellis(gapminder, wrap="year", cols=4, panel_height=130, link="count
 followed.points(x="fertility", y="life_expect", color="region", size=5, tooltip=["country"])
 followed.select(x=(0, 3), panel="1955")
 followed
-print(followed._embed_html())  # markdown-exec: hide
+print(followed.embed_html())  # markdown-exec: hide
 ```
 
 Here Python made the selection: `select(x=(0, 3), panel="1955")` brushes fertility below

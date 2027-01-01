@@ -3,7 +3,7 @@
     uv run python scripts/build_docs.py          # build into site/, strict: warnings fail
     uv run python scripts/build_docs.py serve    # preview at http://localhost:8000
 
-The example plots in the pages are live: ``Trellis._embed_html`` puts each plot's data in
+The example plots in the pages are live: ``Trellis.embed_html`` puts each plot's data in
 the page, and the JavaScript bundle (``standalone.js``) draws it. Build the bundle first
 (cd js && npm run build); this script copies it into the documentation, and draws the
 gallery's pictures (scripts/docs_gallery.py) when they are missing or ``--gallery`` asks.
@@ -31,13 +31,11 @@ import inspect
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-STATIC = ROOT / "src" / "anytrellis" / "static"
 DOCS = ROOT / "docs" / "user"
 ASSETS = DOCS / "assets"
 SITE = ROOT / "site"
@@ -45,13 +43,12 @@ PAGE_BUDGET = 3_000_000  # bytes, gzipped, as a server sends it
 
 
 def copy_bundle() -> None:
-    target = ASSETS / "anytrellis"
-    target.mkdir(parents=True, exist_ok=True)
-    for name in ("standalone.js", "widget.css"):
-        source = STATIC / name
-        if not source.is_file():
-            sys.exit(f"{source} is missing; build the JavaScript first: cd js && npm run build")
-        shutil.copyfile(source, target / name)
+    from anytrellis import save_bundle
+
+    try:
+        save_bundle(ASSETS / "anytrellis")
+    except FileNotFoundError as err:
+        sys.exit(str(err))
 
 
 def gallery(force: bool) -> None:

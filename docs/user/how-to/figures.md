@@ -19,7 +19,7 @@ boxes = Trellis(cars, title="mpg by origin", height=260).box(x="origin", y="mpg"
 
 figure = (scatter | counts) / boxes
 figure
-print(figure._embed_html())  # markdown-exec: hide
+print(figure.embed_html())  # markdown-exec: hide
 ```
 
 `a | b | c` is one row of three, and `a / b / c` one column; `(a | b) / c` puts a row over
@@ -55,7 +55,7 @@ each column's share of the width (`widths=`), and a title over the whole.
 ```python exec="on" source="above" session="figures" html="true"
 figure = concat(scatter, counts, boxes, cols=2, widths=[2, 1], title="Cars")
 figure
-print(figure._embed_html())  # markdown-exec: hide
+print(figure.embed_html())  # markdown-exec: hide
 ```
 
 Without `cols=`, the plots go in one row. A titled figure is kept whole when you put it
@@ -74,7 +74,7 @@ power = Trellis(cars, title="Horsepower").hist(x="horsepower", color="origin")
 
 figure = concat(weights, power, widths=[3, 2], legend="collect")
 figure
-print(figure._embed_html())  # markdown-exec: hide
+print(figure.embed_html())  # markdown-exec: hide
 ```
 
 The legend works as each plot's would, in every plot that has it: a click on an entry
@@ -99,7 +99,7 @@ heavy = Trellis(cars.filter(pl.col("weight") >= 3000), title="3000 lb and over")
 
 figure = concat(light, heavy, share_x=True, share_y=True)
 figure
-print(figure._embed_html())  # markdown-exec: hide
+print(figure.embed_html())  # markdown-exec: hide
 ```
 
 `(light | heavy).share(x=True, y=True)` does the same to a figure made with `|` or `/`.
@@ -156,7 +156,7 @@ heavy = Trellis(cars.filter(pl.col("weight") >= 3000), title="3000 lb and over")
 
 figure = concat(light, heavy, share_color=True, legend="collect")
 figure
-print(figure._embed_html())  # markdown-exec: hide
+print(figure.embed_html())  # markdown-exec: hide
 ```
 
 `"row"` and `"col"` share it among the plots in each row or column, and

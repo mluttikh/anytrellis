@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
 
 import numpy as np
 import polars as pl
@@ -63,8 +64,8 @@ def test_a_value_has_one_colour_in_every_plot() -> None:
     assert colour(a, 1.0) == colour(b, 1.0)
     # a page carries it
     page = concat(plot([-1.0, 0, 1]), plot([-3.0, 0, 4])).share(color=True)._embed_html()
-    specs = [json.loads(m)["spec"] for m in
-             re.findall(r"<script type='application/json'>(.*?)</script>", page)]  # fmt: skip
+    specs = [json.loads(unescape(m))["spec"] for m in
+             re.findall(r"data-plot='(.*?)'", page)]  # fmt: skip
     assert [(s["legends"][0]["lo"], s["legends"][0]["hi"]) for s in specs] == [(-3, 4)] * 2
     # a figure that doesn't share gives each its own again
     (a | b)._svg(800, "light")

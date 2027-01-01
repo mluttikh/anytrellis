@@ -223,6 +223,7 @@ export class WebGPURenderer implements Renderer {
   }
 
   destroy(): void {
+    this.onFailure = null;
     this.retain(new Set());
     this.uniforms?.destroy();
     this.noBase?.destroy();

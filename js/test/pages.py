@@ -6,6 +6,7 @@ savedlink.mjs, views.mjs, keys.mjs, concat.mjs, wide.mjs)."""
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -179,6 +180,7 @@ def main(out: Path) -> None:
     keyboard(out)
     figures(out)
     equal_units(out)
+    embeds(out)
 
 
 def lassos(out: Path) -> None:
@@ -278,6 +280,38 @@ def equal_units(out: Path) -> None:
                 for n in ("measured", "modelled"))  # fmt: skip
     concat(one, two, share_x=True, share_y=True, share_color=True).save_html(
         out / "equal-concat.html")  # fmt: skip
+
+
+def embeds(out: Path) -> None:
+    """A site's page (embed.mjs): an empty ``<main>``, the code from ``save_bundle`` beside it
+    (``embed/``), and plots to put in it (``embed.json``: one, a figure with one legend, a
+    link, and one of a data version the code can't read)."""
+    import json
+
+    from anytrellis import concat, link, save_bundle
+
+    save_bundle(out / "embed")
+    (out / "embed.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'>"
+        "<link rel='stylesheet' href='embed/widget.css'></head><body><main></main>"
+        "<script src='embed/standalone.js'></script><script src='embed/standalone.js'></script>"
+        "</body></html>",
+        encoding="utf-8",
+    )
+    cars = load("cars")
+
+    def plot() -> Trellis:
+        return Trellis(cars, panel_height=150).points(x="weight", y="mpg", color="origin")
+
+    one = plot().embed_html()
+    parts = {
+        "one": one,
+        "figure": concat(plot(), plot(), legend="collect").embed_html(),
+        "link": link(plot(), plot()).embed_html(cols=2),
+        "unread": one.replace('"version": 1', '"version": 99', 1),
+        "newer": re.sub(r'"package_version": "[^"]*"', '"package_version": "999.0"', one),
+    }
+    (out / "embed.json").write_text(json.dumps(parts), encoding="utf-8")
 
 
 def keyboard(out: Path) -> None:
@@ -492,7 +526,7 @@ def dense_points(path: Path, n: int = 150_000) -> None:
 
 
 def many_plots(path: Path, gapminder: pl.DataFrame, count: int = 20) -> None:
-    """A page as the documentation makes one: many plots (``_embed_html``) between text,
+    """A page as the documentation makes one: many plots (``embed_html``) between text,
     the bundle and its CSS once."""
     static = Path(anytrellis.__file__).parent / "static"
     css = (static / "widget.css").read_text(encoding="utf-8")
@@ -504,7 +538,7 @@ def many_plots(path: Path, gapminder: pl.DataFrame, count: int = 20) -> None:
             break
         rows = gapminder.filter(pl.col("year") == year)
         plot = Trellis(rows, wrap="region", panel_height=90, title=f"{year} ({i + 1})")
-        plots.append(plot.points(x="fertility", y="life_expect")._embed_html())
+        plots.append(plot.points(x="fertility", y="life_expect").embed_html())
     body = text.join(plots)
     path.write_text(
         f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head>"

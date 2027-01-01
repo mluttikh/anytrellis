@@ -27,7 +27,7 @@ plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130,
                title="Population (log scale)").axis("y", scale="log")
 plot.line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Set it on a plot shown, too, and back with `plot.axis("y", scale="linear")` (or `"auto"`).
@@ -50,7 +50,7 @@ plot = Trellis(gapminder, wrap="region", cols=3, panel_height=130,
                title="Population (square-root scale)").axis("y", scale="sqrt")
 plot.line(x="year", y="pop", group="country", width=1, tooltip=["country"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Stacked bars and areas are stacked first, then drawn on the scale: the top of a stack is
@@ -73,7 +73,7 @@ plot = Trellis(change, wrap="region", cols=3, panel_height=130,
 plot.line(x="year", y="change", group="country", width=1, tooltip=["country"])
 plot.rule(y=0)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## A reversed axis
@@ -89,7 +89,7 @@ ranked = gapminder.with_columns(
 plot = Trellis(ranked, title="Life expectancy rank, of 63 countries").axis("y", scale="reverse")
 plot.line(x="year", y="rank", color="country").points(x="year", y="rank", color="country")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Zooming, panning, brushing and saving images all follow the reversed direction; limits,
@@ -106,7 +106,7 @@ draws its counts on the scale.
 plot = Trellis(gapminder, wrap="year", cols=4, panel_height=110).axis("x", scale="log")
 plot.hist(x="pop", bins=20)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 With `load="pages"` the database computes the same summaries on the same scales.

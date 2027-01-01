@@ -27,7 +27,7 @@ from anytrellis.datasets import load
 
 plot = Trellis(load("gapminder"), wrap="year", cols=6, panel_height=100)
 plot.points(x="fertility", y="life_expect", color="region", size=4, tooltip=["country"])
-print(plot._embed_html())
+print(plot.embed_html())
 ```
 
 What the animation keeps is which dot is which country through time. Linked brushing

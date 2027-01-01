@@ -14,7 +14,7 @@ plot = (
     .smooth(x="horsepower", y="mpg")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Loess or a straight line
@@ -32,7 +32,7 @@ plot = (
     .smooth(x="x", y="y", method="linear", fullrange=True, color="#d62728")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Anscombe's four datasets have the same least-squares line, and very different points:

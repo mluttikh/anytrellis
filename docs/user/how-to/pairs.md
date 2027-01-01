@@ -17,7 +17,7 @@ plot = pairs(
     color="species",
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The column strips on top and the row strips on the right name the variables; a panel's
@@ -71,7 +71,7 @@ plot = pairs(
     corner=True,
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Options

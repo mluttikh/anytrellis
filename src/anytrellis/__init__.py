@@ -3,6 +3,7 @@
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _version
 
+from anytrellis.bundle import save_bundle
 from anytrellis.compose import Concat, concat
 from anytrellis.linking import Link, link
 from anytrellis.pairs import Pairs, pairs
@@ -29,6 +30,7 @@ __all__ = [
     "link",
     "pairs",
     "points",
+    "save_bundle",
     "set_theme",
     "violin",
 ]

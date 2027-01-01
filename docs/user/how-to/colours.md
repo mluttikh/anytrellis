@@ -18,7 +18,7 @@ cars = load("cars")
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=170)
 plot.points(x="weight", y="mpg", color="year", size=5, tooltip=["name"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A number column you mean as categories (years, cylinder counts) gets a colour scale.
@@ -29,7 +29,7 @@ of the values in order:
 plot = Trellis(cars, wrap="origin", cols=3, panel_height=170).as_category("cylinders")
 plot.points(x="weight", y="mpg", color="cylinders", size=5, tooltip=["name"])
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The values are the levels, in order (`3, 4, 5, 6, 8`; negative numbers first), labelled as
@@ -60,7 +60,7 @@ plot = (
     .bars(x="month", y="days", color="weather")
 )
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `palette=` also takes a name:
@@ -85,7 +85,7 @@ plot = Trellis(cars, wrap="cylinders", cols=5, panel_height=150,
                palette={"USA": "#d62728", "Europe": "#1f77b4"})
 plot.points(x="weight", y="mpg", color="origin", size=5)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Number colours: `colormap()`
@@ -117,7 +117,7 @@ plot = Trellis(change, wrap="year", cols=4, panel_height=120,
 plot.points(x="fertility", y="life_expect", color="gap", size=5, tooltip=["country"])
 plot.colormap(scale="diverging", midpoint=0)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A gradient is hard to read a value back from. A **binned** scale gives about `bins=`
@@ -130,7 +130,7 @@ plot = Trellis(gap, wrap="year", cols=4, panel_height=120)
 plot.points(x="fertility", y="life_expect", color="pop", size=5, tooltip=["country"])
 plot.colormap("cividis", scale="quantile", bins=4).legend(format=".2s")
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ### Hold the colours to a range
@@ -145,7 +145,7 @@ plot = Trellis(change, wrap="year", cols=4, panel_height=120,
 plot.points(x="fertility", y="life_expect", color="gap", size=5, tooltip=["country"])
 plot.colormap(scale="diverging", limits=(-20, 20))
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 Values outside take the end colours, and the legend marks the ends that stand for them
@@ -182,7 +182,7 @@ plot = Trellis(change, wrap="year", cols=4, panel_height=120,
 plot.points(x="fertility", y="life_expect", color="gap", size=5, tooltip=["country"])
 plot.colormap(scale="binned", bins=8, midpoint=0)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `midpoint="auto"` takes it away. A linear or a quantile scale has no midpoint.
@@ -212,7 +212,7 @@ months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 plot = Trellis(sales(), wrap="store", panel_height=150)
 plot.line(x="month", y="units", color="product").order("month", months)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 `by=` takes `"median"`, `"mean"`, `"min"`, `"max"`, `"sum"` or `"count"`. Ordering panels

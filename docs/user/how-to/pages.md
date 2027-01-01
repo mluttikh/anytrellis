@@ -12,7 +12,7 @@ readings = sensors(stations=150, sensors=1, hours=24 * 7)
 plot = Trellis(readings, wrap="station", title="150 stations")
 plot.line(x="time", y="temp", width=1)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 ## Turn the pages
@@ -115,7 +115,7 @@ info = frame.group_by("station").agg(
 )
 plot.panel_stats(info).sort_panels("range temp", descending=True)
 plot
-print(plot._embed_html())  # markdown-exec: hide
+print(plot.embed_html())  # markdown-exec: hide
 ```
 
 A column with the name of a statistic the plot computes (`rows`, say) replaces it.
@@ -184,7 +184,7 @@ regions = Trellis(sensors(stations=40, sensors=1, hours=48), wrap="station", pag
                   title="Stations by region")
 regions.line(x="time", y="temp", width=1)
 regions
-print(regions._embed_html())  # markdown-exec: hide
+print(regions.embed_html())  # markdown-exec: hide
 ```
 
 - **A wrap** shows a level's panels, as many rows as its largest level needs. With `rows=`,
