@@ -57,6 +57,10 @@ All notable changes to anytrellis. The format follows
   `order()`, `palette=`, `open()`) should now say `False` and `True`. `as_category()` labels
   them so too. On axes, for sizes and in summaries booleans stay 0 and 1, so their mean is
   a share.
+- **A warning when a number colour joins several lines into one**: `line(color="depth")`
+  colours one line along its length, so profiles at five depths were joined into a zigzag
+  without a word. It names the fix, `group="depth"`, as `line()`'s documentation now does.
+  For areas and bands too.
 - **`order("site", [...])` ignores levels that the data hasn't on panels too**, as it did on
   axes and for colours; it was an error there. One list of every site or month now serves
   each plot. On all of them, a warning says when none of the levels is in the data, or when
@@ -85,6 +89,8 @@ All notable changes to anytrellis. The format follows
 - **Tiles and bars vanished when positions differed by rounding**: with 0.3 in some rows and
   0.1 + 0.2 in others, a `rect()` tile or a bar was as wide as that difference. Such values
   now count as one position when the width is set.
+- **`redundant=True` broke lines with a number colour into dots**: each value of the colour
+  became a line of its own.
 - **Thin white lines in saved heat maps**: at some sizes, a column or a row of pixels between
   two tiles stayed empty in `save_png()` and `save_svg()`. Tiles that touch now share the very
   same side.

@@ -108,6 +108,7 @@ from anytrellis.layers import (
     segment_geometry,
     series_codes,
     step_of,
+    tells_apart,
 )
 from anytrellis.linking import Link, Masks, highlight_message
 from anytrellis.pages import (
@@ -492,6 +493,9 @@ class Trellis:
         self._period: dict[str, Any] = {}
         """A time axis's labels in the middle of their periods (``axis(period=True)``)."""
         self._orders: dict[str, Order] = {}
+        self._checked_lines: dict[int, Table | None] = {}
+        """The rows each layer's lines were checked with (``_check_lines``; None: it has
+        warned)."""
         self._checked_orders: dict[str, Order] = {}
         """Those whose levels were compared with the data's (``_check_orders``)."""
         if self._repeat:  # the rows as the columns were given
@@ -655,8 +659,9 @@ class Trellis:
             data: The layer's table (default: the plot's).
             x: The x column.
             y: The y column.
-            color: A colour column (one line per category; numbers along a colormap) or
-                one colour.
+            color: A colour column, or one colour. Categories: a line each. Numbers colour
+                a line along its length and don't split it; for a line per value, give the
+                column as ``group`` too: ``color="depth", group="depth"``.
             group: Column(s) whose combinations are separate lines (besides ``color``).
             step: Steps instead of slopes: ``"post"`` (each value holds until the next
                 point: a level that changes at the points, as a counter or a state),
@@ -899,7 +904,8 @@ class Trellis:
             data: The layer's table (default: the plot's).
             x: The x column.
             y: The y column.
-            color: A colour column (one area per category) or one colour.
+            color: A colour column (one area per category; numbers don't split: see
+                ``line``) or one colour.
             group: Column(s) whose combinations are separate areas (besides ``color``).
             position: ``"stack"`` (default: each series on the ones before it, at equal x),
                 ``"fill"`` (stacked as shares of the total at each x, up to 1) or
@@ -4846,7 +4852,30 @@ class Trellis:
                 ))  # fmt: skip
             doubt = order_doubt(name, order.levels, levels)
             if doubt is not None:
-                warnings.warn(doubt, skip_file_prefixes=(str(Path(__file__).parent),), stacklevel=2)
+                _warn_user(doubt)
+
+    def _check_lines(self, layer: Layer, table: Table, grid: Grid) -> None:
+        """Warn, once a layer, when lines (areas, bands) that a number colour tells apart
+        are joined as one: a number colours a line along it, and doesn't split it."""
+        name, key = layer.color, id(layer)
+        if layer.mark not in ("line", "area", "band") or name is None or name not in table \
+                or table.named(name).kind != "number" or layer.x is None:  # fmt: skip
+            return
+        rows = self._table(layer)
+        if key in self._checked_lines and self._checked_lines[key] in (None, rows):
+            return
+        self._checked_lines[key] = rows
+        x = table.column(layer.x)
+        at = x.level_codes().astype(np.float64) if x.kind == "category" else x.values
+        series = _series(layer, table, grid.assign(table), len(grid.panels))
+        if tells_apart(series, at, table.column(name).values):
+            self._checked_lines[key] = None
+            each = {"line": "a line", "area": "an area", "band": "a band"}[layer.mark]
+            group = [*layer.group, name] if layer.group else name
+            _warn_user(f"{layer.name}: color={name!r} holds numbers, which colour {each} along "
+                       f"its length, and don't split it: rows of several values of {name!r} at "
+                       f"one {layer.x!r} are joined. Add group={group!r} for {each} per "
+                       "value")  # fmt: skip
 
     def _want_columns(self) -> None:
         """Tell each lazy table the columns the plot reads, so it reads them in one query."""
@@ -5032,6 +5061,8 @@ class Trellis:
                 continue
             table = d.table
             detail: Detail | None = None
+            if d.part is None:
+                self._check_lines(d.user, table, grid)
             if d.part is not None:
                 geom = d.part.build(x_levels, y_levels, colors.levels)
                 _paint(layer, table, geom, colors)
@@ -6571,14 +6602,20 @@ def _split_along(layer: Layer, table: Table) -> Table:
     return table
 
 
+def _warn_user(message: str) -> None:
+    """A warning at the line of the user's code that led to it."""
+    warnings.warn(message, skip_file_prefixes=(str(Path(__file__).parent),), stacklevel=2)
+
+
 def _series_names(layer: Layer, table: Table) -> list[str]:
-    """The columns splitting a line, area or band into series: its groups, colour and
-    dash."""
+    """The columns splitting a line, area or band into series: its groups, and its colour
+    and dash when they hold categories (a number colours a line along its length)."""
     extra = list(layer.group)
     if layer.color is not None and layer.color in table and \
             table.named(layer.color).kind == "category":  # fmt: skip
         extra.append(layer.color)
-    if layer.dash_by is not None and layer.dash_by in table and layer.dash_by not in extra:
+    if layer.dash_by is not None and layer.dash_by in table and layer.dash_by not in extra \
+            and table.named(layer.dash_by).kind == "category":  # fmt: skip
         extra.append(layer.dash_by)
     return extra
 

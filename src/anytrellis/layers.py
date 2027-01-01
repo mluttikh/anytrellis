@@ -212,6 +212,20 @@ def expand(
 STEPS = ("pre", "post", "mid")
 
 
+def tells_apart(series: np.ndarray, x: np.ndarray, color: np.ndarray) -> bool:
+    """Whether a number colour looks like the name of several lines joined as one: rows of
+    a series share an x, the colour tells those apart everywhere, and its values recur (in
+    two rows or more, on average), as a measurement's along one line don't."""
+    ok = np.isfinite(x) & np.isfinite(color)
+    series, x, color = series[ok], x[ok], color[ok]
+    if len(np.unique(color)) * 2 > len(color):
+        return False
+    order = np.lexsort((color, x, series))
+    s, x, c = series[order], x[order], color[order]
+    together = (s[1:] == s[:-1]) & (x[1:] == x[:-1])
+    return bool(together.any() and not (together & (c[1:] == c[:-1])).any())
+
+
 def line_geometry(
     rows: np.ndarray, panel: np.ndarray, x: np.ndarray, y: np.ndarray, series: np.ndarray,
     step: str | None = None,
