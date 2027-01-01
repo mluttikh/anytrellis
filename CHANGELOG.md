@@ -6,6 +6,13 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Points in a band, on bars or on a heat map couldn't be hovered or clicked**: the filled
+  mark answered for them, as in every plot of points with `smooth()`. A point or a line the
+  pointer is on now comes first, unless a solid mark covers it; the arrow keys reach each
+  mark too.
+
 ## [0.13.0] - 2027-01-01
 
 ### Added

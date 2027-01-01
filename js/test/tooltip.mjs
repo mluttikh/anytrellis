@@ -188,5 +188,43 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+// points over and under filled marks: each is found with the pointer beside its centre, by
+// hovering and by clicking, unless a solid mark covers it
+for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {
+  const { page, errors } = await open(`fills-${name}.html`);
+  const points = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const r = v.front.getBoundingClientRect();
+    const l = v.scene.layers.find((q) => q.spec.type === "points");
+    return v.views.flatMap((w) => Array.from({ length: l.starts[w.panel + 1] - l.starts[w.panel] }, (_, k) => {
+      const i = (l.starts[w.panel] + k) * 4;
+      return [r.x + w.map.ox + l.coords[i] * w.map.sx, r.y + w.map.oy + l.coords[i + 1] * w.map.sy];
+    }));
+  });
+  let found = 0;
+  for (const [x, y] of points) {
+    await hoverAt(page, [x + 1.5, y + 1]);
+    found += await page.evaluate(([px, py]) => {
+      const v = window.anytrellisViews[0];
+      const r = v.front.getBoundingClientRect();
+      const h = v.front_.hovers[0];
+      return h && Math.hypot(h.x + r.x - px, h.y + r.y - py) < 0.6 ? 1 : 0;
+    }, points.reduce((a, b) => (Math.hypot(b[0] - x - 1.5, b[1] - y - 1) < Math.hypot(a[0] - x - 1.5, a[1] - y - 1) ? b : a))); // (two overlap)
+  }
+  check(points.length > 5 && found === (seen ? points.length : 0), `${name}: ${found} of ${points.length} points found${seen ? "" : " (a solid tile covers them)"}`);
+  const clicked = await page.evaluate(([x, y]) => {
+    const v = window.anytrellisViews[0];
+    const r = v.front.getBoundingClientRect();
+    const vi = v.viewAt(x - r.x, y - r.y);
+    const w = v.views[vi];
+    v.clickSelect(vi, x + 1.5 - r.x, y + 1 - r.y, false);
+    const [ux, uy] = v.brush.at[0];
+    return Math.hypot(w.map.ox + ux * w.map.sx + r.x - x, w.map.oy + uy * w.map.sy + r.y - y);
+  }, points[2]);
+  check(clicked < 0.6 === seen, `${name}: a click ${seen ? "selects the point" : "selects what covers it"} (${clicked.toFixed(2)} px off)`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 await browser.close();
 process.exit(failures.length ? 1 : 0);

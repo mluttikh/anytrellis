@@ -1341,8 +1341,7 @@ export class TrellisView {
   private clickSelect(vi: number, x: number, y: number, add: boolean): void {
     const v = this.views[vi];
     const scene = this.scene;
-    const picked = v && scene ? pick(scene, v.panel, v.map, x, y, HOVER_RADIUS) : null;
-    const hit = picked && this.hidden(picked.layer, picked.instance) ? null : picked;
+    const hit = v && scene ? pick(scene, v.panel, v.map, x, y, HOVER_RADIUS, this.skipped()) : null;
     if (!hit || !v) {
       if (add) return;
       if (this.brush) this.setBrush(null, true); // (a linked plot's too)
@@ -2158,7 +2157,7 @@ export class TrellisView {
     const v = this.views.find((w) => w.panel === p)!;
     const x = v.map.ox + stop.x * v.map.sx;
     const y = v.map.oy + stop.y * v.map.sy;
-    this.hover(x, y);
+    this.hover(x, y, { layer: this.scene.layers[stop.layer], instance: stop.instance, distance: 0 });
     if (!this.front_.hovers.length) {
       const layer = this.scene.layers[stop.layer];
       this.front_.hovers = [{ x, y, r: 4, color: colorOf(layer, stop.instance) }];
@@ -3185,7 +3184,7 @@ export class TrellisView {
     return this.front_.ends.find((e) => x >= e.x - 2 && x <= e.x + e.w + 2 && Math.abs(y - e.y) <= h) ?? null;
   }
 
-  private hover(x: number, y: number): void {
+  private hover(x: number, y: number, mark: Hit | null = null): void {
     if (!this.spec || !this.scene) return;
     this.toolsAt(x, y);
     // a line's end label: as its legend entry, its marks shown in every panel
@@ -3215,8 +3214,7 @@ export class TrellisView {
     this.front_.crossGroup = spec.panels[p].xg;
     this.front_.readout = { panel: p, x: spec.x.kind === "band" ? null : ux, y: spec.y.kind === "band" ? null : uy };
     this.front_.hoverPanel = p;
-    const picked = pick(this.scene, p, v.map, x, y, HOVER_RADIUS);
-    const hit = picked && this.hidden(picked.layer, picked.instance) ? null : picked;
+    const hit = mark ?? pick(this.scene, p, v.map, x, y, HOVER_RADIUS, this.skipped());
     // lines coloured by category: every series at the nearest x
     const across = this.seriesAt(p, v, ux, y, hit);
     if (across) {
@@ -3656,6 +3654,11 @@ export class TrellisView {
   private hidden(layer: LayerData, i: number): boolean {
     const iso = this.isolated;
     return !!iso && layer.spec.color.legend === iso.index && !!layer.codes && layer.codes[i] !== iso.level;
+  }
+
+  /** The marks the pointer passes over: those hidden (undefined: none is). */
+  private skipped(): ((layer: LayerData, i: number) => boolean) | undefined {
+    return this.isolated ? (layer, i) => this.hidden(layer, i) : undefined;
   }
 
   /** The chosen legend entries stand out (legendbox.ts). */
