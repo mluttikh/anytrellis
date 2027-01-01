@@ -94,6 +94,9 @@ All notable changes to anytrellis. The format follows
 - **Thin white lines in saved heat maps**: at some sizes, a column or a row of pixels between
   two tiles stayed empty in `save_png()` and `save_svg()`. Tiles that touch now share the very
   same side.
+- **The last x label was missing in all panels of a row but the last**, its tick there without
+  a number, when it was near the panel's edge. It is now pulled inward, as at the plot's own
+  edges, and left out only where it still doesn't fit.
 - **A gradient legend short of room** put its high end on a line of its own; the gradient and
   its two ends now stay together, under the title.
 - **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and

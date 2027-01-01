@@ -2720,7 +2720,7 @@ def _flat_strip(svg: _Svg, th: dict[str, str], look: dict[str, Any], s: Strip,
     svg.close()
 
 
-LABEL_ROOM = 4
+LABEL_ROOM = 6
 """Room (px) an x label leaves at its panel's right edge when another panel's x axis follows."""
 
 
@@ -2739,6 +2739,7 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, box: PanelBox, v: _Vie
     per = r.w / max(1.0, v.x[1] - v.x[0])  # a band's width
     mode = lay.x_labels
     a = angle_of(spec)
+    period = bool(spec["x"].get("period"))
     last_right = -math.inf
 
     def at(k: int, n: int) -> float:  # a label's middle, line k of n from the edge
@@ -2762,9 +2763,11 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, box: PanelBox, v: _Vie
             svg.close()
             return
         w = text_width(text, fs)
-        if x + w / 2 > end:
-            return  # next to a panel's axis: not up to its labels
         lx = min(max(x, r.x + w / 2), r.x + r.w - w / 2 + 6)
+        if lx + w / 2 > end:  # next to a panel's axis: pulled in, its tick still at its end
+            lx = end - w / 2
+            if period or x > end + LABEL_ROOM or lx - w / 2 < r.x:
+                return  # (a period's label stays in its period)
         if lx - w / 2 < last_right + 6:
             return
         svg.text(lx, at(0, 1), text, muted, anchor="middle")
@@ -2772,7 +2775,6 @@ def _x_axis(svg: _Svg, spec: dict[str, Any], lay: Layout, box: PanelBox, v: _Vie
 
     # left to right (a reversed x: its ticks from high to low), each after the last
     xs = _x_ticks(spec, v, mode, fs)
-    period = bool(spec["x"].get("period"))
     for value, text in xs[::-1] if v.sx < 0 else xs:
         x = v.ox + value * v.sx
         if x < r.x - 0.5 or x > r.x + r.w + 0.5:

@@ -234,9 +234,9 @@ def test_x_labels_of_neighbouring_panels_do_not_run_together() -> None:
     data = sensors(stations=3, hours=24 * 61)
     t = Trellis(data, wrap="station", cols=3).line(x="time", y="temp")
     words = texts(figure_svg(t, width=700))
-    # the first two panels leave out the label at their right edge (the next panel's
-    # first is there); the last keeps it
-    assert words.count("May") == 1
+    # the label at a panel's right edge is pulled inward, short of the next panel's first
+    # (how far apart: test_end_labels.py)
+    assert words.count("May") == 3
     assert words.count("Mar") == 3
 
 
