@@ -92,6 +92,25 @@ print(plot.embed_html())  # markdown-exec: hide
 
 `group=["station", "sensor"]` takes several columns: a line per combination.
 
+A *number* column as `color=` colours a line along its length and doesn't split it: a
+temperature line coloured by humidity stays one line. When each value is a line of its own,
+such as a profile at each depth, give the column as `group=` too:
+
+```python exec="on" source="above" session="marks" html="true"
+import numpy as np
+
+x = np.tile(np.linspace(-3, 3, 61), 6)
+depth = np.repeat(np.arange(0, 30, 5), 61)
+profiles = {"x": x, "depth": depth, "flow": np.exp(-((x / (1 + depth / 20)) ** 2)) - depth / 60}
+plot = Trellis(profiles, panel_height=180)
+plot.line(x="x", y="flow", color="depth", group="depth")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+Without `group=`, the lines would be joined into one, and a warning says so. For a separate
+colour and legend entry per value instead of a gradient, use `as_category("depth")`.
+
 ### Dashes
 
 `dash=` a category column draws a line per category, each dashed its own way: solid,
