@@ -160,7 +160,8 @@ it; from Python, that is `select(color=(10, None))`. Tooltips show the values as
 - The limits hold for one number colour column. A plot with several refuses them, as does
   a quantile scale, whose steps come from the values.
 - Plots with the same limits and colour column share one legend in
-  `concat(..., legend="collect")`.
+  `concat(..., legend="collect")`. To give the plots of a figure one scale over all their
+  data, use [`share_color=True`](figures.md#one-colour-scale-for-several-plots).
 
 !!! note "Looking for values out of range"
 

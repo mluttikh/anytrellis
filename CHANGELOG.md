@@ -13,6 +13,10 @@ All notable changes to anytrellis. The format follows
   take the end colours; the legend marks those ends (`≤ -2`, `≥ 2`), and dragging or
   clicking there selects the values beyond too. Either end may be `None`; a binned scale has
   exactly `bins=` even steps between two limits.
+- **`concat(share_color=True)`**, or `"row"`, `"col"`, and `Concat.share(color=)`: one colour
+  scale for the plots of a figure, for each colour column they have in common. Numbers share
+  their range and steps; a category has the same colour in every plot. A plot's `colormap()`
+  and palette hold for those that give none. With `legend="collect"`, one legend.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

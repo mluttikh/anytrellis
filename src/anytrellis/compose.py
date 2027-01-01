@@ -28,6 +28,9 @@ plot's spec (``Shared``), so a notebook, a page and an image agree; a plot chang
 gives its peers the new range. The plots sharing an axis read it alike too: an ``axis()``
 setting that changes how it reads (format, spacing, every, ticks, minor, labels and angle,
 period) one plot gives, those that don't give their own take (the first in the figure's).
+
+``share_color`` does the same for colours (``SharedColors``, decision 0041), column by column:
+the plots coloured by a column of the same name have one scale for it.
 """
 
 from __future__ import annotations
@@ -36,8 +39,14 @@ import html
 import math
 import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Union
+
+import numpy as np
+
+from anytrellis.data import MISSING_LABEL, natural_order
+from anytrellis.styling import NumberScale
 
 if TYPE_CHECKING:
     from anytrellis.figure import Frame
@@ -135,6 +144,151 @@ class Shared:
             self._busy = False
 
 
+@dataclass(frozen=True)
+class ColorJoin:
+    """A colour column's scale as the plots of a figure share it: a category column's
+    levels and palettes, or a number column's way, range and steps; its legend's title and
+    format, for the plots that give none."""
+
+    kind: str
+    title: str
+    format: str | None = None
+    levels: tuple[str, ...] = ()
+    palette: tuple[str, ...] = ()
+    named: tuple[tuple[str, str], ...] = ()
+    numbers: NumberScale = NumberScale()  # noqa: RUF009 - frozen
+    range: tuple[float, float] = (0.0, 1.0)
+    breaks: tuple[float, ...] | None = None
+
+
+class SharedColors:
+    """Plots that share their colours in a figure: each colour column that two or more of
+    them have (by its name) on one scale over all their data (``Trellis._joined_colors``).
+    A plot belongs to the group its figure last gave it, as with an axis (``Shared``)."""
+
+    def __init__(self, plots: list[Trellis]) -> None:
+        self.plots = plots
+        self._busy = False
+
+    def members(self) -> list[Trellis]:
+        """Its plots that are still its: not given to another figure's group since."""
+        return [p for p in self.plots if p._sharing.get("color") is self]
+
+    def joins(self) -> dict[str, tuple[ColorJoin, list[Trellis]]]:
+        """Each shared column's scale, and the plots that have it."""
+        having: dict[str, list[Trellis]] = {}
+        for plot in self.members():
+            plot._scene()  # its own columns, as built
+            for name in plot._colors.order:
+                if name not in plot._colors.fixed:  # (a horizon's bands have their own)
+                    having.setdefault(name, []).append(plot)
+        return {n: (_color_join(n, ps), ps) for n, ps in having.items() if len(ps) > 1}
+
+    def apply(self) -> bool:
+        """Give each plot its columns' shared scales, built again where they changed;
+        whether any column is shared."""
+        if self._busy:  # a plot built again, telling the group: it has the scales already
+            return True
+        self._busy = True
+        try:
+            joins = self.joins()
+            for plot in self.members():
+                target = {n: join for n, (join, plots) in joins.items()
+                          if any(p is plot for p in plots)}  # fmt: skip
+                if target != plot._joined_colors:
+                    plot._joined_colors = target
+                    plot._changed()
+            return bool(joins)
+        finally:
+            self._busy = False
+
+
+def _color_join(name: str, plots: list[Trellis]) -> ColorJoin:
+    """The scale of colour column ``name`` over the data of ``plots``, which all have it."""
+    scales = [p._colors for p in plots]
+    kinds = sorted({s.kinds[name] for s in scales})
+    if len(kinds) > 1:
+        raise ValueError(f"share_color: column {name!r} holds different kinds in the plots "
+                         f"({', '.join(kinds)}); make them the same (as_category() reads "
+                         "numbers as categories), or leave share_color off")  # fmt: skip
+    titles = [p._own_legend_title(s.order.index(name), name)
+              for p, s in zip(plots, scales, strict=True)]  # fmt: skip
+    title = next((t for t in titles if t != name), name)
+    if kinds == ["category"]:
+        given = {tuple(p._palette()) for p in plots if p.palette is not None}
+        if len(given) > 1:
+            raise ValueError(f"share_color: the plots give {name!r} different palettes; give "
+                             "palette= to one of them, or the same to each")  # fmt: skip
+        levels = _joined_levels([s.own.levels[name] for s in scales])
+        named: dict[str, str] = {}
+        for plot in plots:
+            for level, color in plot._named_colors.items():
+                if level in levels and named.setdefault(level, color) != color:
+                    raise ValueError(f"share_color: the plots' palettes give {level!r} "
+                                     f"different colours ({named[level]}, {color})")  # fmt: skip
+        palette = given.pop() if given else tuple(plots[0]._palette())
+        return ColorJoin("category", title, levels=levels, palette=palette,
+                         named=tuple(named.items()))  # fmt: skip
+    numbers = _joined_numbers(name, plots)
+    ranges = [s.own.ranges[name] for s in scales]
+    lo, hi = numbers.span(float(min(r[0] for r in ranges)), float(max(r[1] for r in ranges)))
+    values = None
+    if numbers.scale == "quantile":
+        if any(name in s.unread for s in scales):
+            raise ValueError("share_color: a quantile scale needs every row's value; with "
+                             "load='pages' use scale='binned'")  # fmt: skip
+        values = np.concatenate([v for s in scales for v in s.values[name]])
+    breaks = numbers.breaks(lo, hi, values)
+    return ColorJoin(
+        kinds[0],
+        title,
+        format=next((p._formats["color"] for p in plots if "color" in p._formats), None),
+        numbers=numbers,
+        range=(lo, hi),
+        breaks=None if breaks is None else tuple(breaks),
+    )
+
+
+def _joined_numbers(name: str, plots: list[Trellis]) -> NumberScale:
+    """The ``colormap()`` settings of ``plots`` as one: each setting from the plots that
+    give it, which must agree."""
+    out: dict[str, Any] = {}
+    for field in fields(NumberScale):
+        for plot in plots:
+            value = getattr(plot._number_scale, field.name)
+            if value != field.default and out.setdefault(field.name, value) != value:
+                raise ValueError(
+                    f"share_color: the plots colour {name!r} by different settings: "
+                    f"colormap({field.name}=...) is {out[field.name]!r} in one and {value!r} "
+                    "in another; give it to one of them, or the same to each"
+                )
+    return NumberScale(**out)
+
+
+def _joined_levels(lists: list[tuple[str, ...]]) -> tuple[str, ...]:
+    """Every plot's categories, each once: in their natural order when each plot's are, else
+    in the order of the first plot that has another (``order()``, an Enum's), the others'
+    before the category they come before; missing last."""
+    bare = [[v for v in levels if v != MISSING_LABEL] for levels in lists]
+    given = [levels for levels in bare if levels != natural_order(levels)]
+    if not given:
+        out = natural_order({v for levels in bare for v in levels})
+    else:
+        out = list(given[0])
+        for levels in [*given[1:], *(b for b in bare if b not in given)]:
+            waiting: list[str] = []
+            for v in levels:
+                if v not in out:
+                    waiting.append(v)
+                    continue
+                at = out.index(v)
+                out[at:at] = waiting
+                waiting = []
+            out += waiting
+    missing = [MISSING_LABEL] if any(MISSING_LABEL in levels for levels in lists) else []
+    return (*out, *missing)
+
+
 class Concat:
     """Plots in one figure, side by side and one under another: made by ``a | b``,
     ``a / b`` or ``concat()``. Shown in a notebook, saved as one page (``save_html``) or
@@ -151,6 +305,7 @@ class Concat:
         legend: str = "keep",
         share_x: bool | str = False,
         share_y: bool | str = False,
+        share_color: bool | str = False,
     ) -> None:
         from anytrellis.plot import Trellis
 
@@ -196,26 +351,33 @@ class Concat:
         """How its plots share an x range: ``"none"``, ``"all"``, ``"row"``, ``"col"``."""
         self.share_y = share_mode(share_y, "y")
         """How its plots share a y range (as ``share_x``)."""
+        self.share_color = share_mode(share_color, "color")
+        """How its plots share their colours (as ``share_x``)."""
         self._group = uuid.uuid4().hex
         self._widget: Any = None
 
-    def share(self, x: bool | str | None = None, y: bool | str | None = None) -> Concat:
-        """One range on an axis for its plots: ``True`` every plot, ``"row"`` the plots in
-        each row, ``"col"`` those in each column, ``False`` each its own (the default).
+    def share(self, x: bool | str | None = None, y: bool | str | None = None,
+              color: bool | str | None = None) -> Concat:  # fmt: skip
+        """One range on an axis, or one colour scale, for its plots: ``True`` every plot,
+        ``"row"`` the plots in each row, ``"col"`` those in each column, ``False`` each its
+        own (the default).
 
         ```python
         (cars | trucks).share(y=True)       # both plots' y from the lowest to the highest
         concat(a, b, c, d, cols=2).share(x="col", y="row")
+        (measured | modeled).share(color=True)  # a value, the same colour in both
         ```
 
         The range holds each plot's own over all its panels (``axis(limits=)`` included),
-        and every panel of the plots takes it, whatever their own ``axis(share=)``. Returns the
-        figure.
+        and every panel of the plots takes it, whatever their own ``axis(share=)``. Colours
+        are shared column by column (``concat(share_color=)``). Returns the figure.
         """
         if x is not None:
             self.share_x = share_mode(x, "x")
         if y is not None:
             self.share_y = share_mode(y, "y")
+        if color is not None:
+            self.share_color = share_mode(color, "color")
         return self
 
     # ---- making figures ----------------------------------------------------------------
@@ -247,7 +409,8 @@ class Concat:
         """A plain row or column to add to: no title, its columns alike, aligned, each
         plot's legend its own."""
         return (self.title is None and len(set(self.widths)) <= 1 and self.align
-                and self.legend == "keep" and self.share_x == self.share_y == "none")  # fmt: skip
+                and self.legend == "keep"
+                and self.share_x == self.share_y == self.share_color == "none")  # fmt: skip
 
     def _cell(self, index: int) -> dict[str, Any] | None:
         """What the browser needs to line item ``index`` up with the others (a plot's), or
@@ -286,15 +449,16 @@ class Concat:
         return out
 
     def _share_groups(self, axis: str) -> list[list[Trellis]]:
-        """The groups of plots that share a range on ``axis``, by its figures' (nested ones'
-        too) ``share_x`` / ``share_y``: groups with a plot in common are one."""
+        """The groups of plots that share a range on ``axis`` (or, ``"color"``, their
+        colours), by its figures' (nested ones' too) ``share_x`` and the like: groups with a
+        plot in common are one."""
         lines: list[list[Trellis]] = []
 
         def plots_of(items: Sequence[Item]) -> list[Trellis]:
             return [p for it in items for p in (it.plots if isinstance(it, Concat) else [it])]
 
         def walk(fig: Concat) -> None:
-            mode = fig.share_x if axis == "x" else fig.share_y
+            mode = getattr(fig, f"share_{axis}")
             if mode == "all":
                 lines.append(fig.plots)
             elif mode == "row":
@@ -317,8 +481,9 @@ class Concat:
         return [g for g in groups if len(g) > 1]
 
     def _share_scales(self) -> None:
-        """Give its plots their shared ranges (``Shared``); a plot it doesn't share an axis
-        of has its own again."""
+        """Give its plots their shared ranges (``Shared``) and colours; a plot it doesn't
+        share an axis (or the colours) of has its own again."""
+        self._share_colors()
         for axis in ("x", "y"):
             groups = [Shared(axis, plots, f"{self._group}-{axis}{i}")
                       for i, plots in enumerate(self._share_groups(axis))]  # fmt: skip
@@ -335,6 +500,24 @@ class Concat:
                         plot._changed()
             for group in groups:
                 group.apply()
+
+    def _share_colors(self) -> None:
+        """Give its plots their shared colours (``SharedColors``), or their own again."""
+        groups = [SharedColors(plots) for plots in self._share_groups("color")]
+        group_of = {id(p): g for g in groups for p in g.plots}
+        for plot in self.plots:
+            group = group_of.get(id(plot))
+            if group is not None:
+                plot._sharing["color"] = group
+            elif plot._sharing.pop("color", None) is not None and plot._joined_colors:
+                plot._joined_colors = {}
+                plot._changed()
+        shared = [group.apply() for group in groups]
+        if groups and not any(shared):
+            columns = sorted({n for g in groups for p in g.plots for n in p._colors.order})
+            raise ValueError("share_color: no two of the plots are coloured by a column of the "
+                             f"same name (their colour columns: {columns or 'none'}); rename "
+                             "one, or leave share_color off")  # fmt: skip
 
     # ---- in a notebook -------------------------------------------------------------------
 
@@ -704,7 +887,8 @@ class Concat:
 
 def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None = None,
            title: str | None = None, align: bool = True, legend: str = "keep",
-           share_x: bool | str = False, share_y: bool | str = False) -> Concat:  # fmt: skip
+           share_x: bool | str = False, share_y: bool | str = False,
+           share_color: bool | str = False) -> Concat:  # fmt: skip
     """Plots (or figures) in one figure: a row of them, or a grid of ``cols`` columns,
     filled row by row.
 
@@ -714,6 +898,7 @@ def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None
     concat(scatter, counts)                       # side by side, as scatter | counts
     concat(a, b, c, d, cols=2)                    # a grid: two rows of two
     concat(scatter, counts, widths=[2, 1], title="Cars")  # the first twice as wide
+    concat(measured, modeled, share_color=True, legend="collect")  # one scale, one legend
     ```
 
     Args:
@@ -732,9 +917,16 @@ def concat(*plots: Item, cols: int | None = None, widths: Sequence[float] | None
             row, ``"col"`` those in each column; ``False`` (the default) each its own. The
             range holds each plot's own over all its panels, and every panel takes it.
         share_y: One y range for the plots, as ``share_x``.
+        share_color: One colour scale for the plots (``True``, ``"row"``, ``"col"``, as
+            ``share_x``), for each colour column that two or more of them have, by its name:
+            a number column's range, and its steps, over all their data; a category the same
+            colour in each. ``colormap()``, ``palette=``, the legend's title and format given
+            to one plot hold for those that give none; ``colormap()`` settings and palettes
+            that differ are an error. The legends stay each plot's: ``legend="collect"``
+            shows the one they share once.
     """
     return Concat(plots, cols=cols, widths=widths, title=title, align=align, legend=legend,
-                  share_x=share_x, share_y=share_y)  # fmt: skip
+                  share_x=share_x, share_y=share_y, share_color=share_color)  # fmt: skip
 
 
 def beside(left: Item, right: Item) -> Concat:

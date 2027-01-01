@@ -13,7 +13,7 @@ whole table's levels, so axes and colours stay the same from page to page."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -574,6 +574,16 @@ def group_order(codes: np.ndarray, n: int, within: np.ndarray | None = None) -> 
         order = step if order is None else order[step]
     assert order is not None
     return order
+
+
+def natural_order(levels: Iterable[str]) -> list[str]:
+    """Categories in the order a column has them by itself: numbers (``as_category``) by
+    value, text with the numbers in it by value."""
+    levels = list(levels)
+    try:
+        return sorted(levels, key=float)
+    except ValueError:
+        return sorted(levels, key=_natural)
 
 
 def _natural(text: str) -> tuple[Any, ...]:

@@ -141,6 +141,42 @@ Axes share a range only when they are of the same kind: numbers with numbers, ti
 times, log with log. Categories can't be joined: axes of categories share only when they
 hold the same ones, in the same order, which they already show alike.
 
+## One colour scale for several plots
+
+A colour means something in its own plot only: a number column's scale runs over that
+plot's data, and its categories take the palette's colours in turn. Side by side, one value
+can have two colours, and Europe can be blue in one plot and orange in the next.
+`share_color=True` gives the figure's plots one scale, and `legend="collect"` shows it once:
+
+```python exec="on" source="above" session="figures" html="true"
+light = Trellis(cars.filter(pl.col("weight") < 3000), title="Under 3000 lb").points(
+    x="acceleration", y="mpg", color="horsepower")
+heavy = Trellis(cars.filter(pl.col("weight") >= 3000), title="3000 lb and over").points(
+    x="acceleration", y="mpg", color="horsepower")
+
+figure = concat(light, heavy, share_color=True, legend="collect")
+figure
+print(figure._embed_html())  # markdown-exec: hide
+```
+
+`"row"` and `"col"` share it among the plots in each row or column, and
+`(light | heavy).share(color=True)` does it to a figure made with `|` or `/`.
+
+- **Columns are shared by name**: each colour column that two or more of the plots have.
+  A plot's other colour columns keep their own scale. Values to compare must have one name in
+  both tables: with `measured_mm` in one plot and `modeled_mm` in the other, there is
+  nothing to share, which is an error.
+- **Numbers** share their range, and the steps of a binned or quantile scale, over all the
+  plots' data. To hold them to a range of your own, give one plot
+  [`colormap(limits=)`](colours.md#hold-the-colours-to-a-range).
+- **Categories** are those of every plot, each with one colour, and the legend lists them
+  all, also those a plot doesn't have. Shapes and dashes by the same column follow.
+- **Settings given to one plot hold for the others**: `colormap()`, `palette=`, and the
+  legend's title and format. Two plots that give different colour settings are an error, as
+  their colours couldn't be compared. `code()` writes each plot's own settings alone.
+
+When a plot shown in the figure changes, the others follow.
+
 ## Linked plots in a figure
 
 Plots linked with [`link()`](link.md) stay linked in a figure, in a notebook and in its

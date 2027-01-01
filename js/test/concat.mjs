@@ -225,6 +225,27 @@ check(JSON.stringify(rs.Light.x) === JSON.stringify(start.Light.x) && JSON.strin
   `Reset in the other plot brings both back (${JSON.stringify(rs.Light)})`);
 await page.screenshot({ path: join(out, `concat-shared-${tag}.png`), fullPage: true });
 
+// colours shared: origins that differ between two plots, and a number's range in two more:
+// one legend each, and one colour a value
+await page.goto(`file://${join(dir, "concat-colors.html")}${renderer ? `?renderer=${renderer}` : ""}`);
+await page.waitForFunction(() => document.querySelectorAll(".anytrellis-embed[data-state='ready']").length === 4);
+await page.waitForSelector(".anytrellis-figure-legend .atr-gradient");
+const colors = await page.evaluate(() => ({
+  groups: [...document.querySelectorAll(".anytrellis-figure-legend .atr-legend-group")].map((g) => g.textContent),
+  // the colours each plot draws each origin in
+  drawn: window.anytrellisViews.slice(0, 2).map((v) => {
+    const { codes, set } = v.scene.layers[0];
+    const labels = v.spec.legends[0].labels;
+    return Object.fromEntries([...codes].map((c, i) => [labels[c], [...set.colors.slice(i * 4, i * 4 + 3)].join()]));
+  }),
+}));
+check(colors.groups.length === 2 && colors.groups[0] === "originEuropeJapanUSA" && colors.groups[1].startsWith("mpg"), `shared colours: one legend a column (${JSON.stringify(colors.groups)})`);
+check(colors.drawn[0].USA === colors.drawn[1].USA && colors.drawn[0].Europe !== colors.drawn[1].Japan, `an origin has one colour in both (${JSON.stringify(colors.drawn)})`);
+await page.locator(".anytrellis-figure-legend .atr-legend-pick", { hasText: "Japan" }).click();
+const japan = await page.evaluate(() => window.anytrellisViews.slice(0, 2).map((v) => v.selected?.selected ?? null));
+check(japan[0] === 0 && japan[1] > 0, `a click on one only the second plot has selects there alone (${japan})`);
+await page.screenshot({ path: join(out, `concat-colors-${tag}.png`), fullPage: true });
+
 check(errors.length === 0, `no page errors (${errors.join("; ")})`);
 await browser.close();
 if (failures.length) process.exit(1);
