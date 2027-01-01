@@ -60,6 +60,11 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **Heat maps are much lighter**: the tiles of a `rect()` in a grid are stored as the grid's
+  columns and rows, and a number colour's values in 32 bits where nothing shown or selected
+  changes by it. 28 panels of 64 by 64 tiles make a page of 0.5 MB compressed instead of 1.9,
+  and a notebook gets 1.2 MB instead of 5. Nothing to set; uneven grids, log axes and missing
+  tiles too.
 - **Saved and embedded plots are about half the size**: `save_html()`, `to_html()` and
   `embed_html()` compress the data in the page, for links and figures too. A million points
   take 22 MB instead of 43, and this documentation's pages 44% less after the web
@@ -87,6 +92,9 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- **No value in the tooltip of a large saved heat map**: from 50,000 cells of tooltip text, a
+  saved page showed only x and y. It now shows a number colour's value, for points and bars
+  too.
 - **`colormap(scale="binned", midpoint=)` ignored the midpoint**: with a diverging colormap
   and more data on one side, values above it could take the colours of those below. The
   steps now start from the midpoint, both sides equally deep, in `"RdBu_r"` by default.

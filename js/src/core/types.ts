@@ -13,6 +13,17 @@ export interface BufferRef {
   byteLength: number;
 }
 
+/** Rectangles in a grid (codec.py: add_tiles): on each axis the two sides of each column (x)
+ * or row (y) once (`ends`, float64, 2 each), and each rectangle's place among them. */
+export interface TilesRef {
+  id: string;
+  dtype: "float64";
+  count: number;
+  components: number;
+  x: { ends: BufferRef; at: BufferRef };
+  y: { ends: BufferRef; at: BufferRef };
+}
+
 /** `log`, `sqrt`, `symlog`: numbers in a transformed scale's units (log10, √, symlog):
  * zoomed and panned like numbers, labelled as the values (ticks.ts: `untransform`). */
 export type AxisKind = "number" | "time" | "band" | "log" | "sqrt" | "symlog";
@@ -119,9 +130,11 @@ export interface ColorSpec {
   /** Per instance, the level of a category colour column (legend `legend`). */
   codes: BufferRef | null;
   legend: number | null;
-  /** Per instance, the value of a number colour column (float64): a range of the legend
-   * selects by it. */
+  /** Per instance, the value of a number colour column (float64, or float32 where that is
+   * close enough: codec.py, slim): a range of the legend selects by it. */
   values?: BufferRef | null;
+  /** Too many rows for `tips`: how a saved page writes the value in the tooltip. */
+  tip?: { name: string; format: string | null; whole: boolean } | null;
   /** Per instance, an opacity column's opacity (uint8, 0 to 255), times the colour's alpha. */
   alphas?: BufferRef | null;
 }
@@ -132,7 +145,7 @@ export interface MarkLayerSpec {
   name: string;
   count: number;
   /** x0, y0, x1, y1 per instance (float64, relative to the axis origins), sorted by panel. */
-  coords: BufferRef;
+  coords: BufferRef | TilesRef;
   /** Panel p holds instances starts[p] .. starts[p + 1]. */
   starts: BufferRef;
   color: ColorSpec;

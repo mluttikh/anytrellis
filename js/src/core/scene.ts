@@ -3,7 +3,7 @@
 // bytes, and the panel ranges. Also finding the instance nearest the pointer (hover).
 
 import { type InstanceSet, KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "./renderers/renderer";
-import type { BufferRef, DataSource, MarkLayerSpec, TextLayerSpec, TrellisSpec } from "./types";
+import type { BufferRef, DataSource, MarkLayerSpec, TextLayerSpec, TilesRef, TrellisSpec } from "./types";
 import { isMark } from "./types";
 
 export interface LayerData {
@@ -16,7 +16,7 @@ export interface LayerData {
   set: InstanceSet;
   codes: Uint16Array | null;
   /** Per instance, a number colour's value (null: none). */
-  values: Float64Array | null;
+  values: Float64Array | Float32Array | null;
   /** Areas: the base at each end of an instance (axis units, relative to the origin). */
   base: Float64Array | null;
   /** Each instance's link key, or null: the layer is not linked. */
@@ -69,7 +69,9 @@ export function bufferIds(spec: TrellisSpec): string[] {
       if (l.colors) ids.push(l.colors.id);
     }
     if (!isMark(l)) continue;
-    ids.push(l.coords.id, l.starts.id);
+    if ("x" in l.coords) ids.push(l.coords.x.ends.id, l.coords.x.at.id, l.coords.y.ends.id, l.coords.y.at.id);
+    else ids.push(l.coords.id);
+    ids.push(l.starts.id);
     if (l.color.rgba) ids.push(l.color.rgba.id);
     if (l.color.codes) ids.push(l.color.codes.id);
     if (l.color.values) ids.push(l.color.values.id);
@@ -107,6 +109,21 @@ function view(source: DataSource, ref: BufferRef): ArrayBufferView {
   }
 }
 
+/** A layer's x0, y0, x1, y1 per instance: as sent, or a grid of tiles put together. */
+function corners(source: DataSource, ref: BufferRef | TilesRef): Float64Array {
+  if (!("x" in ref)) return view(source, ref) as Float64Array;
+  const out = new Float64Array(ref.count * 4);
+  for (const [k, side] of [ref.x, ref.y].entries()) {
+    const ends = view(source, side.ends) as Float64Array;
+    const at = view(source, side.at) as Uint8Array | Uint16Array;
+    for (let i = 0; i < ref.count; i++) {
+      out[i * 4 + k] = ends[at[i] * 2];
+      out[i * 4 + k + 2] = ends[at[i] * 2 + 1];
+    }
+  }
+  return out;
+}
+
 /** Layers without a colour (contour lines of values) in the theme's text colour, `ink`, as
  * `rgb` bytes: whether any changed. A new set under a key of its own: what is made from the
  * old one (faded, cut) is made again. */
@@ -142,7 +159,7 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
       layers.push(kept);
       return;
     }
-    const coords = view(source, l.coords) as Float64Array;
+    const coords = corners(source, l.coords);
     const starts = view(source, l.starts) as Uint32Array;
     const n = l.count;
     const f32 = new Float32Array(n * 4);
@@ -211,7 +228,7 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
       // the layer's index too: two layers can draw the same data (a density's fill and line)
       set: { key: `${index}:${l.coords.id}:${l.color.rgba?.id ?? l.color.solid?.join(",")}:${l.color.alphas?.id ?? ""}`, version: nextVersion++, count: n, coords: f32, colors, base },
       codes: l.color.codes ? (view(source, l.color.codes) as Uint16Array) : null,
-      values: l.color.values ? (view(source, l.color.values) as Float64Array) : null,
+      values: l.color.values ? (view(source, l.color.values) as Float64Array | Float32Array) : null,
       link: l.link ? (view(source, l.link) as Uint32Array) : null,
       groups: l.groups ? (view(source, l.groups) as Uint32Array) : null,
       tipRows: l.tip_rows ? (view(source, l.tip_rows) as Uint32Array) : null,

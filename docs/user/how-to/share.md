@@ -118,7 +118,7 @@ app.
 | In the page | Kept |
 | --- | --- |
 | Zoom, pan, hover, box zoom, fit y | Yes |
-| `tooltip=` columns | Yes, for up to 50,000 values a layer (rows × columns); past that, only the marks' own values |
+| `tooltip=` columns | Yes, for up to 50,000 values a layer (rows × columns); past that, only the marks' own values and a number colour's |
 | Brushing and legend clicks | Yes, in the page |
 | `link=` within the plot | Yes |
 | The panel opened with `open()` and a selection made with `select()` | Yes, as the page opens |

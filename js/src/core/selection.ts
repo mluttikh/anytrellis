@@ -220,6 +220,9 @@ export function select(scene: Scene, brush: Brush): Selection {
     const mine = !!legend && layer.spec.color.legend === legend.index;
     const codes = mine && legend!.levels.length ? layer.codes : null;
     const values = mine && legend!.range ? layer.values : null;
+    // values rounded to 32 bits: the range's ends too, so a value at an end stays in it
+    const at = values instanceof Float32Array ? Math.fround : (v: number): number => v;
+    const [low, high] = [at(v0), at(v1)];
     for (const { x0, x1, y0, y1, panel: p, lasso } of regions) {
       const from = p === null ? 0 : (layer.starts[p] ?? 0);
       const to = (legend && !codes && !values) || (pin && clicked) ? from : p === null ? n : (layer.starts[p + 1] ?? 0);
@@ -227,7 +230,7 @@ export function select(scene: Scene, brush: Brush): Selection {
       for (let i = from; i < to; i++) {
         if (mask[i]) continue;
         if (codes && !chosen[codes[i]]) continue;
-        if (values && !(values[i] >= v0 && (short ? values[i] < v1 : values[i] <= v1))) continue;
+        if (values && !(values[i] >= low && (short ? values[i] < high : values[i] <= high))) continue;
         const ax = c[i * 4];
         const ay = c[i * 4 + 1];
         const bx = c[i * 4 + 2];

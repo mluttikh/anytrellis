@@ -38,7 +38,7 @@ from anytrellis.channels import (
     shape_paths,
     swarm,
 )
-from anytrellis.codec import DTYPES, Buffers
+from anytrellis.codec import Buffers
 from anytrellis.equal import Ranges, fit_equal, linked_panels
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
@@ -1506,9 +1506,7 @@ def _focus_layout(spec: dict[str, Any], width: float, height: float | None,
 
 
 def _array(buffers: Buffers, ref: dict[str, Any]) -> np.ndarray:
-    data = np.frombuffer(buffers.data[ref["id"]], dtype=DTYPES[ref["dtype"]])
-    data = data[: ref["count"] * ref["components"]]
-    return data.reshape(-1, ref["components"]) if ref["components"] > 1 else data
+    return buffers.read(ref)
 
 
 @dataclass
@@ -1694,6 +1692,7 @@ def select(marks: list[_Marks], brush: dict[str, Any],
             if values is not None and legend is not None:
                 a, b = legend_range(legend["range"])
                 v = values[lo:hi]
+                a, b = v.dtype.type(a), v.dtype.type(b)  # (rounded as the values are)
                 hit &= (v >= a) & ((v < b) if short else (v <= b))
             mask[lo:hi] |= hit
         if layer.link is not None:

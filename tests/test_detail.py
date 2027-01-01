@@ -58,8 +58,7 @@ def view(plot: Trellis, x: Range | None = None, y: Range | None = None, w: float
 def coords(plot: Trellis, index: int, shown: bool = True) -> np.ndarray:
     spec, buffers = plot._shown_scene() if shown else plot._scene()
     ref = spec["layers"][index]["coords"]
-    data = buffers.data[ref["id"]]
-    return np.frombuffer(data, dtype="<f8").reshape(-1, 4)
+    return buffers.read(ref)
 
 
 # ---- M4 -------------------------------------------------------------------------------------

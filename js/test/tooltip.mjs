@@ -160,5 +160,33 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // a heat map of 51,200 tiles: the page has no tooltip text, but each tile's value
+  const { page, errors, at } = await open("many-tiles.html");
+  await hoverAt(page, at(1, 0.3, 0.5));
+  const tip = await tipOf(page);
+  const [col, row, level] = [tip.x[1], tip.rows[0].value, tip.rows[1]?.value].map(Number);
+  check(tip.shown && tip.rows.length === 2 && tip.rows[1].label === "level" && level === (col + row) / 100, `a tile of many: its value, from the page (${tip.x}, ${JSON.stringify(tip.rows)})`);
+  const counts = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const l = v.scene.layers[0];
+    const edges = v.spec.legends[0].breaks;
+    const got = [];
+    for (let k = 1; k + 1 < edges.length - 1; k++) {
+      v.setBrush({ x: null, y: null, panel: null, lasso: null, legend: { index: 0, levels: [], range: [edges[k], edges[k + 1]] } }, true);
+      let want = 0;
+      for (let i = 0; i < l.set.count; i++) {
+        const u = Math.round(((l.coords[i * 4] + l.coords[i * 4 + 2]) / 2 + v.spec.x.origin) + ((l.coords[i * 4 + 1] + l.coords[i * 4 + 3]) / 2 + v.spec.y.origin)) / 100;
+        if (u >= edges[k] && u < edges[k + 1]) want++;
+      }
+      got.push([v.selected.selected, want]);
+    }
+    return { got, small: l.values instanceof Float32Array, grid: "x" in l.spec.coords };
+  });
+  check(counts.small && counts.grid && counts.got.length > 3 && counts.got.every(([a, b]) => a === b && a > 0), `each step of its legend chooses its tiles and no others (${JSON.stringify(counts)})`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 await browser.close();
 process.exit(failures.length ? 1 : 0);

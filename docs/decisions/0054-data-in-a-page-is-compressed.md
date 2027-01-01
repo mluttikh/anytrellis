@@ -34,4 +34,4 @@ it. Bokeh compresses its arrays before the base64.
 
 - Saving takes longer: 0.3 s more for a million points.
 - The spec (titles, tooltip text) isn't compressed, only the web server's gzip reaches it.
-- A tile still has its four corners, and its value in 64 bits.
+- ~~A tile still has its four corners, and its value in 64 bits.~~ Solved by 0055.

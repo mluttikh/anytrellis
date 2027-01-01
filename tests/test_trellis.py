@@ -28,8 +28,7 @@ def scene(t: Trellis) -> tuple[dict[str, Any], Any]:
 
 def array(t: Trellis, ref: dict[str, Any]) -> np.ndarray:
     _, buffers = scene(t)
-    a = np.frombuffer(buffers.data[ref["id"]], dtype=DTYPES[ref["dtype"]])
-    return a.reshape(-1, ref["components"]) if ref["components"] > 1 else a
+    return buffers.read(ref)
 
 
 def coords(t: Trellis, layer: int = 0) -> np.ndarray:

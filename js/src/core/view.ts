@@ -40,6 +40,7 @@ import { type FigurePlace, FigureMember } from "./align";
 import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal";
 import { type Extent, fitted } from "./fit";
 import { type Span, ZoomMember, sameSpan } from "./figurezoom";
+import { numberFormat, sixDigits } from "./format";
 import { type Frame, type Layout, type Rect, layout as computeLayout, panelName, panelShape, panelsBox } from "./layout";
 import { MOTION_MS, motionFrom, reducedMotion, tween } from "./motion";
 import { lookOf } from "./look";
@@ -3387,6 +3388,12 @@ export class TrellisView {
       this.placeTip(px, py);
       this.hoverKey = key;
       return;
+    }
+    const own = layer.spec.color.tip;
+    if (own && layer.values && !this.opts.tooltip) {
+      // no Python to ask (a saved page): the colour's value, which the page has
+      const v = layer.values[hit.instance];
+      rows.push({ label: own.name, value: Number.isNaN(v) ? "" : own.format ? numberFormat(own.format)(v) : own.whole ? String(v) : sixDigits(v) });
     }
     this.renderTip(head, rows);
     this.placeTip(px, py);
