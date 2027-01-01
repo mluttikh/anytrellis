@@ -187,6 +187,10 @@ class Grid:
             out = np.where(out >= 0, self._kept[np.maximum(out, 0)], -1)
         return out
 
+    def levels_of(self, column: str) -> list[str]:
+        """A facet column's levels, in order."""
+        return self._levels[column]
+
     def whole(self, table: Table) -> bool:
         """Whether ``table`` has every facet column: each of its rows has one panel (and
         that panel's margins)."""
@@ -502,11 +506,7 @@ def _levels(columns: list[Column], order: Order | None, tables: Sequence[Table])
     if order is None:
         return levels
     if order.levels is not None:
-        given = [str(v) for v in order.levels]
-        unknown = [v for v in given if v not in levels]
-        if unknown:
-            raise ValueError(f"order: {unknown} are not levels of {first.name!r}: {levels}")
-        return given + [v for v in levels if v not in given]
+        return reorder(levels, order.levels)
     if order.by is not None:
         stat = _summaries(first.name, levels, order, tables)
         ranked = sorted(range(len(levels)), key=lambda i: (np.isnan(stat[i]), stat[i]))
@@ -516,6 +516,37 @@ def _levels(columns: list[Column], order: Order | None, tables: Sequence[Table])
             ]
         return [levels[i] for i in ranked]
     return levels[::-1] if order.descending else levels
+
+
+def reorder(levels: list[str], given: Sequence[str] | None) -> list[str]:
+    """``levels`` with those in ``given`` first, in its order; the given that are none of
+    them are left out (a domain's every level may be listed: twelve months, for a quarter)."""
+    if not given:
+        return levels
+    present = set(levels)
+    first = list(dict.fromkeys(v for v in given if v in present))
+    chosen = set(first)
+    return first + [v for v in levels if v not in chosen]
+
+
+def order_doubt(name: str, given: Sequence[str], levels: Sequence[str]) -> str | None:
+    """What is likely a mistake in the levels ``order()`` lists, as a warning (None:
+    nothing): one that differs from a level in case only, or none of them a level."""
+    present = set(levels)
+    absent = [v for v in dict.fromkeys(given) if v not in present]
+    if not absent or not levels:
+        return None
+    near = {v.casefold(): v for v in levels if v not in given}
+    pairs = [(v, near[v.casefold()]) for v in absent if v.casefold() in near]
+    if pairs:
+        listed = ", ".join(f"{v!r} ({has!r} is)" for v, has in pairs[:5])
+        more = f" and {len(pairs) - 5} more" if len(pairs) > 5 else ""
+        return f"order({name!r}): not in the data, so ignored: {listed}{more}"
+    if len(absent) == len(set(given)):
+        some = lambda vs: ", ".join(map(repr, vs[:5])) + (", ..." if len(vs) > 5 else "")  # noqa: E731
+        return (f"order({name!r}): none of the levels listed is in the data, so it orders "
+                f"nothing. Listed: {some(absent)}; in the data: {some(list(levels))}")  # fmt: skip
+    return None
 
 
 def ordered_levels(name: str, order: Order, tables: Sequence[Table]) -> list[str]:

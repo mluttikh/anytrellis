@@ -51,6 +51,10 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **`order("site", [...])` ignores levels that the data hasn't on panels too**, as it did on
+  axes and for colours; it was an error there. One list of every site or month now serves
+  each plot. On all of them, a warning says when none of the levels is in the data, or when
+  one differs from the data's in case only.
 - **A plot of more columns than fit scrolls sideways**, the side it goes on past shaded; the
   arrow keys bring the panel they reach into view. An image drawn in Python is as wide as
   its panels need (24 px each), with a warning when that is more than the `width=` given; a
