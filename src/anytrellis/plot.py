@@ -2819,7 +2819,7 @@ class Trellis:
         if table is not None and self._recolored():
             columns: list[tuple[Any, str]] = [(None, "None")]
             for name in table.names:
-                kind = table.kind(name)
+                kind = table.named_kind(name)
                 # (a database's: listed without counting its levels)
                 lazy = table.lazy is not None
                 few = kind == "category" and (lazy or len(table.levels(name)) <= COLOR_LEVELS)
@@ -2993,7 +2993,9 @@ class Trellis:
         """Read number columns as categories: their distinct values are the levels, in
         order (``-10, -2, 3``), labelled as numbers (``4``, not ``4.0``), rows without a
         value last. A colour then takes the palette's colours and a legend of the levels,
-        an axis a band each, ``group=`` a series each, as a text column would.
+        an axis a band each, ``group=`` a series each, as a text column would. A boolean
+        column needs it on an axis only (a band for ``False`` and one for ``True``): colours
+        and facets read it so by themselves.
 
         ```python
         t.as_category("cylinders").points(x="weight", y="mpg", color="cylinders")
@@ -3782,7 +3784,7 @@ class Trellis:
         if legend is not None:  # only the chosen colours (another column's: none)
             name, chosen = legend
             want = "number" if isinstance(chosen, tuple) else "category"
-            if user.color != name or name not in whole or whole.kind(name) != want:
+            if user.color != name or name not in whole or whole.named_kind(name) != want:
                 where = never(named[0])
             elif isinstance(chosen, tuple):
                 # no high end: still not NaN, which databases order above every number
@@ -4002,9 +4004,9 @@ class Trellis:
             if legend is not None:  # only the chosen colours (another column's: none)
                 name, chosen = legend
                 want = "number" if isinstance(chosen, tuple) else "category"
-                if lay.color != name or name not in tb or tb.column(name).kind != want:
+                if lay.color != name or name not in tb or tb.named(name).kind != want:
                     return np.zeros(tb.n, dtype=bool)
-                values = tb.column(name).values
+                values = tb.named(name).values
                 if isinstance(chosen, tuple):
                     with np.errstate(invalid="ignore"):
                         mask &= values >= chosen[0]
@@ -4065,7 +4067,7 @@ class Trellis:
                     return {"index": index, "levels": [], "range": ends}
             raise ValueError("select(color=(low, high)) needs a number colour column (a "
                              "gradient legend)")  # fmt: skip
-        wanted = [str(c) for c in ([color] if isinstance(color, str) else list(color))]
+        wanted = [str(c) for c in ([color] if isinstance(color, str | bool) else list(color))]
         for index, lg in enumerate(legends):
             labels = lg.get("labels") or []
             if lg["kind"] == "category" and all(w in labels for w in wanted):
@@ -4533,8 +4535,8 @@ class Trellis:
         def combinations() -> Table:
             found = distinct(whole, columns)
             for name in columns:  # their levels too, without asking again
-                if found.kind(name) == "category":
-                    whole.memo(("levels", name), lambda name=name: found.column(name).levels)
+                if found.named_kind(name) == "category":
+                    whole.memo(("levels", name), lambda name=name: found.named(name).levels)
             found.whole = whole
             return found
 
@@ -4754,12 +4756,13 @@ class Trellis:
         whole = self._data
         assert whole is not None
         _check_log(layer, scales)
+        whole = _split_along(layer, whole)
         found = queried_parts(layer, whole, grid, _input_scales(layer, scales, whole))
         if found is None:
             names = tuple(n for n in dict.fromkeys([*grid.columns, *_layer_columns(layer)])
                           if n is not None and n in whole)  # fmt: skip
             rows = whole.memo(("rows", names), lambda: self._query_rows(grid, None, names))
-            table = _scaled(layer, rows, scales)
+            table = _split_along(layer, _scaled(layer, rows, scales))
             found = summary_parts(layer, table, grid.assign(table), len(grid.panels))
         self._queried[id(layer)] = (key, found)
         return found
@@ -4836,10 +4839,10 @@ class Trellis:
             if name in grid.columns:
                 levels = grid.levels_of(name)
             else:  # (load="pages": the table's levels from a query, its rows not read)
-                having = [t for t in tables if name in t and t.kind(name) == "category"]
+                having = [t for t in tables if name in t and t.named_kind(name) == "category"]
                 levels = list(dict.fromkeys(
                     v for t in having for v in
-                    (t.levels(name) if self._load == "pages" else t.column(name).levels)
+                    (t.levels(name) if self._load == "pages" else t.named(name).levels)
                 ))  # fmt: skip
             doubt = order_doubt(name, order.levels, levels)
             if doubt is not None:
@@ -4941,6 +4944,7 @@ class Trellis:
                 if layer.mark not in SUMMARIES:
                     drawn.append(_Drawn(layer, layer, table, None))
                     continue
+                table = _split_along(layer, table)
                 made = summary_parts(
                     layer,
                     table,
@@ -4976,7 +4980,7 @@ class Trellis:
                                      "categories")  # fmt: skip
                 col = lr.color
                 if col is None or col not in table_of(id(lr)) or \
-                        table_of(id(lr)).column(col).kind != "category":  # fmt: skip
+                        table_of(id(lr)).named(col).kind != "category":  # fmt: skip
                     raise ValueError(f"{lr.name}: position='dodge' sets each colour's points "
                                      "side by side: color= must be a column of "
                                      "categories")  # fmt: skip
@@ -5425,7 +5429,7 @@ class Trellis:
             return None
         colors = self._colors
         name = layer.color
-        if name is not None and name in table and table.column(name).kind == "category" \
+        if name is not None and name in table and table.named(name).kind == "category" \
                 and geom.codes is not None:  # fmt: skip
             return {"names": list(colors.levels[name]),
                     "series": buffers.add(geom.codes.astype(np.uint16), "uint16"),
@@ -6286,7 +6290,7 @@ class _ColorScales:
             name = layer.color
             if name is None or name not in table:
                 continue
-            column = table.column(name)
+            column = table.named(name)
             if name not in self.order:
                 self.order.append(name)
             self.kinds[name] = column.kind
@@ -6451,7 +6455,7 @@ def _geometry(
     numbers = x_levels is None and y_levels is None
     if layer.mark == "points" and numbers and cell_colors is not None and dense:
         values = None
-        color_col = table.column(layer.color) if layer.color is not None and \
+        color_col = table.named(layer.color) if layer.color is not None and \
             layer.color in table else None  # fmt: skip
         if color_col is not None and color_col.kind == "number":
             values = color_col.values[geom.rows]
@@ -6557,12 +6561,22 @@ def _series(layer: Layer, table: Table, panel_of: np.ndarray | None, npanels: in
     return codes * (npanels + 1) + (panel_of + 1)
 
 
+def _split_along(layer: Layer, table: Table) -> Table:
+    """A summary's table. One split (coloured) by the boolean column it is drawn along reads
+    it as categories in both: a bar for ``False`` and one for ``True``, in their colours."""
+    name = layer.color
+    if name is not None and name in (layer.x, layer.y) and name in table and \
+            table.kind(name) == "number" and table.named_kind(name) == "category":  # fmt: skip
+        return table.categorized(name)
+    return table
+
+
 def _series_names(layer: Layer, table: Table) -> list[str]:
     """The columns splitting a line, area or band into series: its groups, colour and
     dash."""
     extra = list(layer.group)
     if layer.color is not None and layer.color in table and \
-            table.column(layer.color).kind == "category":  # fmt: skip
+            table.named(layer.color).kind == "category":  # fmt: skip
         extra.append(layer.color)
     if layer.dash_by is not None and layer.dash_by in table and layer.dash_by not in extra:
         extra.append(layer.dash_by)
@@ -6630,7 +6644,7 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
         slot = 1.0
         if dodged is not None:  # each colour in its slot of the band
             name, slot = dodged
-            code = axis_values(table.column(name), colors.levels[name])
+            code = axis_values(table.named(name), colors.levels[name])
             shift = np.where(np.isfinite(code), (code + 0.5) * slot - DODGE_WIDTH / 2, 0.0)
             if x_levels is not None:
                 x = x + shift
@@ -6655,7 +6669,7 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
     else:
         codes: np.ndarray | None = None
         ncodes = 0
-        color_col = table.column(layer.color) if layer.color is not None and \
+        color_col = table.named(layer.color) if layer.color is not None and \
             layer.color in table else None  # fmt: skip
         if color_col is not None and color_col.kind == "category":
             levels = colors.levels[color_col.name]
@@ -6695,7 +6709,7 @@ def _paint(layer: Layer, table: Table, geom: Geometry, colors: _ColorScales) -> 
         colors.channels.paint(layer, table, geom)
     if layer.color is None or layer.color not in table:
         return
-    column = table.column(layer.color)
+    column = table.named(layer.color)
     if column.kind == "category":
         codes = axis_values(column, colors.levels[column.name]).astype(np.int64)
         palette = np.array([rgba(c) for c in colors.colors(column.name)], dtype=np.uint8)
@@ -6934,7 +6948,7 @@ def _tooltip_columns(layer: Layer, table: Table) -> list[str]:
         names = [n for n in (layer.y, layer.y2) if n is not None] + names
     color = layer.color
     if color is not None and color in table and color not in names:
-        names += [color] if table.column(color).kind == "number" else []
+        names += [color] if table.named(color).kind == "number" else []
     for name in (
         layer.shape,
         layer.dash_by,

@@ -2516,7 +2516,7 @@ def _color(layer: Layer, table: Table) -> Column | None:
     """The category column a summary is split by (a colour), or None."""
     if layer.color is None or layer.color not in table:
         return None
-    col = table.column(layer.color)
+    col = table.named(layer.color)
     if col.kind != "category":
         raise ValueError(
             f"{_called(layer)} with color={layer.color!r}: a summary is split by a category "

@@ -158,7 +158,7 @@ class Pairs(Trellis):
         self._color_column = color_column
         self._tips = [n for n in (*names, color_column, *tooltip) if n is not None]
         self._keep_empty = not corner
-        cat = color_column is not None and source.column(color_column).kind == "category"
+        cat = color_column is not None and source.named_kind(color_column) == "category"
         one = self._palette()[0] if color is None else color
         self._data = _melt(source, names, color_column, corner)
         self.points(x=X, y=Y, color=color_column or one, size=size, opacity=opacity,
@@ -273,7 +273,7 @@ def _melt(source: Table, names: list[str], color: str | None, corner: bool) -> T
         COL: _category(COL, names, col_codes),
     }
     if color is not None:
-        c = source.column(color)
+        c = source.named(color)
         tiled = np.tile(c.values, m)
         arrays[color] = tiled
         columns[color] = (
@@ -303,7 +303,7 @@ def _groups(source: Table, by: str | None) -> list[tuple[str | None, np.ndarray]
     """The rows of each colour (or all rows), with the colour's label."""
     if by is None:
         return [(None, np.ones(source.n, dtype=bool))]
-    c = source.column(by)
+    c = source.named(by)
     codes = c.level_codes()
     return [(level, codes == k) for k, level in enumerate(c.levels)]
 

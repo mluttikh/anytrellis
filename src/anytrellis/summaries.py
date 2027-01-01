@@ -542,10 +542,10 @@ class _Ask:
         layer, whole = self.layer, self.whole
         if layer.color is None or layer.color not in whole:
             return None
-        if whole.kind(layer.color) != "category":
+        if whole.named_kind(layer.color) != "category":
             raise ValueError(
                 f"{_called(layer)} with color={layer.color!r}: a summary is split by a "
-                f"category column, and this one holds {whole.kind(layer.color)}s "
+                f"category column, and this one holds {whole.named_kind(layer.color)}s "
                 "(as_category() reads it as categories)"
             )
         return Column(layer.color, "category", np.zeros(0, dtype=object),
@@ -636,7 +636,7 @@ class _Ask:
     def _color_codes(self, color: Column | None, found: Table) -> np.ndarray:
         if color is None or not color.levels:
             return np.zeros(found.n, dtype=np.int64)
-        return np.maximum(found.column(color.name).level_codes(), 0)
+        return np.maximum(found.named(color.name).level_codes(), 0)
 
     # ---- queries -------------------------------------------------------------------------
 
@@ -1241,7 +1241,7 @@ def _axis_values(rows: Table, name: str, scale: str) -> np.ndarray:
 
 
 def _labels(rows: Table, name: str) -> np.ndarray:
-    return np.asarray(rows.column(name).values).astype(str)
+    return np.asarray(rows.named(name).values).astype(str)
 
 
 def _head_codes(heads: list[tuple[np.ndarray, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
