@@ -25,7 +25,7 @@ print(plot.embed_html())  # markdown-exec: hide
 
 | Column | Axis | Notes |
 | --- | --- | --- |
-| Numbers | A number axis | Integers and floats; `NaN` and nulls are left out of a layer |
+| Numbers | A number axis | Integers and floats; `NaN`, nulls and infinite values are left out of a layer, and [counted](#rows-not-shown) |
 | Dates and datetimes | A time axis | Ticks from years to fractions of a second, as you zoom |
 | Text and categories | A category axis | A band per category, in alphabetical order unless [ordered](colours.md#order-categories); nulls become a `(missing)` category |
 
@@ -39,6 +39,25 @@ Booleans are read by what they are for:
 - **Axes, sizes and summaries**: the numbers 0 and 1, so a mean is a share, such as the
   share of parts that passed: `bars(x="line", y="ok", stat="mean")`. `t.as_category("ok")`
   gives them a band each on an axis instead.
+
+## Rows not shown
+
+A row can't be drawn when its number or date on an axis is missing or infinite, or has no
+place on the scale (0 on a log axis), nor a point without a value in its `size=` column. The
+plot says so: a chip in its header, "40 rows not shown", tells why when you click it. Saved
+images say it under the plot, and so does the [description](accessibility.md). In Python:
+
+```python
+plot = Trellis(trial).points(x="dose", y="response").axis("x", scale="log")
+plot.left_out   # {("dose", "0 or less"): 40, ("response", "missing"): 7}
+```
+
+Each row counts once, at its first reason. "Not fully shown" means that another layer or
+panel does draw some of them. Rows outside an axis's `limits=` are not counted: pan or zoom
+out and they are there.
+
+For a plot to publish, `Trellis(trial, left_out_note=False)` leaves out the chip and the line in
+images. The description and `left_out` still have it.
 
 ## A dict of columns
 

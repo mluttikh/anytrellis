@@ -3314,6 +3314,8 @@ def _arrange(plot: Trellis, width: float | None, height: float | None,
         if spec.get("caption")
         else []
     )
+    if spec.get("left_out"):  # under the caption (view.ts: withNote)
+        caption = [*caption, *wrap_text(spec["left_out"]["text"], width - 16, size * CAPTION)]
     sub_h = len(subtitle) * size * LINE + 4 if subtitle else 0
     page_h = size * LINE + 6 if page_label else 0  # as widget.css .atr-pager's padding
     cap_line = size * CAPTION * LINE

@@ -332,6 +332,9 @@ export interface TrellisSpec {
   legend_position?: "auto" | "top" | "bottom" | "right" | "none";
   /** Start with y fitted to the data in view (it follows x zooms). */
   fit_y?: boolean;
+  /** Rows the layers couldn't draw (Python's `left_out`): for the header, and the whole of
+   * it, with the reasons. Absent: none, or left_out_note=False. */
+  left_out?: { short: string; text: string };
   /** The plot's description for screen readers (Python's, or alt=): the figure's label. */
   description?: string;
   /** The settings panel's sections (null: no panel, controls=False). Each setting is the

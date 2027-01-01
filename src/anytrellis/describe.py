@@ -91,9 +91,10 @@ def describe(
     rows: int | None,
     x: Axis,
     y: Axis,
+    left_out: str = "",
 ) -> str:
-    """The description: what is plotted, in what panels, coloured how; the rows; the
-    ranges."""
+    """The description: what is plotted, in what panels, coloured how; the rows, and
+    those left out (``left_out``, a sentence); the ranges."""
     drawn = [lr for lr in layers if lr.mark != "rule"]
     if not drawn:
         return "An empty plot."
@@ -126,6 +127,8 @@ def describe(
     out = ", ".join(parts) + "."
     if rows is not None:
         out += f" {rows:,} row{'s' if rows != 1 else ''}."
+    if left_out:
+        out += f" {left_out[0].upper()}{left_out[1:]}."
     ranges = [r for r in (_range(y, first.y, label), _range(x, first.x, label)) if r]
     if ranges:
         out += " " + "; ".join(ranges) + "."

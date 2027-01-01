@@ -81,6 +81,7 @@ Trellis(cars, col="origin", space="free_x").axis("x", share="col")  # widths by 
 Trellis(cars, wrap="origin", panel_height=150)  # or height=600, the whole plot
 Trellis(cars, wrap="origin", fit_y=True)  # y follows the data in view as x zooms
 Trellis(cars, wrap="origin", panel_buttons=False)  # no open, pin, compare buttons on hover
+Trellis(cars, wrap="origin", left_out_note=False)  # no "8 rows not shown" (see t.left_out)
 Trellis(cars, wrap="origin", redundant=True)  # a colour column also as shapes and dashes
 Trellis(cars, wrap="origin", alt="Heavier cars use more fuel.")  # for screen readers
 Trellis(cars, wrap="origin").points(x="weight", y="mpg").description  # the one made for it
