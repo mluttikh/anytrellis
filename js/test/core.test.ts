@@ -186,7 +186,7 @@ describe("a grid's blank cells and panels' own strips", () => {
     expect([corner.showX, diagonal.showY]).toEqual([true, true]);
     expect(diagonal.rect.x).toBe(l.panels[1].rect.x); // no gutter: the labels go in the cell
     expect(crowdedRight(l, corner)).toBe(false);
-    expect(labelEnd(l, corner)).toBe(diagonal.yAxis!.x - 4); // "10" over "4": not drawn
+    expect(labelEnd(l, corner)).toBe(diagonal.yAxis!.x - 6); // "10" over "4": not drawn
     expect(labelEnd(l, diagonal)).toBe(Infinity);
   });
 
@@ -200,7 +200,7 @@ describe("a grid's blank cells and panels' own strips", () => {
     for (const b of l.panels) expect(b.strip!.y + b.strip!.h + 1).toBe(b.rect.y);
     // the x labels of the panel above the blank cell: short of the strip right of it
     const [corner, , diagonal] = l.panels;
-    expect(labelEnd(l, corner)).toBe(diagonal.strip!.x - 4);
+    expect(labelEnd(l, corner)).toBe(diagonal.strip!.x - 6);
     // opened: its own strip's text too
     expect(layout(s, { ...opts, focused: 2 }).panels[0].label).toBe("step 2");
   });
@@ -211,7 +211,7 @@ describe("a grid's blank cells and panels' own strips", () => {
     const [a, b] = [[0, 1, 2], [3, 4, 5]].map((page) => layout(s, { ...opts, page }));
     expect(b.panels.map((p) => p.index)).toEqual([3, 4, 5]);
     expect(b.panels.map((p) => p.rect)).toEqual(a.panels.map((p) => p.rect));
-    expect(labelEnd(b, b.panels[0])).toBe(b.panels[2].yAxis!.x - 4); // the blank cell's axes
+    expect(labelEnd(b, b.panels[0])).toBe(b.panels[2].yAxis!.x - 6); // the blank cell's axes
   });
 });
 

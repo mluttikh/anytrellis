@@ -98,6 +98,9 @@ All notable changes to anytrellis. The format follows
 - **Thin white lines in saved heat maps**: at some sizes, a column or a row of pixels between
   two tiles stayed empty in `save_png()` and `save_svg()`. Tiles that touch now share the very
   same side.
+- **The last x label was missing in all panels of a row but the last**, its tick there without
+  a number, when it was near the panel's edge. It is now pulled inward, as at the plot's own
+  edges, and left out only where it still doesn't fit.
 - **`axis(ticks=)` refused NumPy arrays of whole or 32-bit numbers**, `np.arange(3)` say.
   NumPy dates in `ticks=` now come back from `code()` as dates; those in nanoseconds were a
   whole number.

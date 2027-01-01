@@ -498,6 +498,10 @@ def layouts(out: Path) -> None:
         "ticks": Trellis(gapminder, wrap="region", cols=3, panel_height=120)
         .axis("y", ticks={40: "forty years", 60: "sixty", 80: "eighty years"})
         .axis("x", every=10, spacing=40).line(x="year", y="life_expect", group="country"),
+        "edge-labels": Trellis(pl.DataFrame({"x": [0, 50, 100] * 3, "y": [1, 3, 2] * 3,
+                                      "s": ["a"] * 3 + ["b"] * 3 + ["c"] * 3}),
+                        wrap="s", cols=3, panel_height=120)
+        .axis("x", limits=(0, 100), ticks=[0, 50, 100]).line(x="x", y="y"),
         "angled": Trellis(load("barley"), wrap="site", cols=3, panel_height=110)
         .axis("x", angle=60).axis("y", labels="none").points(x="variety", y="yield"),
         "periods": Trellis(weather, panel_height=160)

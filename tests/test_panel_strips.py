@@ -55,7 +55,7 @@ def test_blank_cells_take_the_axes_of_the_panels_beside_them() -> None:
     assert corner.show_x
     assert diagonal.show_y
     assert diagonal.y_axis_x is not None
-    assert _label_end(out, corner) == diagonal.y_axis_x - 4
+    assert _label_end(out, corner) == diagonal.y_axis_x - 6
     assert _label_end(out, at[3, 3]) == float("inf")
 
 
@@ -82,7 +82,7 @@ def test_a_column_names_each_panel_in_a_strip_of_its_own() -> None:
     at = {(p.row, p.col): b for p, b in zip(t._grid.panels, out.panels, strict=True)}
     below = at[1, 1].strip
     assert below is not None
-    assert _label_end(out, at[0, 0]) == below.x - 4  # short of the strip below
+    assert _label_end(out, at[0, 0]) == below.x - 6  # short of the strip below
     assert layout(spec, 800, focused=4).panels[0].label == spec["panels"][4]["strip"]
 
 

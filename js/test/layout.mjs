@@ -155,6 +155,17 @@ await open("minor");
 lay = await shown();
 sameAsPython("minor", lay);
 await page.screenshot({ path: join(out, `layout-minor-${tag}.png`) });
+// ---- labels at the end of the range, where another panel follows -------------------------
+await open("edge-labels");
+lay = await shown();
+sameAsPython("edge-labels", lay);
+const hundreds = await page.evaluate(async () => {
+  const doc = new DOMParser().parseFromString(await window.anytrellisViews[0].svgImage(), "image/svg+xml");
+  return [...doc.querySelectorAll("text")].filter((t) => t.textContent === "100").map((t) => Number(t.getAttribute("x")));
+});
+const inside = lay.panels.every((b, i) => hundreds[i] > b.x + b.w / 2 && hundreds[i] < b.x + b.w);
+check(hundreds.length === 3 && inside, `every panel has its last label, inside it (${hundreds.map((x) => x.toFixed(1))})`);
+await page.screenshot({ path: join(out, `layout-edge-labels-${tag}.png`) });
 await open("positions");
 lay = await shown();
 sameAsPython("positions", lay);

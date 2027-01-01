@@ -446,7 +446,7 @@ export function drawFront(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layo
 
 /** Room (px) an x label leaves at its panel's right edge when another panel's x axis follows
  * there: with the gap between them, labels of neighbours stay well apart. */
-const LABEL_ROOM = 4;
+const LABEL_ROOM = 6;
 
 /** How far right `box`'s x labels may reach: not up to the first label of an x axis right of
  * it ("AprMar"), nor into the y labels or the strip of the panel below and right of it (a
@@ -491,6 +491,7 @@ function drawXAxis(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: Lay
     ctx.lineTo(r.x + r.w, ey + out * 0.5);
   }
   let lastRight = -Infinity;
+  const period = !!spec.x.period;
   const per = v.rect.w / Math.max(1, v.x[1] - v.x[0]); // a band's width
   const a = angleOf(spec);
   // a label's middle, line k of n from the edge
@@ -517,9 +518,13 @@ function drawXAxis(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: Lay
       return;
     }
     const w = ctx.measureText(text).width;
-    // next to a panel's axis: not up to its first label ("AprMar")
-    if (x + w / 2 > end) return;
-    const lx = Math.min(Math.max(x, r.x + w / 2), r.x + r.w - w / 2 + 6);
+    let lx = Math.min(Math.max(x, r.x + w / 2), r.x + r.w - w / 2 + 6);
+    if (lx + w / 2 > end) {
+      // next to a panel's axis: pulled in, short of its first label ("AprMar"), its tick
+      // still at its end (a period's label stays in its period)
+      lx = end - w / 2;
+      if (period || x > end + LABEL_ROOM || lx - w / 2 < r.x) return;
+    }
     if (lx - w / 2 < lastRight + 6) return;
     ctx.fillText(text, lx, at(0, 1));
     lastRight = lx + w / 2;
@@ -527,7 +532,6 @@ function drawXAxis(ctx: CanvasRenderingContext2D, spec: TrellisSpec, layout: Lay
   // left to right (a reversed x: its ticks from high to low), each label after the last
   const xs = xTicks(spec, v, layout.xLabels, fs);
   if (v.map.sx < 0) xs.reverse();
-  const period = !!spec.x.period;
   for (const t of xs) {
     const x = v.map.ox + t.value * v.map.sx;
     if (x < r.x - 0.5 || x > r.x + r.w + 0.5) continue;
