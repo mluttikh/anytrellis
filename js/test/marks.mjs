@@ -182,15 +182,26 @@ check(first.gap, `which stop at them (${first.drawn} pieces of ${first.whole} se
 const box0 = await (await page.$(".atr-stage")).boundingBox();
 await page.mouse.click(light.x + 40, light.y - 60); // (a click first: then the wheel zooms)
 await page.waitForTimeout(100);
+await page.evaluate(() => {
+  // each frame's range of x and where its values are, from now on
+  const v = window.anytrellisViews[0];
+  const draw = v.draw.bind(v);
+  window.frames_ = [];
+  v.draw = () => {
+    draw();
+    window.frames_.push({ x: v.views[0].x[1] - v.views[0].x[0], data: JSON.stringify(v.front_.values.filter((l) => l.panel === 0).map((l) => [l.x, l.y])) });
+  };
+});
 await page.mouse.wheel(0, -300);
-await page.waitForTimeout(40);
-const during = await written();
-check(during.view[1] - during.view[0] < first.view[1] - first.view[0], "zoomed in");
-check(JSON.stringify(during.at.map((l) => l.data)) === JSON.stringify(first.at.map((l) => l.data)), "as it zooms, the values stay where they are on the lines");
-await page.waitForTimeout(450);
+const home = JSON.stringify(first.at.map((l) => l.data));
+await page.waitForFunction((was) => window.frames_.length && window.frames_.at(-1).data !== was, home, { timeout: 10000 }).catch(() => {});
+const frames = await page.evaluate(() => window.frames_);
+const moved = frames.find((f) => f.x < first.view[1] - first.view[0]);
+check(!!moved, "zoomed in");
+check(moved?.data === home, "as it zooms, the values stay where they are on the lines");
 const rested = await written();
 const panelBox = await page.evaluate(() => window.anytrellisViews[0].views[0].rect);
-check(rested.at.length > 0 && JSON.stringify(rested.at) !== JSON.stringify(during.at) && rested.at.every((l) => l.x > panelBox.x && l.x < panelBox.x + panelBox.w && l.y > panelBox.y && l.y < panelBox.y + panelBox.h), `then placed again, in view (${rested.at.map((l) => l.text)})`);
+check(rested.at.length > 0 && JSON.stringify(rested.at.map((l) => l.data)) !== home && rested.at.every((l) => l.x > panelBox.x && l.x < panelBox.x + panelBox.w && l.y > panelBox.y && l.y < panelBox.y + panelBox.h), `then placed again, in view (${rested.at.map((l) => l.text)})`);
 await page.mouse.move(box0.x + 2, box0.y + 2);
 await page.screenshot({ path: join(out, `marks-values-zoomed-${tag}.png`) });
 await page.keyboard.press("r");
