@@ -48,6 +48,10 @@ All notable changes to anytrellis. The format follows
   facet column's name in other case (`Site` for `site`) now gives a warning: its rows are
   drawn for every level.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
+- **Minor ticks at positions of your own**: `axis("x", minor=[0, 2.3, 5.1, 9.7])`, a list, an
+  array or a column, for an uneven grid, octave bands or delivery dates; with `ticks=` for
+  the few that have labels. On number, time, log, sqrt and symlog axes. They don't widen the
+  axis; once they would cover over a fifth of it none is drawn, until you zoom in.
 
 ### Changed
 
@@ -97,6 +101,9 @@ All notable changes to anytrellis. The format follows
 - **The last x label was missing in all panels of a row but the last**, its tick there without
   a number, when it was near the panel's edge. It is now pulled inward, as at the plot's own
   edges, and left out only where it still doesn't fit.
+- **`axis(ticks=)` refused NumPy arrays of whole or 32-bit numbers**, `np.arange(3)` say.
+  NumPy dates in `ticks=` now come back from `code()` as dates; those in nanoseconds were a
+  whole number.
 - **A gradient legend short of room** put its high end on a line of its own; the gradient and
   its two ends now stay together, under the title.
 - **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and

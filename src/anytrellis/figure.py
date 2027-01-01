@@ -557,15 +557,18 @@ def _scale_ticks(kind: str, lo: float, hi: float, count: int) -> list[Tick]:
 
 
 MINOR_GAP = 5
-"""Minor ticks closer than this (px) are left out."""
+"""Minor ticks closer than this (px) are left out; those given cover at most one px in this."""
 
 
 def minor_ticks(kind: str, lo: float, hi: float, origin: float, major: list[Tick],
-                pixels: float, minor: int | bool | None = None) -> list[float]:  # fmt: skip
+                pixels: float, minor: int | bool | list[float] | None = None
+                ) -> list[float]:  # fmt: skip
     """Minor ticks between the major ones: a log axis's (unless ``minor`` is False); a
-    number or time axis's with ``minor`` (ticks.ts: minorTicks)."""
+    number or time axis's with ``minor``; or those given, on any (ticks.ts: minorTicks)."""
     if not (hi > lo):
         return []
+    if isinstance(minor, list):
+        return _given_minors(lo, hi, major, pixels, minor)
     if kind in ("number", "time"):
         return _step_minors(kind, lo, hi, origin, major, pixels, minor) if minor else []
     if kind != "log" or minor is False:
@@ -587,6 +590,25 @@ def minor_ticks(kind: str, lo: float, hi: float, origin: float, major: list[Tick
     if (pixels / (b - a)) * math.log10(10 / 9) >= 5:
         return pick([1, 2, 3, 4, 5, 6, 7, 8, 9])
     return pick([1]) if pixels / (b - a) >= 5 else []
+
+
+def _given_minors(lo: float, hi: float, major: list[Tick], pixels: float,
+                  given: list[float]) -> list[float]:  # fmt: skip
+    """Minor ticks at the positions given (in order), all in view but those on a major one;
+    none when their 1 px lines cover more than a fifth of the axis (ticks.ts: givenMinors)."""
+    per_px = pixels / (hi - lo)
+    edge = (hi - lo) * 1e-9
+    out: list[float] = []
+    covered = 0.0
+    for v in given:
+        if v < lo - edge or v > hi + edge or any(abs(m - v) * per_px < 0.5 for m, _ in major):
+            continue
+        if out:
+            covered += min((v - out[-1]) * per_px, 1.0)
+            if covered * MINOR_GAP > pixels:
+                return []
+        out.append(v)
+    return out
 
 
 def number_parts(step: float) -> int:

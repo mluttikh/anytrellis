@@ -18,7 +18,7 @@ interface Case {
   given?: [number, string][];
   nth?: number;
   period?: boolean;
-  minor?: number | boolean;
+  minor?: number | boolean | number[];
   want: [number, string][];
   minors?: number[];
 }

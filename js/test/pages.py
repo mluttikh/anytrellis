@@ -508,6 +508,9 @@ def layouts(out: Path) -> None:
         .axis("x", period=True, labels="every 2").line(x="date", y="temp_max", width=0.8),
         "minor": Trellis(weather, panel_height=160)
         .axis("both", minor=True).line(x="date", y="temp_max", width=0.8),
+        "positions": Trellis(gapminder, wrap="region", cols=3, panel_height=120)
+        .axis("y", ticks={40: "forty", 80: "eighty"}, minor=[40, 43.5, 51, 52.2, 66, 80])
+        .axis("x", minor=[1957, 1963.5, 1990]).line(x="year", y="life_expect", group="country"),
         "sides": Trellis(load("cars"), wrap="cylinders", cols=3, panel_height=120)
         .axis("x", side="both").axis("y", side="right").points(x="weight", y="mpg"),
         "alternate": Trellis(load("barley"), wrap="site", cols=3, panel_height=110)
