@@ -70,6 +70,9 @@ All notable changes to anytrellis. The format follows
 - **Tiles and bars vanished when positions differed by rounding**: with 0.3 in some rows and
   0.1 + 0.2 in others, a `rect()` tile or a bar was as wide as that difference. Such values
   now count as one position when the width is set.
+- **Thin white lines in saved heat maps**: at some sizes, a column or a row of pixels between
+  two tiles stayed empty in `save_png()` and `save_svg()`. Tiles that touch now share the very
+  same side.
 - **A gradient legend short of room** put its high end on a line of its own; the gradient and
   its two ends now stay together, under the title.
 - **Wide grids were cut off**: a 30 by 30 grid in a 900 px window lost its last columns and

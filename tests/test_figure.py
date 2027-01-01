@@ -265,6 +265,31 @@ def test_text_is_measured_and_fitted() -> None:
     assert text_width(cut) <= 60
 
 
+@pytest.mark.parametrize("width", [480, 517, 611, 777, 800, 925])
+def test_tiles_that_touch_share_a_side(width: int, tmp_path: Path) -> None:
+    """A hundredth of a pixel between two tiles can leave a whole line of pixels bare."""
+    n = 31
+    x, y = (g.ravel() for g in np.meshgrid(np.linspace(0, 30, n), np.linspace(0, 20, n)))
+    t = Trellis({"x": x, "y": y, "v": np.hypot(x, y)}).rect(x="x", y="y", color="v")
+    t.save_svg(tmp_path / "tiles.svg", width=width)
+    tiles = re.findall(r"M([-0-9.]+) ([-0-9.]+)H([-0-9.]+)V([-0-9.]+)H[-0-9.]+z",
+                       (tmp_path / "tiles.svg").read_text())  # fmt: skip
+    assert len(tiles) == n * n
+    for low, high in ((0, 2), (1, 3)):
+        starts, ends = {t[low] for t in tiles}, {t[high] for t in tiles}
+        assert len(starts) == len(ends) == n
+        assert len(starts & ends) == n - 1  # all but the outer two
+
+
+def test_narrow_rects_close_together_stay_apart() -> None:
+    from anytrellis.figure import _sides
+
+    a = np.arange(0, 5, 0.0015)  # closer than the sides of touching tiles are told apart
+    low, high = _sides(a, a + 0.001)
+    assert np.abs(low - a).max() < 0.02
+    assert np.allclose(high - low, 1, atol=0.03)
+
+
 def test_a_png(temps: Trellis, tmp_path: Path) -> None:
     pytest.importorskip("resvg_py")
     path = temps.save_png(tmp_path / "temps.png", width=600, scale=2)

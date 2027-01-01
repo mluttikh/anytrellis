@@ -1982,6 +1982,20 @@ def _swarm_marks(spec: dict[str, Any], lay: Layout, marks: list[_Marks]) -> None
         layer.coords = coords
 
 
+def _sides(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Rects' low and high sides (px, at least 1 apart), to the 0.01 px they are written in;
+    sides that differ by rounding alone are one."""
+    low = np.minimum(a, b)
+    sides = np.concatenate([low, np.maximum(np.maximum(a, b), low + 1)])
+    uniq, at = np.unique(sides, return_inverse=True)
+    written = np.round(uniq, 2)
+    same = np.flatnonzero(np.diff(uniq) < 0.002)  # (each with the one before: no chains)
+    shared = written.copy()
+    shared[same + 1] = written[same]
+    sides = shared[at.ravel()]
+    return sides[: len(a)], sides[len(a) :]
+
+
 def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray,
                 views: list[_View], base_x: np.ndarray, base_y: np.ndarray,
                 source: int | None = None) -> None:  # fmt: skip
@@ -2063,12 +2077,12 @@ def _draw_marks(svg: _Svg, layer: _Marks, coords: np.ndarray, colors: np.ndarray
             pieces = np.zeros((len(idx), 0))
             fmt = ""
         elif kind == KIND_RECT:
-            x = np.minimum(ax, bx)
-            y = np.minimum(ay, by)
-            w = np.maximum(1, np.abs(bx - ax))
-            h = np.maximum(1, np.abs(by - ay))
-            pieces = np.stack([x, y, w, h, -w], axis=1)[idx]
-            fmt = "M%.2f %.2fh%.2fv%.2fh%.2fz"
+            # each side where it is, not a place and a width, rounded apart: a side two tiles
+            # share is then one number, and no pixel between them stays bare
+            x0, x1 = _sides(ax[idx], bx[idx])
+            y0, y1 = _sides(ay[idx], by[idx])
+            pieces = np.stack([x0, y0, x1, y1, x0], axis=1)
+            fmt = "M%.2f %.2fH%.2fV%.2fH%.2fz"
         elif kind == KIND_TRAP and ba is not None and bb is not None:
             pieces = np.stack([ax, ay, bx, by, bx, bb, ax, ba], axis=1)[idx]
             fmt = "M%.2f %.2fL%.2f %.2fL%.2f %.2fL%.2f %.2fz"
