@@ -481,13 +481,21 @@ def jittered(values: np.ndarray, rows: np.ndarray, amount: float, salt: int) -> 
     return values + (u - 0.5) * amount
 
 
+SAME = 1e-9
+"""Values this close, as a share of all the values' span, are one position: 0.1 + 0.2 and
+0.3 differ by rounding, not by a step."""
+
+
 def step_of(values: list[np.ndarray]) -> float:
-    """The smallest positive step between distinct x values (bar width unit)."""
+    """The smallest step between distinct positions (the width of a bar, a tile): gaps of
+    rounding alone (``SAME``, or a few of the last digits of numbers this large) are none."""
     uniq = np.unique(np.concatenate([v[np.isfinite(v)] for v in values]) if values else [])
     if len(uniq) < 2:
         return 1.0
+    lo, hi = float(uniq[0]), float(uniq[-1])
+    rounding = max(SAME * (hi - lo), 8 * float(np.spacing(max(abs(lo), abs(hi)))))
     steps = np.diff(uniq)
-    steps = steps[steps > 0]
+    steps = steps[steps > rounding]
     return float(steps.min()) if len(steps) else 1.0
 
 

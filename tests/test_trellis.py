@@ -13,6 +13,7 @@ import pyarrow as pa
 import pytest
 
 from anytrellis import Trellis
+from anytrellis.layers import step_of
 from anytrellis.synthetic import sales, sensors
 from anytrellis.widget import CHUNK_BYTES
 
@@ -621,6 +622,30 @@ def test_area_splits_where_it_crosses_its_base():
     assert len(c) == 2  # two trapezoids meeting at x = 1
     assert sorted(c[:, 2].tolist()) == [1.0, 2.0]
     assert np.allclose(base_of(t), 0.0)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e6])
+def test_a_step_is_no_rounding_difference(offset: float) -> None:
+    counted = offset + np.arange(10) * 0.1
+    summed = np.cumsum(np.r_[offset, np.full(9, 0.1)])
+    assert set(counted) != set(summed)
+    assert step_of([counted, summed]) == pytest.approx(0.1, rel=1e-6)
+
+
+def test_a_step_keeps_small_gaps_and_small_numbers() -> None:
+    assert step_of([np.array([0.0, 1e-3, 1e3])]) == 1e-3
+    assert step_of([np.array([1e-15, 2e-15, 4e-15])]) == pytest.approx(1e-15)
+    day = 1.8e12  # times: ms since 1970
+    assert step_of([np.array([day, day + 1, day + 86_400_000])]) == 1.0
+    assert step_of([np.array([0.3, 0.1 + 0.2])]) == 1.0  # one position: no step
+
+
+def test_tiles_keep_their_width_when_positions_are_rounded() -> None:
+    x = np.r_[np.arange(10) * 0.1, np.cumsum(np.r_[0.0, np.full(9, 0.1)])]
+    data = {"m": ["a"] * 10 + ["b"] * 10, "x": x, "y": [0.0, 1.0] * 10, "v": np.arange(20.0)}
+    spec, _ = scene(Trellis(data, wrap="m").rect(x="x", y="y", color="v"))
+    lo, hi = spec["panels"][0]["x"]
+    assert hi - lo == pytest.approx(1.0 * 1.08)  # nine steps and half a tile on each side
 
 
 def test_rect_tiles_a_step_wide_or_to_x2():
