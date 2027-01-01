@@ -118,12 +118,6 @@ def test_panels_hold_their_rows() -> None:
     assert sorted(c[s[2] : s[3], 1]) == [100.0, 200.0]
 
 
-def test_partial_facet_columns_is_an_error() -> None:
-    t = Trellis(SMALL, row="g", col="h").points({"g": ["a"], "t": [0.0], "v": [1.0]}, x="t", y="v")
-    with pytest.raises(ValueError, match="some facet columns"):
-        scene(t)
-
-
 def test_layer_without_facet_columns_is_in_every_panel() -> None:
     t = (
         Trellis(SMALL, wrap="g")

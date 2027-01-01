@@ -203,7 +203,8 @@ class Trellis:
     Args:
         data: The table the layers draw (Polars, PyArrow, pandas, DuckDB, Ibis, or a dict
             of arrays). A layer may bring its own; a layer whose data lacks the facet
-            columns is drawn in every panel. A lazy table (a Polars ``LazyFrame``, a
+            columns is drawn in every panel, and one that has some of them in every panel
+            that matches. A lazy table (a Polars ``LazyFrame``, a
             DuckDB relation, an Ibis table) is read in one query, with only the columns
             the plot uses, and computes the panels' summaries itself.
         row: Facet column(s) whose levels are the grid's rows.
@@ -1835,7 +1836,8 @@ class Trellis:
     ) -> Self:
         """Reference lines: vertical at ``x``, or horizontal at ``y``. A value or a list of
         values: across every panel. With a table, a column of it: a line per row, in the
-        panel of its facet columns' values (a table without them: in every panel), so each
+        panel of its facet columns' values (a table without them: in every panel; with
+        some of them: in every panel that matches), so each
         panel can have its own target, mean or limit.
 
         ```python
@@ -3496,9 +3498,10 @@ class Trellis:
                     continue
                 stats = found_stats
                 break
-            panel_of = grid.assign(table)
-            if panel_of is None:
+            if not grid.whole(table):  # (rows of every panel, or of several)
                 continue
+            panel_of = grid.assign(table)
+            assert panel_of is not None
             numeric = [a for a in (layer.y, layer.x)
                        if a is not None and table.column(a).kind == "number"]  # fmt: skip
             if not numeric:
@@ -4446,8 +4449,26 @@ class Trellis:
             self._tables[id(layer)] = table
             if self.redundant and layer.color is not None and layer.color in table:
                 self._second(layer)  # shape or dash too (Channels: when it holds categories)
+        if layer.data is not None:
+            self._check_facet_names(layer)
         self._layers.append(layer)
         return self._changed()
+
+    def _check_facet_names(self, layer: Layer) -> None:
+        """Warn when a layer's own table lacks a facet column but has one of that name in
+        other case: its rows are drawn for every level, which a misspelling may not mean."""
+        table = self._tables[id(layer)]
+        names = {name.casefold(): name for name in table.names}
+        facets = (*self._page, *self._row, *self._col, *self._wrap)
+        for column in facets:
+            near = names.get(column.casefold())
+            if column not in table and near is not None and near not in facets:
+                warnings.warn(
+                    f"{layer.name}: its table has no facet column {column!r}, so its rows are "
+                    f"drawn for every {column!r}. It has {near!r}: rename that to {column!r} "
+                    "if it is meant",
+                    stacklevel=5,
+                )
 
     def _changed(self) -> Self:
         self._scene_cache = None
@@ -4680,7 +4701,8 @@ class Trellis:
                 panel_of = table.column(PANEL).values.astype(np.int64)
             else:
                 panel_of = grid.assign(table)
-            if panel_of is None:  # in every panel alike: banked in the first
+            if panel_of is None:  # in every panel alike: banked in the first (and so are
+                # those of a table with some of the facet columns: in their first)
                 panel_of = np.zeros(table.n, dtype=np.int64)
             x = axis_values(table.column(layer.x), x_levels)
             y = axis_values(table.column(layer.y), y_levels)
@@ -4894,7 +4916,13 @@ class Trellis:
                 if layer.mark not in SUMMARIES:
                     drawn.append(_Drawn(layer, layer, table, None))
                     continue
-                made = summary_parts(layer, table, grid.assign(table), npanels, grid.also)
+                made = summary_parts(
+                    layer,
+                    table,
+                    grid.assign(table),
+                    npanels,
+                    grid.also_of(table, margins=layer.mark != "horizon"),
+                )
             for part in made:
                 part.layer.stat = layer.mark
                 drawn.append(_Drawn(layer, part.layer, part.table, part))
@@ -6388,7 +6416,7 @@ def _geometry(
     if layer.mark == "line":
         assert layer.x is not None
         assert layer.y is not None
-        rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also)
+        rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also_of(table))
         if len(panel) and np.bincount(panel).max() > THIN:
             x = axis_values(table.column(layer.x), x_levels)
             y = axis_values(table.column(layer.y), y_levels)
@@ -6546,7 +6574,7 @@ def _rug(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
     name = layer.x if on_x else layer.y
     assert name is not None
     values = axis_values(table.column(name), x_levels if on_x else y_levels)
-    rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also)
+    rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also_of(table))
     v = values[rows]
     keep = np.isfinite(v)
     order = np.argsort(panel[keep], kind="stable")
@@ -6569,7 +6597,7 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
     assert layer.y is not None
     x = axis_values(table.column(layer.x), x_levels)
     y = axis_values(table.column(layer.y), y_levels)
-    rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also)
+    rows, panel = expand(panel_of, table.n, len(grid.panels), layer.facet, grid.also_of(table))
     if layer.mark == "line":
         geom = line_geometry(rows, panel, x, y, _series(layer, table, panel_of, len(grid.panels)),
                              layer.step)  # fmt: skip
@@ -6961,7 +6989,7 @@ def _rules_of(layer: Layer, table: Table, grid: Grid, kind: AxisKind, levels: li
         finite = values[np.isfinite(values)]
         extent.add_everywhere(finite.tolist())
         return finite.tolist(), [-1] * len(finite)
-    rows, panel = expand(panel_of, table.n, len(grid.panels), "auto", grid.also)
+    rows, panel = expand(panel_of, table.n, len(grid.panels), "auto", grid.also_of(table))
     v = values[rows]
     keep = np.isfinite(v)
     v, panel = v[keep], panel[keep]

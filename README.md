@@ -181,7 +181,9 @@ row read. Ten million rows in 1,000 panels from DuckDB draw in 1 s.
 - `line(..., group=["station", "sensor"])`: one line per combination of the columns.
 - `t.as_category("cylinders")`: a number column as categories (a colour per value, a band
   per value on an axis), its values in order.
-- A layer whose data lacks the facet columns is drawn in every panel; `facet="exclude"`
+- A layer whose data lacks the facet columns is drawn in every panel, and one that has some
+  of them in every panel that matches (limits per metric, on every site's page);
+  `facet="exclude"`
   draws, in each panel, the other panels' data (grey context behind it).
 
 A wrap whose last row is not full shows its legend in the empty cells there when it fits,

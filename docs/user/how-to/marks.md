@@ -286,7 +286,7 @@ print(plot.embed_html())  # markdown-exec: hide
 
 | `facet=` | Each panel draws |
 | --- | --- |
-| `"auto"` (default) | its own rows; every row when the layer's table has no facet columns |
+| `"auto"` (default) | its own rows; a layer's own table with some of the facet columns, or none: [in every panel that matches](tables.md#a-layer-with-its-own-table) |
 | `"include"` | its own rows |
 | `"all"` | every row |
 | `"exclude"` | the other panels' rows, in grey; never selected |
