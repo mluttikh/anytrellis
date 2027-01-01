@@ -49,7 +49,7 @@ const panel = await page.evaluate(() => {
 });
 check(panel.open && panel.expanded === "true", ", opens the panel");
 check(panel.selects === 0 && panel.note.includes("notebook"), "without Python: no controls, a note why");
-check(panel.code.startsWith("(\n    Trellis(data, wrap=\"year\", cols=4, panel_height=150"), `it shows the plot's Python (${JSON.stringify(panel.code.slice(0, 60))}…)`);
+check(panel.code.startsWith("# data: a table without a name here\n(\n    Trellis(data, wrap=\"year\", cols=4, panel_height=150"), `it shows the plot's Python (${JSON.stringify(panel.code.slice(0, 60))}…)`);
 await page.screenshot({ path: join(out, `settings-${tag}.png`) });
 await page.click(".atr-settings-copy");
 await page.waitForTimeout(200);

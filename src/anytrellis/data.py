@@ -388,6 +388,32 @@ def repeated(data: Any, columns: Sequence[str]) -> Any:
     return nw.to_native(melted)
 
 
+def is_table(value: Any) -> bool:
+    """Whether ``value`` is a table, of any library (asked of its class: to list a lazy
+    table's columns takes work)."""
+    if isinstance(value, Mapping) or _has_columns(value):
+        return True
+    exports = hasattr(type(value), "__arrow_c_stream__") or hasattr(type(value), "__dataframe__")
+    return exports and not is_column(value)
+
+
+def _has_columns(value: Any) -> bool:
+    return any(hasattr(type(value), name) for name in ("columns", "column_names"))
+
+
+def is_column(value: Any) -> bool:
+    """Whether ``value`` is an array or a column, of any library."""
+    lists = any(hasattr(type(value), name) for name in ("to_list", "to_pylist"))
+    return isinstance(value, np.ndarray) or (lists and not _has_columns(value))
+
+
+def column_values(column: Any) -> list[Any]:
+    """An array or a column as a list: Python's own values, but dates of NumPy's."""
+    if isinstance(column, np.ndarray):
+        return list(column) if column.dtype.kind in "mM" else column.tolist()
+    return column.to_list() if hasattr(column, "to_list") else column.to_pylist()
+
+
 def _frame(data: Any) -> Any:
     """The rows in memory (a narwhals ``DataFrame``, or a dict of arrays), or a lazy
     table's query (a narwhals ``LazyFrame``), not yet read."""

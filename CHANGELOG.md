@@ -52,6 +52,9 @@ All notable changes to anytrellis. The format follows
   array or a column, for an uneven grid, octave bands or delivery dates; with `ticks=` for
   the few that have labels. On number, time, log, sqrt and symlog axes. They don't widen the
   axis; once they would cover over a fifth of it none is drawn, until you zoom in.
+- **`name_data(table, "lib.prepare({raw}, x={x})", raw=raw, x=x)`**: how `code()` and *Copy as
+  Python* write a table that a plot function made itself. A table in a blank is written as the
+  name its reader gave it, so the code runs in their notebook.
 
 ### Changed
 
@@ -98,6 +101,13 @@ All notable changes to anytrellis. The format follows
 - **Thin white lines in saved heat maps**: at some sizes, a column or a row of pixels between
   two tiles stayed empty in `save_png()` and `save_svg()`. Tiles that touch now share the very
   same side.
+- **`code()` called every table without a name `data`**: two such tables became one, and a
+  notebook with a `data` of its own got another plot. Each now has a name of its own that the
+  notebook doesn't use (`data`, `data_2`), and a comment above the code says so. A timedelta
+  (`axis("x", every=timedelta(days=7))`), an array and a column were written as `data` too;
+  they are now written out, or named as an argument when long.
+- **`rule(x=)` and `rule(y=)` with a column** of positions (Polars, pandas, PyArrow) failed when
+  drawn; a list and an array worked.
 - **The last x label was missing in all panels of a row but the last**, its tick there without
   a number, when it was near the panel's edge. It is now pulled inward, as at the plot's own
   edges, and left out only where it still doesn't fit.

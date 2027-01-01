@@ -54,9 +54,27 @@ from anytrellis.channels import (
     dash_units,
     shape_code,
 )
-from anytrellis.code import Call, call_text, chained, literal, recorded, recorded_init
+from anytrellis.code import (
+    Call,
+    Named,
+    call_text,
+    chained,
+    literal,
+    recorded,
+    recorded_init,
+    template,
+    written,
+)
 from anytrellis.codec import Buffers
-from anytrellis.data import MEASURE, Table, number_label, repeated, stacked
+from anytrellis.data import (
+    MEASURE,
+    Table,
+    column_values,
+    is_column,
+    number_label,
+    repeated,
+    stacked,
+)
 from anytrellis.describe import Axis, describe, facet_phrase, valued
 from anytrellis.detail import (
     DENSE,
@@ -340,6 +358,8 @@ class Trellis:
     """The call that made the plot (``code``)."""
     _calls: list[Call]
     """The calls that built it since, as recorded."""
+    _named: list[Named]
+    """Its tables' code, as given (``name_data``)."""
     _recording: bool
     """Inside a recorded call: the calls it makes are not recorded."""
 
@@ -1878,7 +1898,9 @@ class Trellis:
                           color=color, width=width, dash=list(dash))  # fmt: skip
             return self._add(layer)
         values = x if x is not None else y
-        values = list(values) if isinstance(values, list | tuple | np.ndarray) else [values]
+        if is_column(values):
+            values = column_values(values)
+        values = list(values) if isinstance(values, list | tuple) else [values]
         layer = Layer("rule", name or self._name("rule"), axis=axis, values=values,
                       color=color, width=width, dash=list(dash))  # fmt: skip
         return self._add(layer)
@@ -2642,8 +2664,11 @@ class Trellis:
     def code(self) -> str:
         """The Python that makes this plot as it is now: the calls that made it, with what
         was changed by hand written in (in the settings panel, the page bar, on a panel).
-        The settings panel's "Copy as Python" copies the same. A table is written as the
-        name it has in the notebook (else ``data``).
+        The settings panel's "Copy as Python" copies the same.
+
+        A table is written as the name it has in the notebook, or as ``name_data`` says. One
+        without a name is ``data`` (``data_2``, ... for others, or where the notebook has a
+        ``data`` of its own), with a comment above the code that says so.
 
         ```python
         print(t.code())
@@ -2654,6 +2679,50 @@ class Trellis:
         # )
         ```
         """
+        return written(self._named, self._code)
+
+    def name_data(self, table: Any, code: str, **values: Any) -> Self:
+        """How ``code()`` writes one of the plot's tables: for a function that makes its
+        table itself and returns a plot, whose readers don't have that table. Give the
+        expression that makes it, with a blank in braces for each value only the call
+        knows. A table in a blank is written as the name its reader gave it, any other
+        value as Python (text with its quotes).
+
+        ```python
+        def profile(lines, x):  # in my_library
+            table = prepare(lines, x)
+            t = Trellis(table, wrap="site").line(x="place", y="y")
+            return t.name_data(table, "my_library.prepare({lines}, x={x})", lines=lines, x=x)
+
+        print(my_library.profile(scan, "x").code())
+        # (
+        #     Trellis(my_library.prepare(scan, x="x"), wrap="site")
+        #     .line(x="place", y="y")
+        # )
+        ```
+
+        The code is written as given and not run, so check in a test that it makes the
+        same table. The plot keeps the values given. Called again for a table, the last
+        one counts.
+
+        Args:
+            table: The table, as given to the plot or to one of its layers (the same
+                object, so add that layer first).
+            code: One Python expression. A brace that isn't a blank is doubled (``{{``).
+            values: Each blank's value.
+        """
+        calls = [self._given, *self._calls]
+        if not any(table is v for c in calls for v in (*c.args, *c.kwargs.values())):
+            raise ValueError("name_data(table, ...): the plot has no such table; give the very "
+                             "object given to Trellis() or a layer's data=, after adding "
+                             "that layer")  # fmt: skip
+        named = template(table, code, values)
+        self._named = [*(n for n in self._named if n.table is not table), named]
+        self._sync_code()
+        return self
+
+    def _code(self) -> str:
+        """``code()`` without the notes on tables that have no name."""
         given = self._given
         if given.name == "Pairs":  # pairs(): made whole by its call, its texts as they are now
             from anytrellis.pairs import pairs
@@ -2679,6 +2748,7 @@ class Trellis:
                 kwargs.pop(name, None)
             else:
                 kwargs[name] = value
+        head = call_text("Trellis", given.args, kwargs)  # (first: its table is ``data``)
         calls: list[str] = []
         if self._categories:
             calls.append(call_text("as_category", sorted(self._categories), {}))
@@ -2726,7 +2796,7 @@ class Trellis:
         for name, view in self._views.items():  # (what it leaves out: as the plot starts)
             kept = {k: v for k, v in view.items() if v not in (None, False, "", 0, [], {})}
             calls.append(call_text("save_view", [name, kept], {}))
-        return chained(call_text("Trellis", given.args, kwargs), calls)
+        return chained(head, calls)
 
     def _sync_code(self) -> None:
         """The widget's copy of ``code()`` (the settings panel copies it at once)."""
