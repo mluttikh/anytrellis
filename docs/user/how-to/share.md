@@ -130,7 +130,7 @@ app.
 
 The page holds the data of the columns the plot draws, and the text of its `tooltip=`
 columns, plus 70 KB for the code. A few
-thousand rows make a page of a few hundred kilobytes; a million points, about 50 MB.
+thousand rows make a page of a few hundred kilobytes; a million points, about 25 MB.
 Sample or summarise before saving a page you want to send.
 
 ### In other documents

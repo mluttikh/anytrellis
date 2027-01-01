@@ -107,16 +107,8 @@ await page.evaluate(() => document.querySelector(".anytrellis-embed").remove());
 await page.waitForTimeout(300);
 check((await views()) === 1 && !(await lit()), "the plot that chose taken off, the other shows all again");
 
-// a page of 0.12 or before: the data in a script
-await page.evaluate((h) => {
-  const host = new DOMParser().parseFromString(h, "text/html").querySelector(".anytrellis-embed");
-  const script = document.createElement("script");
-  script.type = "application/json";
-  script.textContent = host.dataset.plot;
-  host.removeAttribute("data-plot");
-  host.append(script);
-  document.querySelector("main").replaceChildren(host);
-}, parts.one);
+// a page of 0.12 or before: the data in a script, and not compressed
+await put(parts.old);
 check(await ready(1), "a plot embedded by an earlier anytrellis is read");
 
 // versions

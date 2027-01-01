@@ -7,7 +7,9 @@ the bytes and the dtype: identical data always has the same id and is sent once.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import zlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -56,6 +58,20 @@ def encode(values: Any, dtype: str, *, components: int = 1) -> Encoded:
         "byteLength": len(data),
     }
     return Encoded(descriptor, data)
+
+
+PACKED = "deflate,"
+"""What comes before the base64 of compressed bytes in a page."""
+
+
+def packed(data: bytes) -> str:
+    """Bytes as text for a saved page: base64, of the bytes compressed (``PACKED`` in front)
+    where that is smaller. Compressed first, as base64 hides what repeats in numbers from
+    the compression a page gets on its way."""
+    small = zlib.compress(data)
+    if len(small) + len(PACKED) < len(data):
+        return PACKED + base64.b64encode(small).decode("ascii")
+    return base64.b64encode(data).decode("ascii")
 
 
 class Buffers:

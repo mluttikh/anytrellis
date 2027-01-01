@@ -8,7 +8,6 @@ buffers, which the browser draws on the GPU.
 
 from __future__ import annotations
 
-import base64
 import copy
 import datetime as dt
 import html
@@ -65,7 +64,7 @@ from anytrellis.code import (
     template,
     written,
 )
-from anytrellis.codec import Buffers
+from anytrellis.codec import Buffers, packed
 from anytrellis.data import (
     MEASURE,
     Table,
@@ -191,7 +190,8 @@ if TYPE_CHECKING:
     from anytrellis.compose import ColorJoin, Concat, Shared, SharedColors
     from anytrellis.widget import TrellisWidget
 
-SPEC_VERSION = 1
+SPEC_VERSION = 2
+"""What a page's code must read to draw a plot (versions.ts). 2: its data compressed."""
 RENDERERS = ("auto", "webgpu", "webgl2", "canvas2d")
 LEGENDS = ("auto", "top", "bottom", "right", "none")
 BAR_STATS = ("identity", "count", "sum", "mean", "median")
@@ -4320,7 +4320,7 @@ class Trellis:
         spec, buffers = self._full_scene()
         payload = {
             "spec": spec,
-            "buffers": {k: base64.b64encode(v).decode("ascii") for k, v in buffers.data.items()},
+            "buffers": {k: packed(v) for k, v in buffers.data.items()},
             "renderer": self.renderer,
             "focus": self.focused,
             "compare": self.compared,

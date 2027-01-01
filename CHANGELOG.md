@@ -60,6 +60,12 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **Saved and embedded plots are about half the size**: `save_html()`, `to_html()` and
+  `embed_html()` compress the data in the page, for links and figures too. A million points
+  take 22 MB instead of 43, and this documentation's pages 44% less after the web
+  server's own compression. Opening one needs a browser from May 2023 or later. A page that
+  loads its own `standalone.js` needs it written again with `save_bundle()`; the new one draws
+  earlier plots too.
 - **A boolean column names two groups, `False` and `True`**, as a colour, a facet, a shape, a
   dash or a `group=`. A colour was a gradient from 0 to 1, a histogram or box plot split by
   one was an error, and panels were named `0` and `1`: code that names those levels (in

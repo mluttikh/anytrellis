@@ -4,7 +4,6 @@ would send each plot, in memory and from a database (``load="pages"``)."""
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 from html import unescape
@@ -14,14 +13,15 @@ import duckdb
 import numpy as np
 import polars as pl
 import pytest
+from test_bundle import unpacked
 
 import anytrellis as at
 from anytrellis.datasets import load
 from anytrellis.linking import highlight_message, saved_links
 
 
-def u32(b64: str) -> np.ndarray:
-    return np.frombuffer(base64.b64decode(b64), dtype="<u4").astype(np.int64)
+def u32(text: str) -> np.ndarray:
+    return np.frombuffer(unpacked(text), dtype="<u4").astype(np.int64)
 
 
 def chosen_keys(layers: list[Any], masks: list[np.ndarray | None], size: int) -> np.ndarray:

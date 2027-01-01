@@ -339,10 +339,32 @@ def embeds(out: Path) -> None:
         "one": one,
         "figure": concat(plot(), plot(), legend="collect").embed_html(),
         "link": link(plot(), plot()).embed_html(cols=2),
-        "unread": one.replace('"version": 1', '"version": 99', 1),
+        "unread": one.replace('"version": 2', '"version": 99', 1),
+        "old": _as_before(one),
         "newer": re.sub(r'"package_version": "[^"]*"', '"package_version": "999.0"', one),
     }
     (out / "embed.json").write_text(json.dumps(parts), encoding="utf-8")
+
+
+def _as_before(embed: str) -> str:
+    """An embed as 0.12 wrote it: its data not compressed, in a script."""
+    import base64
+    import html
+    import json
+    import re
+    import zlib
+
+    found = re.search(r"data-plot='(.*?)'", embed)
+    assert found
+    payload = json.loads(html.unescape(found[1]))
+    payload["spec"]["version"] = 1
+    for k, text in payload["buffers"].items():
+        kind, _, small = text.rpartition(",")
+        data = base64.b64decode(small)
+        payload["buffers"][k] = base64.b64encode(zlib.decompress(data) if kind else data).decode()
+    data = json.dumps(payload).replace("<", "\\u003c")
+    return ("<div class='anytrellis-embed'><script type='application/json'>"
+            f"{data}</script></div>")  # fmt: skip
 
 
 def keyboard(out: Path) -> None:

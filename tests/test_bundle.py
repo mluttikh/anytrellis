@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
+import zlib
 from html import unescape
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import anytrellis as at
 from anytrellis import Trellis, bundle
+from anytrellis.codec import PACKED, packed
 
 DATA = {"x": [1.0, 2.0, 3.0], "y": [3.0, 1.0, 2.0], "g": ["a", "b </script> & *c*", "b\n\nc"]}
 
@@ -27,6 +31,35 @@ def test_an_embed_is_one_line_of_html_with_its_data_and_no_code() -> None:
     found = re.search(r"data-plot='(.*?)'", html)
     assert found
     assert json.loads(unescape(found[1]))["spec"]["package_version"] == at.__version__
+
+
+def unpacked(text: str) -> bytes:
+    """What ``unpack`` (transport.ts) reads from a page."""
+    if text.startswith(PACKED):
+        return zlib.decompress(base64.b64decode(text[len(PACKED) :]))
+    return base64.b64decode(text)
+
+
+def test_data_is_compressed_where_that_is_smaller() -> None:
+    noise = np.random.default_rng(0).bytes(1000)
+    for data in (b"", b"abc", noise, bytes(1000), np.arange(500.0).tobytes()):
+        assert unpacked(packed(data)) == data
+        assert len(packed(data)) <= len(base64.b64encode(data))
+    assert not packed(noise).startswith(PACKED)
+    assert len(packed(bytes(1000))) < 50
+
+
+def test_an_embed_holds_the_plots_data_exactly() -> None:
+    grid = np.arange(64.0)
+    tiles = {"x": np.tile(grid, 64), "y": np.repeat(grid, 64), "v": np.sin(np.arange(4096.0))}
+    heat = Trellis(tiles).rect(x="x", y="y", color="v")
+    found = re.search(r"data-plot='(.*?)'", heat.embed_html())
+    assert found
+    payload = json.loads(unescape(found[1]))
+    _, buffers = heat._scene()
+    assert {k: unpacked(v) for k, v in payload["buffers"].items()} == buffers.data
+    plain = sum(len(base64.b64encode(v)) for v in buffers.data.values())
+    assert sum(map(len, payload["buffers"].values())) < plain / 2
 
 
 def test_figures_and_links_embed_too() -> None:

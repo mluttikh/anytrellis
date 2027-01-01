@@ -1,11 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fileName, fontAttributes, paint, SvgContext, svgMessage } from "../src/core/export";
 import { crowdedRight, gridAxes, labelEnd } from "../src/core/drawing";
 import { type Layout, layout, place, wrapLabel, xLabelMode } from "../src/core/layout";
 import { LOOKS, lookOf } from "../src/core/look";
 import { pageLabels, pageList, panelOrder } from "../src/core/pages";
 import { type Scene, bufferIds, buildScene, hitPoint, pick, yExtent } from "../src/core/scene";
-import { BufferStore } from "../src/core/transport";
+import { BufferStore, embeddedSource, unpack } from "../src/core/transport";
 import { LinkGroup, chosenKeys, linkHighlight, readLink } from "../src/core/savedlink";
 import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
@@ -1125,11 +1125,43 @@ describe("lasso and clicks", () => {
   });
 });
 
-describe("saved links", () => {
+describe("data in a page", () => {
+  const bytes = new Uint8Array([1, 2, 3, 250]);
+  const plain = btoa(String.fromCharCode(...bytes));
+  // zlib.compress(bytes(1000)) in Python
+  const zeros = "deflate,eJxjYBgFo2AUDHcAAAPoAAE=";
+  it("is read compressed or not", async () => {
+    expect([...new Uint8Array(await unpack(plain))]).toEqual([...bytes]);
+    const big = new Uint8Array(await unpack(zeros));
+    expect(big.length).toBe(1000);
+    expect(big.every((v) => v === 0)).toBe(true);
+  });
+  it("is there once asked for, and read once", async () => {
+    const source = embeddedSource({ a: plain, b: zeros });
+    expect(source.has("a")).toBe(false);
+    await source.ensure(["a", "b"]);
+    expect(source.has("a") && source.has("b")).toBe(true);
+    const first = source.get("b");
+    await source.ensure(["b"]);
+    expect(source.get("b")).toBe(first);
+  });
+  it("fails to load when missing or damaged", async () => {
+    await expect(embeddedSource({}).ensure(["a"])).rejects.toThrow("missing data");
+    await expect(embeddedSource({ a: zeros.slice(0, 20) }).ensure(["a"])).rejects.toThrow();
+  });
+  it("says so in a browser that can't unpack it", async () => {
+    vi.stubGlobal("DecompressionStream", undefined);
+    await expect(unpack(zeros)).rejects.toThrow("too old");
+    expect((await unpack(plain)).byteLength).toBe(4);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("saved links", async () => {
   const b64 = (values: number[]): string => btoa(String.fromCharCode(...new Uint8Array(new Uint32Array(values).buffer)));
   // points: rows 0, 1, 2 (keys 10, 11, 12); a histogram: bar 0 of keys 10, 11; bar 1 of 12, 13
-  const points = readLink({ group: "g", size: 20, layers: [{ keys: b64([10, 11, 12]), ends: null }, null] });
-  const hist = readLink({ group: "g", size: 20, layers: [{ starts: b64([0, 2, 4]), members: b64([10, 11, 12, 13]), share: true }] });
+  const points = await readLink({ group: "g", size: 20, layers: [{ keys: b64([10, 11, 12]), ends: null }, null] });
+  const hist = await readLink({ group: "g", size: 20, layers: [{ starts: b64([0, 2, 4]), members: b64([10, 11, 12, 13]), share: true }] });
   it("reads the keys and chooses those of the marks selected", () => {
     expect([...points[0]!.keys!]).toEqual([10, 11, 12]);
     const chosen = chosenKeys(points, [new Uint8Array([1, 0, 1]), null], 20);
