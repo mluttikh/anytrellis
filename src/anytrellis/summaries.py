@@ -62,12 +62,15 @@ from anytrellis.stats import (
     smooth_parts,
     violin_parts,
 )
+from anytrellis.steps import count_expr, step_expr
 from anytrellis.transforms import expr, forward, on_scale_expr
 
 VALUE = "__anytrellis_v"
 X = "__anytrellis_x"
 Y = "__anytrellis_y"
 BIN = "__anytrellis_bin"
+_FEW = 64
+"""Up to this many bins of any edges, a query compares each value with every edge."""
 N = "__anytrellis_n"
 LO = "__anytrellis_lo"
 HI = "__anytrellis_hi"
@@ -164,11 +167,11 @@ class _Ask:
             nbins = len(edges) - 1
             v = self._value(x, scale)
             bins = args["bins"]
-            if isinstance(bins, Sequence | np.ndarray) and not isinstance(bins, str):
-                import narwhals as nw  # given edges: the number of them at or below a value
-
-                bin_of = sum(((v >= float(e)).cast(nw.Int64) for e in edges[1:-1]), v * 0)
-            else:  # equal bins: from the first edge, a width at a time
+            given = isinstance(bins, Sequence | np.ndarray) and not isinstance(bins, str)
+            bin_of = None if given else step_expr(v, edges)
+            if bin_of is None and (given or nbins <= _FEW):
+                bin_of = count_expr(v, edges)
+            elif bin_of is None:  # many equal bins: from the first edge, a width at a time
                 width = float(edges[1] - edges[0])
                 bin_of = ((v - float(edges[0])) / width).floor().clip(0, nbins - 1)
             ok = self._ok(x, scale) & (v >= float(edges[0])) & (v <= float(edges[-1]))
@@ -1108,8 +1111,6 @@ def _buckets(span: Range, v: Any) -> tuple[Any, np.ndarray | None, float, float]
     """A bucket of value ``v`` (a query) for each row, the middles of the buckets if each
     lies within one summary row's range (None: finer buckets than any range), and the
     least and greatest value of any range."""
-    import narwhals as nw
-
     every = np.unique(np.concatenate([span.lo, span.hi]))
     ends = every[np.isfinite(every)]
     lo, hi = float(ends[0]), float(ends[-1])
@@ -1121,12 +1122,14 @@ def _buckets(span: Range, v: Any) -> tuple[Any, np.ndarray | None, float, float]
         k = _fine(span, hi - lo)
         return ((v - lo) / (hi - lo) * k).floor().clip(0, k - 1), None, float(every[0]), \
             float(every[-1])  # fmt: skip
-    if np.allclose(steps, steps[0], rtol=1e-9, atol=0):  # equal bins (a histogram's)
+    bucket = step_expr(v, ends)  # a histogram's bins, next to each other
+    if bucket is None and nb <= _FEW:
+        bucket = count_expr(v, ends)
+    if bucket is not None:
+        return bucket, (ends[:-1] + ends[1:]) / 2, lo, hi
+    if np.allclose(steps, steps[0], rtol=1e-9, atol=0):  # many equal bins
         width = float(steps[0])
         bucket = ((v - lo) / width).floor().clip(0, nb - 1)
-        return bucket, (ends[:-1] + ends[1:]) / 2, lo, hi
-    if nb <= 64:  # a few ends: the number of them at or below a value
-        bucket = sum(((v >= float(e)).cast(nw.Int64) for e in ends[1:-1]), v * 0)
         return bucket, (ends[:-1] + ends[1:]) / 2, lo, hi
     k = _fine(span, hi - lo)
     return ((v - lo) / (hi - lo) * k).floor().clip(0, k - 1), None, lo, hi

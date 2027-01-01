@@ -58,6 +58,14 @@ export function legendRange(r: LegendRange): Range {
   return sorted([r[0] ?? -Infinity, r[1] ?? Infinity]);
 }
 
+/** Whether a legend's range stops short of its high end: an edge between two steps of a
+ * stepped scale, whose values have the colour of the step above (selection.py:
+ * ends_before). */
+export function endsBefore(lg: LegendSpec | undefined, r: LegendRange): boolean {
+  const [lo, hi] = legendRange(r);
+  return lo < hi && !!lg?.breaks?.slice(1, -1).includes(hi);
+}
+
 /** The range of values bin `bin` of a stepped legend stands for: an end bin of a scale
  * with limits, also those beyond. */
 export function binRange(lg: LegendSpec, bin: number): LegendRange {
@@ -192,6 +200,7 @@ export function select(scene: Scene, brush: Brush): Selection {
   const chosen = new Uint8Array(65536);
   for (const l of legend?.levels ?? []) chosen[l] = 1;
   const [v0, v1] = legend?.range ? legendRange(legend.range) : [-Infinity, Infinity];
+  const short = !!legend?.range && endsBefore(scene.spec.legends[legend.index], legend.range);
   const masks: (Uint8Array | null)[] = [];
   const keys = new Set<number>();
   let linked = false;
@@ -218,7 +227,7 @@ export function select(scene: Scene, brush: Brush): Selection {
       for (let i = from; i < to; i++) {
         if (mask[i]) continue;
         if (codes && !chosen[codes[i]]) continue;
-        if (values && !(values[i] >= v0 && values[i] <= v1)) continue;
+        if (values && !(values[i] >= v0 && (short ? values[i] < v1 : values[i] <= v1))) continue;
         const ax = c[i * 4];
         const ay = c[i * 4 + 1];
         const bx = c[i * 4 + 2];

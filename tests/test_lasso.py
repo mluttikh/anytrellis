@@ -208,8 +208,8 @@ def test_figure_selects_as_python_and_draws_the_lasso(
     counted: list[int] = []
     real = figure.select
 
-    def spy(marks: Any, brush: Any) -> Any:
-        masks = real(marks, brush)
+    def spy(marks: Any, brush: Any, legends: Any) -> Any:
+        masks = real(marks, brush, legends)
         counted.append(sum(int(m.sum()) for m in masks if m is not None))
         return masks
 

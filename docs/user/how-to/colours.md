@@ -229,7 +229,8 @@ or press Esc.
 
 A number colour's legend is a gradient: drag on it to select the marks whose values are in
 that range, or from Python, `select(color=(low, high))`. A binned scale's entries each
-select their range, and Shift+click widens it.
+select their range, and Shift+click widens it. A value on the edge between two steps
+belongs to the upper one, in its colour and when you select.
 
 ```python
 t = Trellis(cars, wrap="origin").points(x="weight", y="mpg", color="horsepower")

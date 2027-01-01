@@ -43,7 +43,7 @@ from anytrellis.equal import Ranges, fit_equal, linked_panels
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
 from anytrellis.pages import page_list, pins_of
-from anytrellis.selection import boxes_meet_polygon, in_polygon, legend_range
+from anytrellis.selection import boxes_meet_polygon, ends_before, in_polygon, legend_range
 from anytrellis.theme import CONTEXTS, NARROW, PRESETS
 from anytrellis.transforms import TRANSFORMS, forward, inverse
 
@@ -1586,13 +1586,16 @@ def _scene(spec: dict[str, Any], buffers: Buffers) -> tuple[list[_Marks], list[_
 # ---- the selection (selection.ts) -----------------------------------------------------------
 
 
-def select(marks: list[_Marks], brush: dict[str, Any]) -> list[np.ndarray | None]:
+def select(marks: list[_Marks], brush: dict[str, Any],
+           legends: Sequence[dict[str, Any]]) -> list[np.ndarray | None]:  # fmt: skip
     """Per mark layer, the instances a brush selects (None: a context layer), grown by link
     keys and by a summary's parts, as the browser selects them: in the brush (and its lasso),
     or within ``near`` of a point clicked."""
     legend = brush.get("legend")
     if not legend or not (legend.get("levels") or legend.get("range")):
         legend = None
+    short = bool(legend and legend.get("range")) and ends_before(
+        legends[legend["index"]], legend["range"])  # fmt: skip
     lasso = np.asarray(brush["lasso"], dtype=np.float64) if brush.get("lasso") else None
     # the regions selected in: the brush, or a box round each point clicked
     regions: list[tuple[tuple[float, float], tuple[float, float], Any, Any]] = []
@@ -1658,7 +1661,7 @@ def select(marks: list[_Marks], brush: dict[str, Any]) -> list[np.ndarray | None
             if values is not None and legend is not None:
                 a, b = legend_range(legend["range"])
                 v = values[lo:hi]
-                hit &= (v >= a) & (v <= b)
+                hit &= (v >= a) & ((v < b) if short else (v <= b))
             mask[lo:hi] |= hit
         if layer.link is not None:
             keys.append(layer.link[mask])
@@ -3209,7 +3212,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
     masks: list[np.ndarray | None] = []
     fractions: list[np.ndarray | None] = [None] * len(marks)
     if brush:
-        masks = select(marks, brush)
+        masks = select(marks, brush, spec["legends"])
     elif getattr(plot, "_highlight", None) is not None:
         masks, fractions = _highlighted(plot, marks)
     for layer, mask in zip(marks, masks or [None] * len(marks), strict=True):

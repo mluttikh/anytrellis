@@ -470,7 +470,7 @@ describe("legend entries", () => {
     plain.spec = { ...plain.spec, color: { legend: null } } as MarkLayerSpec;
     const other = { ...layer("points", [1, 1, 1, 1], KIND_CAPSULE, 2), codes: new Uint16Array([1]) };
     other.spec = { ...other.spec, color: { legend: 1 } } as MarkLayerSpec;
-    return { layers: [points, plain, other] } as unknown as Scene;
+    return { spec: { legends: [{}, {}] }, layers: [points, plain, other] } as unknown as Scene;
   };
 
   it("select the marks of their colours, and with a range only those in it", () => {
@@ -492,6 +492,19 @@ describe("legend entries", () => {
     expect([...s.masks[1]!]).toEqual([0]); // no colour column: faded
     expect([...s.masks[2]!]).toEqual([0]); // another legend's colours: faded
     expect(selects({ x: null, y: null, legend: { index: 0, levels: [], range: [1, 2] } })).toBe(true);
+  });
+
+  it("a stepped scale's range: up to the next step's edge, which is that step's", () => {
+    const scene = coloured();
+    const points = scene.layers[0] as unknown as { values: Float64Array | null; codes: Uint16Array | null };
+    points.values = new Float64Array([0.2, 0.3, 0.4]);
+    points.codes = null;
+    const of = (range: [number, number]) => [...select(scene, { x: null, y: null, legend: { index: 0, levels: [], range } }).masks[0]!];
+    expect(of([0.2, 0.3])).toEqual([1, 1, 0]); // a gradient: both ends
+    (scene.spec.legends[0] as { breaks?: number[] }).breaks = [0.2, 0.3, 0.4];
+    expect(of([0.2, 0.3])).toEqual([1, 0, 0]);
+    expect(of([0.3, 0.4])).toEqual([0, 1, 1]); // the last step holds its edge
+    expect(of([0.3, 0.3])).toEqual([0, 1, 0]); // one value
   });
 
   it("a range with no end: the values beyond a scale's limits, not the missing ones", () => {

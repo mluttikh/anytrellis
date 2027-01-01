@@ -136,6 +136,7 @@ from anytrellis.query import (
 from anytrellis.scales import AxisKind, Extent, Range, Share, domains, group_ids, share_mode
 from anytrellis.selection import (
     Brush,
+    ends_before,
     grow,
     in_polygon,
     legend_range,
@@ -3662,7 +3663,8 @@ class Trellis:
             elif isinstance(chosen, tuple):
                 # no high end: still not NaN, which databases order above every number
                 high = min(chosen[1], float(np.finfo(np.float64).max))
-                where = where & within(whole, name, chosen[0], high, "number")
+                where = where & within(whole, name, chosen[0], high, "number",
+                                       open_hi=self._legend_short(brush))  # fmt: skip
             else:
                 where = where & among_labels(whole, name, chosen)
         if not self._link:
@@ -3863,7 +3865,7 @@ class Trellis:
         x = self._absolute("x", brush.get("x"))
         y = self._absolute("y", brush.get("y"))
         panel = None if brush.get("panel") is None else int(brush["panel"])
-        legend = self._legend_out(brush)
+        legend, short = self._legend_out(brush), self._legend_short(brush)
         lasso, at, near = self._shapes(brush)
 
         def hit(lay: Layer, tb: Table, gm: Geometry) -> np.ndarray:
@@ -3881,7 +3883,8 @@ class Trellis:
                 values = tb.column(name).values
                 if isinstance(chosen, tuple):
                     with np.errstate(invalid="ignore"):
-                        mask &= (values >= chosen[0]) & (values <= chosen[1])
+                        mask &= values >= chosen[0]
+                        mask &= (values < chosen[1]) if short else (values <= chosen[1])
                 else:
                     mask &= np.isin(values, chosen)
             return mask
@@ -3948,6 +3951,13 @@ class Trellis:
         if not known:
             raise ValueError("select(color=...) needs a category colour column (a legend)")
         raise ValueError(f"no colour legend has all of {wanted}; the legends are {known}")
+
+    def _legend_short(self, brush: Brush) -> bool:
+        """Whether the brush's legend range stops short of its high end (``ends_before``)."""
+        legend = brush.get("legend")
+        legends = self._scene()[0]["legends"]
+        return bool(legend and legend.get("range") and legend["index"] < len(legends)
+                    and ends_before(legends[legend["index"]], legend["range"]))  # fmt: skip
 
     def _legend_out(self, brush: Brush) -> tuple[str, list[str] | tuple[float, float]] | None:
         """The brush's chosen legend entries: the colour column and its categories, or (a
