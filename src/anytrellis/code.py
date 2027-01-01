@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 
 from anytrellis.data import column_values, is_column, is_table
+from anytrellis.names import check_call, check_names
 from anytrellis.theme import Theme
 
 
@@ -47,6 +48,7 @@ def recorded[F: Callable[..., Any]](method: F) -> F:
     def call(self: Any, *args: Any, **kwargs: Any) -> Any:
         if self._recording:
             return method(self, *args, **kwargs)
+        check_call(method, kwargs)
         self._recording = True
         before = len(self._layers)
         try:
@@ -70,6 +72,7 @@ def recorded_init[F: Callable[..., Any]](init: F) -> F:
         if getattr(self, "_recording", False):  # a subclass's __init__ calling this one
             init(self, *args, **kwargs)
             return
+        check_names(type(self).__name__, kwargs)
         self._given = Call(type(self).__name__, args, dict(kwargs))
         self._calls = []
         self._named = []

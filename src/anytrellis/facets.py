@@ -162,6 +162,9 @@ class Grid:
     """Margins: each panel's margin panels, which draw its rows too; None: no margins."""
     direction: str = "lt"
     """How a wrap fills its cells (``DIRECTIONS``): a paged wrap's pages too."""
+    absent: dict[str, tuple[list[str], int]] = field(default_factory=dict)
+    """The levels a facet column's type declares that have no row, and so no panel, with how
+    many it declares (none with ``every``)."""
     placed: bool = False
     """A wrap's panels placed by a layout table: each in its cell on every page."""
 
@@ -272,12 +275,15 @@ def build_grid(
     margins: tuple[bool, bool] = (False, False),
     direction: str = "lt",
     places: Mapping[tuple[str, ...], tuple[int, int]] | None = None,
+    every: bool = False,
 ) -> Grid:
     """The grid of panels for the facet columns, from the tables that have them; with page
     columns, a grid or wrap per page level, their panels in turn. ``margins``: an "(all)"
     row, and an "(all)" column, of a grid. ``direction``: how a wrap fills its cells
     (``DIRECTIONS``). ``places``: a wrap's panels placed by hand, each combination of the
-    wrap columns' levels at its (row, column), counted from 0 (a layout table)."""
+    wrap columns' levels at its (row, column), counted from 0 (a layout table).
+    ``every``: a panel for each level too that a column's type declares or ``order()`` lists,
+    and each combination of them, with rows or without."""
     if wrap and (row or col):
         raise ValueError("use wrap= alone, or row= and/or col= (a grid), not both")
     margin_row, margin_col = margins
@@ -295,13 +301,59 @@ def build_grid(
         raise ValueError(f"no data has the facet columns {list(columns)}")
     levels = {name: _levels([t.named(name) for t in sources], orders.get(name), sources)
               for name in columns}  # fmt: skip
-    page_combos = _present(sources, page, levels) if page else None
+    absent: dict[str, tuple[list[str], int]] = {}
+    for name in columns:
+        declared = list(dict.fromkeys(v for t in sources for v in t.declared(name) or ()))
+        if every:
+            order = orders.get(name)
+            levels[name] = _every_level(levels[name], declared, order)
+        elif gone := [v for v in declared if v not in levels[name]]:
+            absent[name] = (gone, len(declared))
+    if not all(levels.values()):  # no rows at all: one panel, to say so in
+        return Grid("single", 1, 1, [Panel(0, 0, 0, "")])
+    grid = _filled_grid(sources, levels, row=row, col=col, wrap=wrap, cols=cols, page=page,
+                        keep_empty=keep_empty, margins=margins, direction=direction,
+                        places=places, every=every)  # fmt: skip
+    grid.absent = absent
+    return grid
+
+
+def _every_level(levels: list[str], declared: list[str], order: Order | None) -> list[str]:
+    """A facet column's levels with those without rows, in the order of its type (or of
+    ``order()``, those it leaves out after)."""
+    listed = list(order.levels or ()) if order is not None else []
+    if listed:
+        return list(dict.fromkeys([*listed, *declared, *levels]))
+    if order is not None:  # ordered by a summary, or descending: those without rows last
+        return list(dict.fromkeys([*levels, *declared]))
+    return list(dict.fromkeys([*declared, *levels]))
+
+
+def _filled_grid(
+    sources: Sequence[Table],
+    levels: dict[str, list[str]],
+    *,
+    row: tuple[str, ...],
+    col: tuple[str, ...],
+    wrap: tuple[str, ...],
+    cols: int | None,
+    page: tuple[str, ...],
+    keep_empty: bool,
+    margins: tuple[bool, bool],
+    direction: str,
+    places: Mapping[tuple[str, ...], tuple[int, int]] | None,
+    every: bool,
+) -> Grid:
+    """``build_grid``'s panels, of the facet columns' ``levels``."""
+    margin_row, margin_col = margins
+    columns = (*page, *row, *col, *wrap)
+    page_combos = _present(sources, page, levels, every) if page else None
     page_keys = [tuple(levels[v][k] for v, k in zip(page, c, strict=True))
                  for c in ([] if page_combos is None else page_combos)]  # fmt: skip
     page_labels = [" · ".join(keys) for keys in page_keys]
     if wrap or not (row or col):
         names = (*page, *wrap)
-        combos = _present(sources, names, levels)
+        combos = _present(sources, names, levels, every)
         n = len(combos)
         page_of = None
         if page_combos is not None:  # each combination's page level, by its page part
@@ -336,8 +388,8 @@ def build_grid(
                     page_of=page_of, strip_from=len(page) if wrap else 0, _levels=levels,
                     _row_combos=combos, _wrap_vars=names, direction=direction,
                     placed=places is not None)  # fmt: skip
-    row_combos = _present(sources, row, levels) if row else np.zeros((1, 0), dtype=np.int64)
-    col_combos = _present(sources, col, levels) if col else np.zeros((1, 0), dtype=np.int64)
+    row_combos = _present(sources, row, levels, every) if row else np.zeros((1, 0), dtype=np.int64)
+    col_combos = _present(sources, col, levels, every) if col else np.zeros((1, 0), dtype=np.int64)
     row_keys = [tuple(levels[v][k] for v, k in zip(row, c, strict=True)) for c in row_combos]
     col_keys = [tuple(levels[v][k] for v, k in zip(col, c, strict=True)) for c in col_combos]
     data_rows, data_cols = len(row_keys), len(col_keys)
@@ -661,11 +713,17 @@ def layout_places(layout: Any, wrap: Sequence[str]) -> dict[tuple[str, ...], tup
 
 
 def _present(
-    tables: Sequence[Table], names: tuple[str, ...], levels: dict[str, list[str]]
+    tables: Sequence[Table],
+    names: tuple[str, ...],
+    levels: dict[str, list[str]],
+    every: bool = False,
 ) -> np.ndarray:
-    """The combinations of levels in the data, as rows of level indices, in order."""
+    """The combinations of levels in the data (``every``: all there can be), as rows of
+    level indices, in order."""
     found = []
     dims = tuple(len(levels[n]) for n in names)
+    if every:
+        return np.stack([i.ravel() for i in np.indices(dims)], axis=1).astype(np.int64)
     for t in tables:
         idx = [_index(t, n, levels) for n in names]
         ok = np.all([i >= 0 for i in idx], axis=0)

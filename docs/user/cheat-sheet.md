@@ -54,6 +54,7 @@ grid = {"Spain": (2, 1), "France": (1, 1), "Germany": (1, 2)}  # or a table: cou
 Trellis(cars, wrap="origin", cols=3)  # panels wrapped into 3 columns
 Trellis(cars, row="origin", col="cylinders")  # a grid: origins by cylinders
 Trellis(cars, row="origin", col="cylinders", empty="blank")  # cells without data left out
+Trellis(cars, wrap="origin", empty="levels")  # a panel too for levels without rows
 Trellis(cars, row="origin", col="cylinders", margins=True)  # "(all)" panels: "row", "col"
 Trellis(cars, wrap=["origin", "cylinders"], strips="joined")  # one strip, "USA · 4"
 Trellis(gapminder, wrap="country", strip_label="region")  # a column names each panel

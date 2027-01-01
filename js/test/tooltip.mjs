@@ -238,6 +238,33 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // no rows: said in the panel's place, on the page and in an image
+  const { page, errors } = await open("nothing.html");
+  const s = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    return { shown: !v.empty.hidden && v.empty.offsetHeight > 0, text: v.empty.textContent, high: v.root.offsetHeight, svg: v.svgImage() };
+  });
+  check(s.shown && s.text === "No rows to show" && s.high > 200, `a plot without rows says so (${s.text}, ${s.high} px)`);
+  check(s.svg.includes(">No rows to show<"), "and so does its image");
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
+{
+  // facet levels without rows: on a chip, which says which
+  const { page, errors } = await open("levels.html");
+  await page.click(".atr-chip[data-chip='levels'] button");
+  const s = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    return { chip: document.querySelector(".atr-chip[data-chip='levels'] span").textContent, notice: v.notice.textContent, empty: v.empty.hidden };
+  });
+  check(s.chip === "1 of 3 levels has no rows" && s.empty, `a chip counts the levels without rows (${s.chip})`);
+  check(s.notice.startsWith("No rows, so no panel, for g: c."), `and names them (${s.notice})`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 // points over and under filled marks: each is found with the pointer beside its centre, by
 // hovering and by clicking, unless a solid mark covers it
 for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {

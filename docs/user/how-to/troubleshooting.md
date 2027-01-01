@@ -24,7 +24,8 @@ If it says Canvas 2D on a machine with a GPU, or the plot is blank:
 ## A column is not found
 
 The message lists the table's columns. Column names are case-sensitive, and each mark
-takes names, not the values: `x="weight"`, not `x=df["weight"]`.
+takes names, not the values: `x="weight"`, not `x=df["weight"]` or `x=pl.col("weight")`. To
+plot a computed value, add it to the table first and give the new column's name.
 
 ## Colours are a scale, not categories
 

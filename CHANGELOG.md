@@ -19,6 +19,13 @@ All notable changes to anytrellis. The format follows
   "40 categories share 10 colours" and what to do. Not where the categories are told apart
   otherwise: a panel each, a place on an axis, a name at the line's end, or a shape or dash as
   well; nor with a `palette=[...]` of your own colours.
+- **A plot without rows says "No rows to show"** in its panel area, in saved images and in the
+  description. It was blank, or with `wrap=`, had no panel at all.
+- **Facet levels without rows are said**: when an enum or a pandas categorical declares levels
+  that the data hasn't, a chip in the header reads "1 of 3 levels has no rows".
+  `empty="levels"` draws an empty panel for each, and for those `order()` lists.
+- **Clear errors for a column or an expression in place of a name**: `x=df["dose"]` and
+  `x=pl.col("dose")` now say to give `x="dose"`.
 
 ### Changed
 
@@ -28,6 +35,10 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- **A DuckDB enum's levels keep their declared order** in panels, colours and on axes; they were
+  in alphabetical order.
+- **Plots of a table without rows failed** for `ecdf()`, and for a category colour with
+  `wrap=`.
 - **Points in a band, on bars or on a heat map couldn't be hovered or clicked**: the filled
   mark answered for them, as in every plot of points with `smooth()`. A point or a line the
   pointer is on now comes first, unless a solid mark covers it; the arrow keys reach each

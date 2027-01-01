@@ -209,7 +209,7 @@ row's value.
 ## Order categories
 
 Categories (panels, bands on an axis, colours) are in alphabetical order, except a pandas
-`Categorical` or a Polars `Enum`, which keep their own. `order()` sets it:
+`Categorical` or a Polars or DuckDB enum, which keep their own. `order()` sets it:
 
 ```python
 plot.order("month", ["Jan", "Feb", "Mar"])              # these first, the rest after

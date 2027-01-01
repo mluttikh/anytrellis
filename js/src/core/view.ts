@@ -558,7 +558,7 @@ export class TrellisView {
     this.notice = el("div", "atr-notice");
     this.notice.hidden = true;
     this.notice.setAttribute("role", "status");
-    this.empty = el("div", "atr-empty", "No panel matches the filters");
+    this.empty = el("div", "atr-empty");
     this.empty.hidden = true;
     // on a panel under the pointer (or the arrow keys' ring): open, pin, compare
     this.tools = el("div", "atr-panel-tools");
@@ -1665,7 +1665,7 @@ export class TrellisView {
     // the rows left out: on a chip in the header, or under the plot where that has no room
     const left = this.spec.left_out;
     this.leftOut.textContent = left?.text ?? "";
-    const shown = [left?.short, this.spec.colors_repeat?.short].filter((t) => t !== undefined);
+    const shown = [left?.short, this.spec.colors_repeat?.short, this.spec.levels_absent?.short].filter((t) => t !== undefined);
     const room = shown.reduce((w, t) => w + ctx.measureText(t).width + CHIP_MORE, 0);
     this.leftOut.hidden = !left || this.chips.clientWidth >= room;
     // full screen: the screen less the header, the pager and the legend; an opened panel otherwise:
@@ -1715,9 +1715,10 @@ export class TrellisView {
       if (member && height === null) lay = this.lineUp(member, lay, arrange);
       this.gridHeight = lay!.height;
       this.noteSorted(lay!);
-      this.empty.hidden = page === null || page.length > 0;
+      this.empty.textContent = this.spec.empty ?? "No panel matches the filters";
+      this.empty.hidden = !this.spec.empty && (page === null || page.length > 0);
     } else {
-      this.empty.hidden = true;
+      this.empty.hidden = !this.spec.empty;
       if (height === null) this.gridHeight = computeLayout(this.spec, base).height;
       // with a shape (aspect): at most this high, the layout keeping the shape within it
       const most = panelShape(this.spec) ? window.innerHeight * FOCUS_MAX_SCREEN : this.gridHeight;
@@ -1979,11 +1980,17 @@ export class TrellisView {
       const names = pins.map((i) => panelName(this.spec!, i));
       chips.push(["pin", `${pins.length} pinned`, "Unpin", () => this.setPaging({ ...this.paging, pinned: (this.paging.pinned ?? []).filter((n) => !names.includes(n)) }, true)]);
     }
-    const left = this.spec?.left_out;
-    if (left && this.leftOut.hidden) chips.push(["left-out", left.short, "Why?", () => this.notify(left.text, 8000)]);
-    const repeat = this.spec?.colors_repeat;
-    if (repeat) chips.push(["colors", repeat.short, "Why?", () => this.notify(repeat.text, 8000)]);
-    const key = chips.map((c) => c[1]).join("|") + (left?.text ?? "") + (repeat?.text ?? "");
+    // what Python has to say of the data, the whole of it on a click
+    const told = new Map<string, string>();
+    const tell = (kind: string, note: { short: string; text: string } | undefined, action = "Why?"): void => {
+      if (!note) return;
+      told.set(kind, note.text);
+      chips.push([kind, note.short, action, () => this.notify(note.text, 8000)]);
+    };
+    if (this.leftOut.hidden) tell("left-out", this.spec?.left_out);
+    tell("colors", this.spec?.colors_repeat);
+    tell("levels", this.spec?.levels_absent, "Which?");
+    const key = [...chips.map((c) => c[1]), ...told.values()].join("|");
     if (key === this.chipsKey) return;
     this.chipsKey = key;
     this.chips.replaceChildren(
@@ -1998,8 +2005,7 @@ export class TrellisView {
           undo();
           this.root.focus({ preventScroll: true }); // the chip goes: the keys stay with the plot
         });
-        if (kind === "left-out") chip.title = left!.text;
-        if (kind === "colors") chip.title = repeat!.text;
+        chip.title = told.get(kind) ?? "";
         chip.append(el("span", "", text), b);
         return chip;
       }),
@@ -3735,6 +3741,7 @@ export class TrellisView {
     if (this.ownLegends() && this.legendPosition() !== "none") paintHtml(ctx, this.legend, origin);
     paintHtml(ctx, this.caption, origin);
     paintHtml(ctx, this.leftOut, origin);
+    if (!this.empty.hidden) paintHtml(ctx, this.empty, origin);
     this.scroller.scrollLeft = scrolled;
   }
 

@@ -29,7 +29,7 @@ print(plot.embed_html())  # markdown-exec: hide
 | Dates and datetimes | A time axis | Ticks from years to fractions of a second, as you zoom |
 | Text and categories | A category axis | A band per category, in alphabetical order unless [ordered](colours.md#order-categories); nulls become a `(missing)` category |
 
-A pandas `Categorical` and a Polars `Enum` keep their declared order. `t.as_category("year")` reads numbers as categories, such as
+A pandas `Categorical` and a Polars or DuckDB enum keep their declared order. `t.as_category("year")` reads numbers as categories, such as
 years in a bar chart. A facet column can be any of these kinds; its levels are the panels.
 
 Booleans are read by what they are for:
@@ -58,6 +58,11 @@ out and they are there.
 
 For a plot to publish, `Trellis(trial, left_out_note=False)` leaves out the chip and the line in
 images. The description and `left_out` still have it.
+
+### No rows at all
+
+A table without rows, such as a query that finds nothing, is not an error: the plot says
+"No rows to show" where its panels would be. So does one whose every row is left out.
 
 ## A dict of columns
 

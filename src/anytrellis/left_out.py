@@ -174,6 +174,24 @@ def sentence(found: Sequence[LeftOut], label: Callable[[str], str], what: str = 
     return "; ".join(parts)
 
 
+NO_ROWS = "No rows to show"
+"""In the panel area of a plot without a row to draw (also describe.py)."""
+
+
+def absent_levels(absent: Mapping[str, tuple[Sequence[str], int]],
+                  label: Callable[[str], str]) -> dict[str, str]:  # fmt: skip
+    """The facet levels without rows, each column's with how many it has: for the header
+    (``short``) and the whole of it (``text``)."""
+    gone, total = sum(len(v) for v, _ in absent.values()), sum(n for _, n in absent.values())
+    parts = []
+    for column, (names, _) in absent.items():
+        more = f" and {len(names) - 5:,} more" if len(names) > 5 else ""
+        parts.append(f"{label(column)}: {', '.join(names[:5])}{more}")
+    return {"short": f"{gone:,} of {total:,} levels {'has' if gone == 1 else 'have'} no rows",
+            "text": f"No rows, so no panel, for {'; '.join(parts)}. In Python, "
+                    "empty='levels' draws a panel for each."}  # fmt: skip
+
+
 def spec(found: Sequence[LeftOut], label: Callable[[str], str],
          what: str = "row") -> Mapping[str, str] | None:  # fmt: skip
     """For the browser and images: what the header says, and the whole of it."""
