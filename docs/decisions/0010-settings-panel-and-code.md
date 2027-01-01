@@ -1,7 +1,8 @@
 # 0010: A settings panel whose changes are Python's, and the plot's code from its calls
 
 - Status: **implemented**, 21 November 2026 (design review, item 1); amended 30 November
-  2026 by 0021: the scales are set and read with `axis()`, no longer properties.
+  2026 by 0021: the scales are set and read with `axis()`, no longer properties; 1 January
+  2027 by 0053: what a table without a name is called.
 - Changes: `code.py` (`recorded`, `recorded_init`, `literal`, `source_name`), `plot.py`
   (the properties `cols`, `aspect`, `color`,
   `title`, `subtitle`, `caption`, `height`, `panel_height`;
@@ -58,7 +59,8 @@ name in Python.
   - the compared panel.
 
   The page shown, the opened panel and the selection are views of the plot, not part of
-  it, and are left out. A table is written as the name the notebook gives it, else `data`.
+  it, and are left out. A table is written as the name the notebook gives it, else as 0053
+  says.
   Run, the code makes the same spec, as the tests check.
 - **"Copy as Python" copies in the click**: the widget keeps `code()` current in a synced
   trait (`_code`), because a clipboard write must happen during the click, not after a
@@ -70,5 +72,4 @@ name in Python.
 - A plot changed by assigning to its state directly (not through a method or property) is
   not in `code()`.
 - `pairs()` is written as its one call, and has no settings panel.
-- Layers with their own data are written with their tables' notebook names; a table not
-  bound to a name in the notebook is written as `data`.
+- Layers with their own data are written with their tables' notebook names, or as 0053 says.

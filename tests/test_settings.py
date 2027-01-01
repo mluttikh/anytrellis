@@ -40,6 +40,8 @@ def rerun(t: Trellis, **names: Any) -> Trellis:
 
 
 CARS = load("cars")
+NOTE = "# data: a table without a name here\n"
+"""What ``code()`` says of a table no variable of the notebook holds."""
 
 
 def test_code_writes_the_calls_as_made() -> None:
@@ -50,7 +52,7 @@ def test_code_writes_the_calls_as_made() -> None:
          .axis("y", limits=(0, None)).axis("y", format=".0f")
          .annotate("Heavy", x=4500, y=40, panel="USA"))  # fmt: skip
     code = t.code()
-    assert code.startswith('(\n    Trellis(data, wrap="origin", title="Fuel", '
+    assert code.startswith(NOTE + '(\n    Trellis(data, wrap="origin", title="Fuel", '
                            'theme=Theme("framed", panel_gap=12))\n')  # fmt: skip
     assert '    .as_category("cylinders")\n' in code
     assert '    .points(x="weight", y="mpg", color="cylinders", tooltip=["name"])\n' in code
@@ -164,10 +166,13 @@ def test_controls_false_and_pairs_have_no_panel() -> None:
     t = Trellis(CARS, wrap="origin", controls=False).points(x="weight", y="mpg")
     assert t._scene()[0]["settings"] is None
     assert '"code": null' in t._embed_html()
-    assert '"code": "(\\n    Trellis(' in Trellis(CARS).points(x="weight", y="mpg")._embed_html()
+    assert (
+        '"code": "# data: a table without a name here\\n(\\n    Trellis('
+        in Trellis(CARS).points(x="weight", y="mpg")._embed_html()
+    )
     p = at.pairs(CARS, ["mpg", "weight"], color="origin", corner=True)
     assert p._scene()[0]["settings"] is None
-    assert p.code() == 'pairs(data, ["mpg", "weight"], color="origin", corner=True)'
+    assert p.code() == NOTE + 'pairs(data, ["mpg", "weight"], color="origin", corner=True)'
     assert same(p, rerun(p, data=CARS))
 
 
@@ -263,7 +268,7 @@ def test_a_panel_shape_replaces_a_height() -> None:
 def test_pairs_code_has_its_texts_as_they_are() -> None:
     p = at.pairs(CARS, ["mpg", "weight"])
     p.title = "Pairs"
-    assert p.code() == 'pairs(data, ["mpg", "weight"], title="Pairs")'
+    assert p.code() == NOTE + 'pairs(data, ["mpg", "weight"], title="Pairs")'
 
 
 def test_a_shape_of_its_own_stays_a_choice() -> None:

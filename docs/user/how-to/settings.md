@@ -60,7 +60,8 @@ print(t.code())
 The panel's *Copy as Python* puts the plot's code on the clipboard, and shows it.
 `t.code()` returns the same: the calls that made the plot, with every change made since
 in the panel, the page bar (sort, filters, pins) and on a panel (compare) written in.
-A table is written as the name it has in the notebook.
+A table is written as the name it has in the notebook. One without a name is `data`, with
+a comment above the code that says so.
 
 ```python exec="on" source="above" session="settings" result="text"
 t.order("origin", by="median", of="mpg")
@@ -69,6 +70,43 @@ print(t.code())
 
 Run, the code makes the same plot. A page saved with `save_html` keeps *Copy as Python*
 (the plot as it was saved); its other settings need Python, so it leaves them out.
+
+### Tables a plot function makes
+
+A function of yours that prepares a table and returns a plot knows a table its caller has
+never seen. `name_data()` says how `code()` writes it:
+
+```python exec="on" source="above" session="name-data" result="text"
+import polars as pl
+
+from anytrellis import Trellis
+
+def prepare(lines, x):
+    return lines.with_columns(place=pl.col(x) * 25.4)
+
+def profile(lines, x):
+    table = prepare(lines, x)
+    t = Trellis(table, wrap="site").line(x="place", y="height")
+    return t.name_data(table, "my_library.prepare({lines}, x={x})", lines=lines, x=x)
+
+scan = pl.DataFrame({"site": ["a", "a", "b", "b"], "x": [0, 1, 0, 1], "height": [1, 3, 2, 4]})
+print(profile(scan, "x").code())
+```
+
+A blank in braces takes a value of the call: a table is written as its reader's own name for
+it (here the page has none to go by, so `data`; in a notebook, `scan`), anything else as
+Python. Name a layer's own table the same way, after adding the layer.
+
+The code is written as you give it and never run, so test that it makes the same plot:
+
+```python
+def test_code():
+    t = my_library.profile(scan, "x")
+    names = {"Trellis": Trellis, "my_library": my_library, "data": scan}
+    again = eval(t.code(), names)
+    again.save_svg("again.svg"); t.save_svg("plot.svg")
+    assert Path("again.svg").read_text() == Path("plot.svg").read_text()
+```
 
 ## Leave it out
 

@@ -95,6 +95,7 @@ t.color = "cylinders"  # the layers' colour column (None: none)
 t.title = "Fuel use"  # also t.subtitle, t.caption: each redraws the plot shown
 t.panel_height = 160  # or t.height; a shape (t.aspect) set after it lets it go
 print(t.code())  # the Python of the plot as it is now (the panel's "Copy as Python")
+t.name_data(cars, "lib.read({file})", file="cars.csv")  # how code() writes a table a function made
 t.axis("y", scale=("sqrt", "reverse"))  # high to low; "reverse" alone: a linear axis reversed
 t.axis("y", limits=(0, None))  # y from 0; None: the data's own end
 t.axis("y", scale="auto")  # one setting back as it starts; reset=True: all of the axis's
