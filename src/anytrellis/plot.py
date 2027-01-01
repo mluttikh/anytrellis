@@ -53,6 +53,7 @@ from anytrellis.channels import (
     dash_units,
     shape_code,
 )
+from anytrellis.channels import SHAPES as MARKERS
 from anytrellis.code import (
     Call,
     Named,
@@ -67,6 +68,7 @@ from anytrellis.code import (
 from anytrellis.codec import Buffers, packed, refs_of, slim
 from anytrellis.data import (
     MEASURE,
+    MISSING_LABEL,
     Table,
     column_values,
     is_column,
@@ -95,6 +97,7 @@ from anytrellis.facets import (
     build_grid,
     direction_of,
     layout_places,
+    missing_last,
     order_doubt,
     ordered_levels,
     place,
@@ -178,6 +181,8 @@ from anytrellis.styling import (
     CONTEXT_COLOR,
     MISSING_COLOR,
     NumberScale,
+    beside_missing,
+    built_in,
     is_color,
     rgba,
 )
@@ -522,6 +527,8 @@ class Trellis:
         self._checked_lines: dict[int, Table | None] = {}
         """The rows each layer's lines were checked with (``_check_lines``; None: it has
         warned)."""
+        self._checked_colors: dict[str, tuple[int, int]] = {}
+        """The categories and colours of each column warned of (``_find_repeats``)."""
         self._checked_orders: dict[str, Order] = {}
         """Those whose levels were compared with the data's (``_check_orders``)."""
         if self._repeat:  # the rows as the columns were given
@@ -5003,6 +5010,39 @@ class Trellis:
                        f"one {layer.x!r} are joined. Add group={group!r} for {each} per "
                        "value")  # fmt: skip
 
+    def _find_repeats(self, colors: _ColorScales, grid: Grid) -> dict[str, str] | None:
+        """A colour column with more categories than the palette has colours, for the header
+        (``short``, ``text``), with a warning once: None when there is none, or when what has
+        a colour is told apart otherwise (by its panel, its place on an axis, its name at the
+        line's end, or its shape or dash)."""
+        if self._legend["position"] == "none":  # no legend to look a colour up in
+            return None
+        for name in colors.order:
+            found = colors.repeated(name)
+            layers = [lr for lr in self._layers if lr.color == name]
+            if found is None or name in grid.columns or all(
+                name in (lr.x, lr.y) or lr.label == "end" for lr in layers
+            ):  # fmt: skip
+                continue
+            n, k = found
+            codes = [len(MARKERS) if lr.shape == name else len(DASHES) if lr.dash_by == name else 1
+                     for lr in layers]  # fmt: skip
+            if n <= math.lcm(k, min(codes)):
+                continue
+            lines = any(lr.mark in ("line", "area", "band") for lr in layers)
+            what = (f"wrap={name!r} gives each a panel"
+                    + (f", group={name!r} without color= draws lines in one colour" if lines
+                       else "") + ", or join the small ones in one category")  # fmt: skip
+            if self._checked_colors.get(name) != found:
+                self._checked_colors[name] = found
+                _warn_user(f"color={name!r} has {n} categories and the palette {k} colours, so "
+                           f"several share one. Instead: {what}. To repeat colours "
+                           "on purpose, give them: palette=[...]")  # fmt: skip
+            return {"short": f"{n} categories share {k} colours",
+                    "text": f"{self._label(name)} has {n} categories and the palette {k} "
+                            f"colours, so several share one. In Python: {what}."}  # fmt: skip
+        return None
+
     def _want_columns(self) -> None:
         """Tell each lazy table the columns the plot reads, so it reads them in one query."""
         named = [] if self.strip_label is None else strip_columns(self.strip_label)
@@ -5394,6 +5434,9 @@ class Trellis:
         self._left_out = self._find_left_out(scales)
         if self._left_out and self.left_out_note:
             spec["left_out"] = left_out_spec(self._left_out, self._label, self._counted_as())
+        repeats = self._find_repeats(colors, grid)
+        if repeats is not None:
+            spec["colors_repeat"] = repeats
         spec["description"] = self.alt if self.alt is not None else self._describe(
             grid, pages, spec, spans, (x_levels, y_levels))  # fmt: skip
         spec["settings"] = self._settings(spec, grid, pages, (x_levels, y_levels))
@@ -6349,7 +6392,7 @@ def _named_colors(palette: Any) -> dict[str, str] | None:
         if not isinstance(color, str):
             raise TypeError(f"palette: {level!r} needs a colour string, got {color!r}")
         rgba(color)
-        out[str(level)] = color
+        out[MISSING_LABEL if level is None else str(level)] = color
     return out
 
 
@@ -6492,6 +6535,8 @@ class _ColorScales:
                     lo, hi = self.ranges.get(name, (np.inf, -np.inf))
                     self.ranges[name] = (min(lo, finite.min()), max(hi, finite.max()))
                     values.setdefault(name, []).append(finite)
+        for name, levels in self.levels.items():
+            missing_last(levels, given.get(name))
         # a legend each: numbers with no values have none
         self.order = [n for n in self.order if n in self.levels or n in self.ranges]
         self.colored = bool(self.order)
@@ -6515,7 +6560,9 @@ class _ColorScales:
         for name, join in self.joined.items():
             if name in self.levels:
                 own = self.levels[name]  # (changed since: any the figure hasn't yet, last)
-                self.levels[name] = [*join.levels, *(v for v in own if v not in join.levels)]
+                new = [v for v in own if v not in join.levels]
+                at = len(join.levels) - (join.levels[-1:] == (MISSING_LABEL,))
+                self.levels[name] = [*join.levels[:at], *new, *join.levels[at:]]
             elif name in self.ranges:
                 self.ranges[name] = join.range
                 self.breaks[name] = None if join.breaks is None else list(join.breaks)
@@ -6542,25 +6589,50 @@ class _ColorScales:
 
     def colors(self, name: str) -> list[str]:
         """A category column's colours, a level each: a layer's own (a horizon's bands),
-        the one ``palette={...}`` gives it, or the palette's next, cycling (without the
-        colours given to categories). Shared in a figure: the figure's palettes."""
+        the one ``palette={...}`` gives it, grey for ``(missing)``, or the palette's next,
+        cycling (without the colours given to categories). Shared in a figure: the figure's
+        palettes."""
         levels = self.levels[name]
         fixed = self.fixed.get(name, {})
-        join = self.joined.get(name)
-        named = self.named if join is None else dict(join.named)
-        whole = self.palette if join is None else list(join.palette)
-        given = set(named.values())
-        palette = [c for c in whole if c not in given] or whole
+        named = self._given(name)
+        palette = self._cycle(name)
         out, k = [], 0
         for level in levels:
             if level in fixed:
                 out.append(fixed[level])
             elif level in named:
                 out.append(named[level])
+            elif level == MISSING_LABEL:
+                out.append(MISSING_COLOR)
             else:
                 out.append(palette[k % len(palette)])
                 k += 1
         return out
+
+    def _given(self, name: str) -> dict[str, str]:
+        """The colours given to categories by name."""
+        join = self.joined.get(name)
+        return self.named if join is None else dict(join.named)
+
+    def _cycle(self, name: str) -> list[str]:
+        """The colours the other categories take, in turn."""
+        join = self.joined.get(name)
+        whole = self.palette if join is None else list(join.palette)
+        named = self._given(name)
+        if MISSING_LABEL in self.levels[name] and MISSING_LABEL not in named:
+            whole = beside_missing(whole)
+        given = set(named.values())
+        return [c for c in whole if c not in given] or whole
+
+    def repeated(self, name: str) -> tuple[int, int] | None:
+        """(categories, colours) when a column has more categories than a built-in palette
+        has colours; None: a colour each, or colours of the user's own, repeated as given."""
+        join = self.joined.get(name)
+        if name not in self.levels or not built_in(self.palette if join is None else join.palette):
+            return None
+        own = {*self.fixed.get(name, {}), *self._given(name), MISSING_LABEL}
+        n, colors = len([v for v in self.levels[name] if v not in own]), len(self._cycle(name))
+        return (n, colors) if n > colors else None
 
     def legends(self, format_of: Callable[[str], str | None]) -> list[dict[str, Any]]:
         """A legend per colour column; ``format_of``: how a column's stepped scale writes its

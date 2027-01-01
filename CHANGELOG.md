@@ -14,6 +14,18 @@ All notable changes to anytrellis. The format follows
   `t.left_out` has the counts by column and reason. With a database and `load="pages"` it
   counts them itself. `Trellis(..., left_out_note=False)` leaves the note out.
 
+- **A plot says when its colours repeat**: with more categories than the palette has colours,
+  several shared one and nothing said so. Python warns, and a chip in the header says
+  "40 categories share 10 colours" and what to do. Not where the categories are told apart
+  otherwise: a panel each, a place on an axis, a name at the line's end, or a shape or dash as
+  well; nor with a `palette=[...]` of your own colours.
+
+### Changed
+
+- **Missing categories are grey**, and last in the legend. They took the palette's next colour
+  and looked like one more category. `palette={None: "red"}` gives them another. Beside them
+  the built-in palettes use their own greys last, so some categories may change colour.
+
 ### Fixed
 
 - **Points in a band, on bars or on a heat map couldn't be hovered or clicked**: the filled

@@ -4,6 +4,18 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
+## From 0.13 to 0.14
+
+Nothing needs changing. Some plots look different:
+
+- **Missing categories are grey** and last in the legend; they had the palette's next colour.
+  `palette={None: "#bd1f01"}` gives them a colour again. In those plots the built-in palettes
+  use their own greys last, so the fourth category and later ones may change colour. To keep
+  the old colours, list them: `palette=[...]`.
+- **A note on rows that aren't shown** is in the header and in saved images, which are a line
+  taller. `Trellis(..., left_out_note=False)` leaves it out.
+- **More categories than colours** gives a warning and a note in the header.
+
 ## 0.13.0
 
 **A boolean column's groups are called `False` and `True`**, no longer `0` and `1`, as a

@@ -96,6 +96,10 @@ def main(out: Path) -> None:
     Trellis({"x": [1, 2, 3, 4, 5, 6], "y": [1, 10, 0, 100, 5, -1]}, title="Left out",
             height=300).points(x="x", y="y").axis("y", scale="log").save_html(
         out / "left-out.html")  # fmt: skip
+    # more categories than colours (tooltip.mjs)
+    Trellis({"x": list(range(24)), "y": [i % 7 for i in range(24)],
+             "c": [f"c{i}" for i in range(24)]}, title="Repeats", height=300).points(
+        x="x", y="y", color="c").save_html(out / "repeats.html")  # fmt: skip
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160

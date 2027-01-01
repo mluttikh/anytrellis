@@ -572,7 +572,9 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
   color: var(--atr-bg);
   pointer-events: none;
   z-index: 3;
-  white-space: nowrap;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 16px); /* a long one: on more lines */
 }
 .atr-notice[hidden] {
   display: none;

@@ -221,6 +221,23 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // more categories than colours: on a chip, which says what to do, within the plot
+  const { page, errors } = await open("repeats.html");
+  await page.setViewportSize({ width: 600, height: 700 });
+  await page.waitForTimeout(150);
+  await page.click(".atr-chip[data-chip='colors'] button");
+  const s = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const n = v.notice.getBoundingClientRect(), r = v.root.getBoundingClientRect();
+    return { chip: document.querySelector(".atr-chip[data-chip='colors'] span").textContent, notice: v.notice.textContent, inside: n.left >= r.left && n.right <= r.right };
+  });
+  check(s.chip === "24 categories share 10 colours", `a chip says that colours repeat (${s.chip})`);
+  check(s.notice.includes("wrap='c'") && s.inside, `and what to do, inside the plot (${s.notice})`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 // points over and under filled marks: each is found with the pointer beside its centre, by
 // hovering and by clicking, unless a solid mark covers it
 for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {

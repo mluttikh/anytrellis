@@ -529,6 +529,14 @@ def reorder(levels: list[str], given: Sequence[str] | None) -> list[str]:
     return first + [v for v in levels if v not in chosen]
 
 
+def missing_last(levels: list[str], given: Sequence[str] | None) -> None:
+    """Move ``(missing)`` to the end of ``levels``, where several layers' were put together,
+    unless ``order()`` places it."""
+    if MISSING_LABEL in levels and MISSING_LABEL not in (given or ()):
+        levels.remove(MISSING_LABEL)
+        levels.append(MISSING_LABEL)
+
+
 def order_doubt(name: str, given: Sequence[str], levels: Sequence[str]) -> str | None:
     """What is likely a mistake in the levels ``order()`` lists, as a warning (None:
     nothing): one that differs from a level in case only, or none of them a level."""
