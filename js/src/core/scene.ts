@@ -35,6 +35,8 @@ export interface LayerData {
   dash: { patterns: number[][]; codes: Uint8Array | null } | null;
   /** A line labelled at its ends: each instance's series. */
   endSeries: Uint16Array | null;
+  /** Values written on the lines: each instance's level. */
+  lineSeries?: Uint16Array | null;
   /** Drawn in the theme's text colour: the one it has now ("": none yet). */
   ink?: string;
 }
@@ -81,6 +83,7 @@ export function bufferIds(spec: TrellisSpec): string[] {
     if (l.dash?.codes) ids.push(l.dash.codes.id);
     if (l.widths) ids.push(l.widths.id);
     if (l.end_labels) ids.push(l.end_labels.series.id);
+    if (l.line_labels) ids.push(l.line_labels.series.id);
   }
   return ids;
 }
@@ -217,6 +220,7 @@ export function buildScene(spec: TrellisSpec, source: DataSource, previous?: Sce
       halfWidth,
       radii,
       endSeries: l.end_labels ? (view(source, l.end_labels.series) as Uint16Array) : null,
+      lineSeries: l.line_labels ? (view(source, l.line_labels.series) as Uint16Array) : null,
       dash: l.dash ? { patterns: l.dash.patterns, codes: l.dash.codes ? (view(source, l.dash.codes) as Uint8Array) : null } : null,
     });
   });

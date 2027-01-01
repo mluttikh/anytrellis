@@ -34,7 +34,7 @@ import { canCopyImages, canCopySvg, canDownload, copyPng, copySvg, download, fil
 import { SWARM_REACH, arrowHeads, dashPieces, swarm } from "./channels";
 import { LegendMember, type LegendPlot } from "./figurelegend";
 import { LegendBox } from "./legendbox";
-import { type EndLabel, endLabels } from "./labels";
+import { type EndLabel, LABEL_SIZE, type LineLabel, endLabels, labelBox, lineGaps, lineLabels } from "./labels";
 import { drawMarks } from "./renderers/canvas2d";
 import { type FigurePlace, FigureMember } from "./align";
 import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal";
@@ -55,6 +55,9 @@ import { type Hit, type HitPoint, type LayerData, type PanelMap, type Scene, bar
 import { formatHeight, formatValue } from "./ticks";
 import { type Stop, nextStop, stopsOf } from "./stops";
 import { type DataSource, type LegendSpec, type MarkLayerSpec, type Paging, type RendererPreference, type SavedView, type TableView, type TrellisSpec, type Zoom, isMark } from "./types";
+
+/** Values on lines are placed again once a view has rested this long (ms). */
+const VALUES_MS = 150;
 
 /** Versions of the selected marks' sets: never used twice, as the renderers keep a set's
  * buffers by key and version (a selection cleared and made again under the same key must
@@ -326,7 +329,7 @@ export class TrellisView {
   private views: PanelView[] = [];
   private frameRequested = false;
   private frameId = 0;
-  private front_: FrontState = { crossX: null, crossGroup: null, hovers: [], hoverPanel: null, pins: [], pinPanel: null, readout: null, box: null, ghosts: [], brushes: [], lassos: [], texts: [], ends: [], ring: null };
+  private front_: FrontState = { crossX: null, crossGroup: null, hovers: [], hoverPanel: null, pins: [], pinPanel: null, readout: null, box: null, ghosts: [], brushes: [], lassos: [], texts: [], ends: [], values: [], ring: null };
   /** A tooltip pinned by a click (null: none), and the views it was pinned in. */
   private pinned: HTMLDivElement | null = null;
   private pinnedAt = "";
@@ -372,6 +375,11 @@ export class TrellisView {
   /** The brush as a move started. */
   private dragBrush: Brush | null = null;
   private needSelect = false;
+  /** The values written on each panel's lines: what they were placed for (the lines and the
+   * text, the view), and the view last seen and since when. */
+  private values = new Map<number, { made: string; view: string; seen: string; moved: number; labels: LineLabel[] }>();
+  private valuesTimer = 0;
+  private gapSets = new Map<string, { source: InstanceSet; labels: LineLabel[]; sx: number; sy: number; set: InstanceSet }>();
   private tipRequest = 0;
   /** The panel under the pointer (index in spec.panels), for Enter. */
   private pointerPanel: number | null = null;
@@ -637,6 +645,8 @@ export class TrellisView {
     this.unpin();
     this.isolated = null;
     this.isolatedSets = [];
+    this.values.clear();
+    this.gapSets.clear();
     this.preview = null;
     this.scene = buildScene(spec, this.opts.source);
     this.renderer?.retain(new Set(this.scene.layers.map((l) => l.set.key)));
@@ -1873,6 +1883,7 @@ export class TrellisView {
     }
     const views = this.panelViews(lay);
     this.views = views;
+    this.front_.values = this.valuesOn(views, !!this.motion);
     // a pinned tooltip: until the panels move under it
     if (this.pinned && this.viewsKey() !== this.pinnedAt) this.unpin(false);
     const back = this.back.getContext("2d")!;
@@ -2279,7 +2290,7 @@ export class TrellisView {
         if (!count) continue;
         const { map, rect } = v;
         // a dashed line: its dashes at this panel's scales
-        const dashed = layer.dash ? this.dashSet(layer, set, p, start, count, map) : null;
+        const dashed = layer.dash ? this.dashSet(layer, set, p, start, count, map) : layer.lineSeries ? this.gapSet(layer, set, p, start, count, map) : null;
         const at = layerMap(scene, layer.spec, p, map, rect);
         draws.push({
           set: dashed ?? set,
@@ -2386,6 +2397,62 @@ export class TrellisView {
       this.swarms.set(layer, { home, key });
       this.needSelect = true;
     }
+  }
+
+  /** A line less what is under the values written on it, in panel `p` (null: none there;
+   * kept while those and the scales stay the same). */
+  private gapSet(layer: LayerData, set: InstanceSet, p: number, start: number, count: number, map: PanelMap): InstanceSet | null {
+    const scene = this.scene!;
+    const index = scene.layers.indexOf(layer);
+    const labels = this.values.get(p)?.labels ?? [];
+    if (!labels.some((l) => l.layer === index)) return null;
+    const key = `${set.key}:gap${p}`;
+    const had = this.gapSets.get(key);
+    if (had && had.source === set && had.labels === labels && had.sx === map.sx && had.sy === map.sy) return had.set;
+    const boxes = labels.filter((l) => l.layer === index).map((l) => ({ ...labelBox(l, map), x: (l.x - scene.baseX[p]) * map.sx, y: (l.y - scene.baseY[p]) * map.sy }));
+    const cut = lineGaps(set, start, count, map.sx, map.sy, boxes);
+    const made: InstanceSet = { key, version: ++selectionVersion, count: cut.count, coords: cut.coords, colors: cut.colors };
+    this.gapSets.set(key, { source: set, labels, sx: map.sx, sy: map.sy, set: made });
+    return made;
+  }
+
+  /** The values written on the lines in view. A panel's are placed when it is first drawn;
+   * while it zooms or pans they stay on their lines, and are placed again once it rests
+   * (`VALUES_MS`), so they don't jump about. `now`: an image, placed as it is drawn. */
+  private valuesOn(views: PanelView[], moving: boolean, now = false): LineLabel[] {
+    const scene = this.scene!;
+    if (!scene.layers.some((l) => l.lineSeries)) return [];
+    const theme = this.panelTheme();
+    const ctx = this.front.getContext("2d")!;
+    const iso = this.isolated;
+    const sets = scene.layers.map((l) => (l.lineSeries ? l.set.key : "")).join();
+    const made = `${sets};${theme.fontSize}px ${theme.font};${iso ? `${iso.index}:${iso.level}` : ""}`;
+    const out: LineLabel[] = [];
+    let wait = false;
+    for (const v of views) {
+      const view = `${v.x};${v.y};${v.rect.w};${v.rect.h}`;
+      let had = this.values.get(v.panel);
+      let place = !had || had.made !== made;
+      if (had && !place && had.view !== view) {
+        const at = performance.now();
+        if (had.seen !== view) [had.seen, had.moved] = [view, at]; // on the move
+        place = now || (!moving && at - had.moved >= VALUES_MS);
+        wait ||= !place;
+      }
+      if (!had || place) {
+        ctx.save();
+        ctx.font = `${theme.fontSize * LABEL_SIZE}px ${theme.font}`;
+        had = { made, view, seen: view, moved: 0, labels: lineLabels(scene.layers, v, (t) => ctx.measureText(t).width, theme.fontSize, (layer, i) => this.hidden(layer, i)) };
+        ctx.restore();
+        this.values.set(v.panel, had);
+      }
+      out.push(...had.labels);
+    }
+    if (wait && !moving) {
+      clearTimeout(this.valuesTimer);
+      this.valuesTimer = window.setTimeout(() => this.request(), VALUES_MS + 10);
+    }
+    return out;
   }
 
   /** Segments' arrowheads in panel `p` at the map's scales (kept while those and its
@@ -3631,8 +3698,9 @@ export class TrellisView {
     ctx.rect(0, 0, stage.width, stage.height);
     ctx.clip();
     drawBack(ctx, this.spec, views, this.panelTheme());
+    const values = this.valuesOn(views, false, true);
     drawMarks(ctx, this.markDraws(views));
-    const front: FrontState = { crossX: null, crossGroup: null, hovers: [], hoverPanel: null, pins: [], pinPanel: null, readout: null, box: null, ghosts: [], brushes: this.front_.brushes, lassos: this.front_.lassos, texts: this.scene.texts, ends: this.endsOf(views, ctx), ring: null };
+    const front: FrontState = { values, crossX: null, crossGroup: null, hovers: [], hoverPanel: null, pins: [], pinPanel: null, readout: null, box: null, ghosts: [], brushes: this.front_.brushes, lassos: this.front_.lassos, texts: this.scene.texts, ends: this.endsOf(views, ctx), ring: null };
     drawFront(ctx, this.spec, this.lay, views, this.panelTheme(), front);
     ctx.restore();
     if (this.ownLegends() && this.legendPosition() !== "none") paintHtml(ctx, this.legend, origin);
@@ -3860,6 +3928,7 @@ export class TrellisView {
     if (this.isFullscreen()) document.exitFullscreen().catch(() => {});
     this.resizeObserver.disconnect();
     this.themeObserver.disconnect();
+    clearTimeout(this.valuesTimer);
     this.renderer?.destroy();
     this.root.remove();
   }

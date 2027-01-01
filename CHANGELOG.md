@@ -39,8 +39,9 @@ All notable changes to anytrellis. The format follows
   that every panel shares (`levels=10`, about as many; or a list), the same steps as
   `colormap(scale="binned")` has. Places without a value are left open. The lines take the
   theme's text colour, so they read over a heat map; `color=` the same column colours each
-  by its level, a category column draws a set of lines for each. Without `z=`, `contour()`
-  draws density contours as before.
+  by its level, a category column draws a set of lines for each. Each line has its value
+  written on it where there is room, placed again as you zoom (`label=False`: none;
+  `label=".1f"`: how). Without `z=`, `contour()` draws density contours as before.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

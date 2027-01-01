@@ -1651,17 +1651,48 @@ def _corner_lines(d: np.ndarray, cx: np.ndarray, cy: np.ndarray, level: float) -
             if not alone.any():
                 continue
             ends = []
-            for o in (p, q):
-                u, w = v[k][alone], v[o][alone]
+            for o in (p, q):  # from the lower corner, as ``_isolines``: the very same point
+                before = tri[k][0][0] + tri[k][1][0] < tri[o][0][0] + tri[o][1][0]
+                lo, hi = (k, o) if before else (o, k)
+                u, w = v[lo][alone], v[hi][alone]
                 t = (level - u) / (w - u)
                 for axis, at in ((0, cx), (1, cy)):
-                    a, b = at[tri[k][axis][alone]], at[tri[o][axis][alone]]
+                    a, b = at[tri[lo][axis][alone]], at[tri[hi][axis][alone]]
                     ends.append(a + t * (b - a))
             out.append(np.stack(ends, axis=1))
     return np.concatenate(out) if out else np.zeros((0, 4))
 
 
 # ---- contours of a column's values ---------------------------------------------------------
+
+
+def _chained(s: np.ndarray) -> np.ndarray:
+    """A level's segments in order along its lines, each from where the one before it ends."""
+    n = len(s)
+    if n < 2:
+        return s
+    ends = s.reshape(-1, 2)  # 2i: segment i's start, 2i + 1: its end
+    _, node = np.unique(ends[:, 0] + 1j * ends[:, 1], return_inverse=True)
+    node = node.ravel()
+    order = np.argsort(node, kind="stable")
+    at = node[order]
+    first = np.searchsorted(at, at)
+    pairs = np.flatnonzero((np.arange(2 * n) - first) % 2 == 0)
+    pairs = pairs[pairs + 1 < 2 * n]
+    pairs = pairs[at[pairs] == at[pairs + 1]]  # the two ends that meet at a point
+    mate = np.full(2 * n, -1, dtype=np.int64)
+    mate[order[pairs]], mate[order[pairs + 1]] = order[pairs + 1], order[pairs]
+    meets = mate.tolist()
+    used = bytearray(n)
+    out: list[int] = []  # the end each segment is entered at
+    for e in [*np.flatnonzero(mate < 0).tolist(), *range(0, 2 * n, 2)]:  # open lines, then closed
+        while e >= 0 and not used[e >> 1]:
+            used[e >> 1] = 1
+            out.append(e)
+            e = meets[e ^ 1]  # noqa: PLW2901
+    entered = np.array(out)
+    return np.concatenate([ends[entered], ends[entered ^ 1]], axis=1)
+
 
 VALUE_LEVELS = 10
 """About how many levels contours of a column's values have."""
@@ -1748,6 +1779,8 @@ def value_contour(layer: Layer, table: Table, panel_of: np.ndarray | None,
             s = np.concatenate([_isolines(d, cx, cy, float(level)),
                                 _corner_lines(d, cx, cy, float(level))])  # fmt: skip
             s = s[(s[:, 0] != s[:, 2]) | (s[:, 1] != s[:, 3])]  # (a point at the level)
+            if layer.stat_args["label"]:
+                s = _chained(s)
             ends.append(s)
             seg_group.append(np.full(len(s), k))
             seg_level.append(np.full(len(s), i))

@@ -1322,6 +1322,7 @@ class Trellis:
         bw_adjust: float = 1.0,
         gridsize: int = 100,
         fill: bool = False,
+        label: bool | str | None = None,
         width: float = 1.0,
         opacity: float = 1.0,
         facet: FacetMode = "auto",
@@ -1360,6 +1361,10 @@ class Trellis:
                 by density on the plot's colour scale, or with ``color``, each group's
                 colour, fainter in the lower bands. Not with ``z``: draw ``rect`` under
                 the lines.
+            label: With ``z``: each line's value written on it, where it runs straight and
+                clear of the others; lines with no such place have none, until zooming makes
+                room. On by default; ``False``: none; a format: how they are written, as
+                ``axis(format=)`` (``".1f"``).
             width: Line width in CSS pixels.
             opacity: 0 to 1.
             facet: As for ``line``; ``"exclude"``: the other panels' contours, in grey.
@@ -1375,8 +1380,12 @@ class Trellis:
         if z is not None:
             return self._value_contour(
                 Layer("contour", name or self._name("contour"), data, x, y, color, (), facet,
-                      width=width, opacity=opacity, stat_args={"z": z, "levels": levels}),
+                      width=width, opacity=opacity, stat_args={"z": z, "levels": levels,
+                                 "label": True if label is None else label}),
                 smoothed=bw_adjust != 1.0 or gridsize != 100, fill=fill)  # fmt: skip
+        if label:
+            raise ValueError("contour(label=) writes the values of a column on its lines: give "
+                             "the column as z=")  # fmt: skip
         if levels is None:
             levels = 6
         if not bw_adjust > 0:
@@ -1401,6 +1410,11 @@ class Trellis:
             raise ValueError("contour(z=) draws lines, not filled bands. For colour between "
                              f"them, draw the values first: .rect(x={layer.x!r}, y={layer.y!r}, "
                              f"color={z!r}) with .colormap(scale='binned')")  # fmt: skip
+        label = layer.stat_args["label"]
+        if isinstance(label, str):
+            number_format(label)
+        elif not isinstance(label, bool):
+            raise ValueError(f"label must be True, False or a number format, got {label!r}")
         if z in (layer.x, layer.y):
             raise ValueError(f"contour(z={z!r}): z is a column of its own, not x or y")
         if levels is not None and not isinstance(levels, int | np.integer):
@@ -5310,6 +5324,7 @@ class Trellis:
         # its tooltip columns: in the spec (saved pages show them), unless too many
         spec_layer.update(_inline_tips(layer, table, geom, buffers, self._label))
         spec_layer["end_labels"] = self._end_labels(layer, table, geom, buffers)
+        spec_layer["line_labels"] = _line_labels(layer, table, geom, buffers)
         return spec_layer
 
     def _shared(self, axis: str) -> Share:
@@ -5788,6 +5803,20 @@ def _inked(layer: Layer) -> bool:
     return valued(layer) and layer.color is None and layer.facet != "exclude"
 
 
+def _line_labels(layer: Layer, table: Table, geom: Geometry,
+                 buffers: Buffers) -> dict[str, Any] | None:  # fmt: skip
+    """Contour lines with their values written on them: each level's text, and each
+    segment's level. The segments are in order along their lines."""
+    label = layer.stat_args.get("label")
+    if not label or layer.facet == "exclude" or not geom.count:
+        return None
+    write = number_format(label if isinstance(label, str) else "")
+    levels, at = np.unique(table.column(layer.stat_args["z"]).values[geom.rows],
+                           return_inverse=True)  # fmt: skip
+    return {"names": [write(v) for v in levels.tolist()],
+            "series": buffers.add(at.ravel().astype(np.uint16), "uint16")}  # fmt: skip
+
+
 def _layer_columns(layer: Layer) -> list[str | None]:
     """The columns a layer draws."""
     ends = _stat_columns(layer)
@@ -5979,7 +6008,8 @@ def _buffer_ids(spec_layer: dict[str, Any]) -> list[str]:
     if isinstance(color, dict):
         refs += [color.get("rgba"), color.get("codes"), color.get("values"), color.get("alphas")]
     for channel, names in (("marker", ("shapes", "sizes")), ("dash", ("codes",)),
-                           ("end_labels", ("series",))):  # fmt: skip
+                           ("end_labels", ("series",)),
+                           ("line_labels", ("series",))):  # fmt: skip
         given = spec_layer.get(channel)
         if isinstance(given, dict):
             refs += [given.get(n) for n in names]
