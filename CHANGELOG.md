@@ -30,6 +30,10 @@ All notable changes to anytrellis. The format follows
   per-row scales a panel of numerical noise doesn't look like one of signal. Narrower ranges
   are widened about their data; bars keep their base and `limits=` its ends. It holds while
   y is fitted to the data in view. A time axis takes `"1 day"` or a timedelta.
+- **`axis("y", midpoint=0)`**: a value in the middle of each range, for coefficients,
+  differences and errors read against zero. Each group of panels that shares the axis gets
+  its own range, so `share=` may change later. `midpoint=1` on a log axis centres ratios; a
+  time axis takes a date. One end given by `limits=` is mirrored.
 - **`select(color=(low, None))`**: a range of a number colour with no end.
 
 ### Changed

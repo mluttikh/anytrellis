@@ -1388,16 +1388,17 @@ export class TrellisView {
       if (e.hi > g.hi || (e.hi === g.hi && e.baseHi)) [g.hi, g.baseHi] = [e.hi, e.baseHi || (e.hi === g.hi && g.baseHi)];
     });
     for (const [g, e] of ext) {
-      this.yView.set(g, fitted(e, spec.y.min_span));
+      this.yView.set(g, fitted(e, spec.y.min_span, spec.y.midpoint));
     }
     if (!this.sliced("y")) return;
-    // sliced: each as wide as the widest fitted, an end at a bar's base kept
+    // sliced: each as wide as the widest fitted, its midpoint or an end at a bar's base kept
+    const middle = spec.y.midpoint !== undefined;
     let width = 0;
     for (const g of ext.keys()) width = Math.max(width, this.yView.get(g)![1] - this.yView.get(g)![0]);
     for (const [g, e] of ext) {
       const [lo, hi] = this.yView.get(g)!;
-      if (e.baseLo && !e.baseHi) this.yView.set(g, [lo, lo + width]);
-      else if (e.baseHi && !e.baseLo) this.yView.set(g, [hi - width, hi]);
+      if (!middle && e.baseLo && !e.baseHi) this.yView.set(g, [lo, lo + width]);
+      else if (!middle && e.baseHi && !e.baseLo) this.yView.set(g, [hi - width, hi]);
       else this.yView.set(g, sliceOf([lo, hi], [0, width]));
     }
   }

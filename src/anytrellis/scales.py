@@ -108,16 +108,19 @@ def domains(
     zero_base: bool = False,
     sliced: bool = False,
     min_span: float | None = None,
+    midpoint: float | None = None,
 ) -> list[tuple[float, float]]:
     """Each panel's domain: the union of its group's extents, padded, and at least
-    ``min_span`` wide. ``sliced``: each group's own, widened to the widest (see
-    ``slice_domains``)."""
+    ``min_span`` wide; with a ``midpoint``, that in its middle. ``sliced``: each group's own,
+    widened to the widest (see ``slice_domains``)."""
     out: list[tuple[float, float]] = []
     cache: dict[int, tuple[float, float]] = {}
     groups_arr = np.asarray(groups)
     for g in groups:
         if g not in cache:
-            cache[g] = _padded(extent, groups_arr == g, kind, band_size, zero_base, min_span)
+            cache[g] = _padded(
+                extent, groups_arr == g, kind, band_size, zero_base, min_span, midpoint
+            )
         out.append(cache[g])
     if sliced:
         data = [bool(np.isfinite(extent.lo[groups_arr == g]).any()) for g in groups]
@@ -153,6 +156,7 @@ def _padded(
     band_size: int,
     zero_base: bool,
     min_span: float | None = None,
+    midpoint: float | None = None,
 ) -> tuple[float, float]:
     lo = np.nanmin(extent.lo[members]) if np.isfinite(extent.lo[members]).any() else np.nan
     hi = np.nanmax(extent.hi[members]) if np.isfinite(extent.hi[members]).any() else np.nan
@@ -160,6 +164,11 @@ def _padded(
         if not np.isfinite(lo):
             return (-0.5, max(band_size, 1) - 0.5)
         return (float(np.floor(lo + 0.5)) - 0.5, float(np.ceil(hi - 0.5)) + 0.5)
+    if midpoint is not None:  # fit.ts: as far to both sides as the data go to one
+        reach = float(max(abs(lo - midpoint), abs(hi - midpoint))) if np.isfinite(lo) else 0.0
+        half = max(reach * (1 + 2 * PAD), (min_span or 0.0) / 2)
+        half = half or abs(midpoint) * 0.05 or (3_600_000.0 if kind == "time" else 0.5)
+        return (float(midpoint - half), float(midpoint + half))
     if not np.isfinite(lo):
         return (0.0, 1.0)
     keep_lo = zero_base and lo == 0

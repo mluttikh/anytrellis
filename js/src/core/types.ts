@@ -40,6 +40,9 @@ export interface AxisSpec {
   /** The least width of a y range fitted to its data (`axis(min_span=)`), axis units; the
    * ranges a plot starts with have it already. */
   min_span?: number;
+  /** The value in the middle of a y range fitted to its data (`axis(midpoint=)`), relative to
+   * the origin. */
+  midpoint?: number;
   /** The px between ticks (`axis(spacing=)`); absent: 80 along x, 36 along y. */
   spacing?: number;
   /** A step (`axis(every=)`): in the axis's values, or a time axis's step. */

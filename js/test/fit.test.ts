@@ -17,4 +17,11 @@ describe("a range fitted to its data", () => {
     expect(fitted(data(-1e-9, 0, { baseHi: true }), 0.5)).toEqual([-0.5, 0]);
     expect(fitted(data(0, 100), 50)).toEqual([-4, 104]);
   });
+
+  it("has its midpoint in the middle, whatever the data", () => {
+    expect(fitted(data(20, 100), 0, 0)).toEqual([-108, 108]);
+    expect(fitted(data(0, 100, { baseLo: true }), 0, 0)).toEqual([-108, 108]);
+    expect(fitted(data(0, 0), 0.5, 0)).toEqual([-0.25, 0.25]);
+    expect(fitted(data(20, 20), 0, 20)).toEqual([19, 21]);
+  });
 });

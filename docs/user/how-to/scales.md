@@ -190,6 +190,38 @@ Without it, *at rest* would run from -1e-12 to 1e-12 and look like the busier of
 To keep certain values in view instead, such as a tolerance, draw them:
 `rule(y=[-0.01, 0.01])` is part of every panel's range.
 
+## Put zero in the middle: `axis(midpoint=)`
+
+Coefficients, differences and errors are read against zero: which side, and how far.
+`midpoint=0` keeps it in the middle of every range, which reaches as far to both sides as
+the data do to one.
+
+```python exec="on" source="above" session="scales" html="true"
+rng = np.random.default_rng(4)
+size = {"defocus": 3.0, "coma": 0.4, "spherical": 0.05}
+fits = pl.DataFrame([
+    {"term": term, "run": run, "coefficient": s * (0.4 + rng.normal(0, 0.3))}
+    for term, s in size.items() for run in range(24)
+])
+plot = Trellis(fits, wrap="term", cols=3, panel_height=140)
+plot.bars(x="run", y="coefficient").axis("y", share=False, midpoint=0)
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+- Panels that share y have one range, centred; change `share=` and each group gets its own.
+  Limits computed beforehand (`limits=(-m, m)`) would stay as they were.
+- Any value will do. On a log axis of ratios, `midpoint=1` puts twice and half as far from
+  the middle; a time axis takes a date. A sqrt axis, with nothing below 0, and a category
+  axis take none.
+- One end given by `limits=` is mirrored: `limits=(None, 2)` gives -2 to 2. With both given,
+  `limits=` decides. `min_span=` holds as well.
+- It stays in the middle while y is fitted to the data in view (**y**), not as you zoom or
+  pan by hand.
+
+`colormap(midpoint=0)` does the same for colours: see [Choose
+colours](colours.md).
+
 ## Write the values: `axis(format=)`
 
 ```python
