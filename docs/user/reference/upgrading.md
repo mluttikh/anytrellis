@@ -8,7 +8,7 @@ before and after.
 
 **A number facet with many values is split into ranges**, a panel each, where it had a panel
 per value. It happens to columns with more than 12 different values, but not to whole numbers
-with 10 rows or more each (lots, runs, years). For a panel per value:
+with about as many rows each (lots, runs, years). For a panel per value:
 
 ```python
 # 0.13

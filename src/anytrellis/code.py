@@ -287,6 +287,8 @@ def literal(value: Any) -> str:
     if isinstance(value, Theme):
         return _theme(value)
     if isinstance(value, Cut):
+        if value.width is not None:
+            return call_text("cut", [value.column], {"width": value.width})
         into = list(value.into) if isinstance(value.into, tuple) else value.into
         return call_text("cut", [value.column, *([] if into == RANGES else [into])], {})
     if isinstance(value, dt.datetime | dt.date | dt.timedelta):

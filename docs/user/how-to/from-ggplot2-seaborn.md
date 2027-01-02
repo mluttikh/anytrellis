@@ -13,6 +13,7 @@ redo well-known figures of both.
 | --- | --- |
 | `facet_wrap(~ a, ncol = 3)` | `Trellis(df, wrap="a", cols=3)` |
 | `facet_wrap(~ cut_number(z, 4))` | `Trellis(df, wrap=cut("z", 4))` |
+| `facet_wrap(~ cut_width(z, 10, boundary = 0))` | `Trellis(df, wrap=cut("z", width=10))` |
 | `facet_grid(a ~ b)` | `Trellis(df, row="a", col="b")` |
 | `facet_grid(a ~ b, margins = TRUE)` | `Trellis(df, row="a", col="b", margins=True)` |
 | `coord_fixed()`, `coord_equal()` | `Trellis(df, aspect="equal")` |

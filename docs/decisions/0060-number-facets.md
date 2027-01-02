@@ -16,9 +16,9 @@ word.
 - **Amounts are split into ranges by default**: 4, of about as many rows each. lattice
   (`equal.count`) and ggplot2 (`cut_number`) can, on request; the plot without it is rarely
   wanted.
-- **What an amount is**: more than 12 different values, and not whole numbers that on average
-  10 rows or more share. Type alone can't tell a horsepower from a lot number; rows per value
-  mostly can. The user chose this over always and never splitting whole numbers.
+- **What an amount is**: more than 12 different values, and not whole numbers with about as many
+  rows each. [0061](0061-amounts-by-uneven-counts.md) has the rule, which replaced "fewer than
+  10 rows per value" before it was released.
 - **It is said**: a chip ("4 ranges of weight") tells how to get a panel per value or other
   ranges. The strips say it in images, and so does the description.
 - **Never where each value is meant**: after `as_category()`, `order()` with its levels listed,
@@ -37,5 +37,6 @@ word.
 
 - The choice depends on the data, so a filter can change it. `cut()` or `as_category()` fixes it.
 - Overlapping ranges (lattice's shingles) aren't there: a row would be in two panels.
+- Frequent values, `width=` and short labels: see 0061.
 - Times keep a panel per value; splitting them by week or month is a feature of its own.
 - A database answers up to two more queries for each number facet, once a plot.

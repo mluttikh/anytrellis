@@ -467,7 +467,9 @@ class Trellis:
         """Number facet columns split as ``cut()`` says."""
         self._ranges: dict[str, Ranges] = {}
         """Those split into ranges, as last built: by ``cut()``, or by the plot itself."""
-        self._found_ranges: dict[Any, Ranges | None] = {}
+        self._found_ranges: dict[Any, Ranges | int] = {}
+        # number facets with a panel per value: how many
+        self._kept_values: dict[str, int] = {}
         """Each number facet column's ranges, found once."""
         self._row = self._facet_names(row, "row")
         self._col = self._facet_names(col, "col")
@@ -3117,7 +3119,8 @@ class Trellis:
         tables = [] if self._data is None else [self._data]
         tables += [self._tables[id(lr)] for lr in self._layers if id(lr) in self._tables]
         tables = list({id(t): t for t in tables}.values())
-        found = {}
+        found: dict[str, Ranges] = {}
+        kept: dict[str, int] = {}
         for name in dict.fromkeys((*self._page, *self._row, *self._col, *self._wrap)):
             cut = self._cuts.get(name)
             table = next((t for t in tables if name in t.names), None)
@@ -3129,9 +3132,11 @@ class Trellis:
             if key not in self._found_ranges:
                 self._found_ranges[key] = find_ranges(table, name, cut, len(self._repeat) or 1)
             ranges = self._found_ranges[key]
-            if ranges is not None:
+            if isinstance(ranges, int):
+                kept[name] = ranges
+            else:
                 found[name] = ranges
-        self._ranges = found
+        self._ranges, self._kept_values = found, kept
         for table in (*tables, *([] if self._given_stats is None else [self._given_stats])):
             table.cut(list(found.values()))
 
@@ -5545,7 +5550,7 @@ class Trellis:
             spec["empty"] = NO_ROWS
         elif grid.absent and self.left_out_note:
             spec["levels_absent"] = absent_levels(grid.absent, self._label)
-        split = ranges_note(self._ranges, self._label)
+        split = ranges_note(self._ranges, self._kept_values, self._label)
         if split is not None:
             spec["ranges"] = split
         repeats = self._find_repeats(colors, grid)

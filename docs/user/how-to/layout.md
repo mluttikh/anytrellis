@@ -154,8 +154,8 @@ Either way, a panel's name in `panels()` and `open()` is its levels joined by ` 
 ## Numbers as facets
 
 A number column with a few values, such as 4, 6 and 8 cylinders, has a panel for each. So have
-whole numbers that many rows share: lots, runs, years. A quantity has nearly as many values as
-rows, so the plot splits it into four ranges of about as many rows each, and a note in the
+whole numbers with about as many rows each: lots, runs, years. A quantity has too many values
+for that, so the plot splits it into four ranges of about as many rows each, and a note in the
 header says so:
 
 ```python exec="on" source="above" session="layout" html="true"
@@ -166,23 +166,32 @@ plot
 print(plot.embed_html())  # markdown-exec: hide
 ```
 
-`cut()` says which ranges: how many, or the numbers to split at.
+`cut()` says which ranges: how many, the numbers to split at, or how wide each is.
 
 ```python
 from anytrellis import cut
 
 Trellis(cars, wrap=cut("weight", 6))             # six, of about as many rows each
 Trellis(cars, wrap=cut("weight", [2500, 3500]))  # under 2500, 2500 to 3499, 3500 or more
+Trellis(cars, wrap=cut("weight", width=1000))    # 1000 to 1999, 2000 to 2999, ...
 Trellis(cars, row=cut("weight", 3), col="origin")
 ```
+
+Use numbers or a width to compare plots of different data: their panels are then the same
+ranges, where a count gives each plot its own. With a width, ranges without rows have no panel.
 
 Each range starts at its first number and stops before the next one's. Rows without a number
 have a panel `(missing)`. To get a panel for every value, read the numbers as categories:
 `.as_category("weight")`.
 
-The plot takes a column for a quantity when it has more than 12 different values, and they
-aren't whole numbers with 10 rows or more each on average. That can change as the data does, so
-in a report that runs on new data, say what you want with `cut()` or `as_category()`.
+A value with more rows than a range would have gets a panel of its own. Most days have no rain,
+so `wrap="precipitation"` gives a panel `0`, and three ranges of the days with rain.
+
+The plot takes a column for a quantity when it has more than 12 different values, unless they are
+whole numbers with about as many rows each (two or more on average, and a standard deviation of
+at most 0.6 times that). It can be wrong: lots of very different sizes look like a quantity, and
+ages from a balanced survey look like names. In a report that runs on new data, say what you want
+with `cut()` or `as_category()`.
 
 ## A grid with cells that can't have data
 
