@@ -285,6 +285,7 @@ t.close()
 t.compare("1955")  # 1955's marks, grey (bars outlined), in every other panel; compare() stops
 t.compared  # what the panels are compared with
 # in a grid: t.compare(row="1931"), t.compare(col="Morris"), or both
+# less the reference: t.compare("1955", show="difference"), or show="percent"
 t.compare()
 ```
 

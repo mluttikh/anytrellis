@@ -266,6 +266,10 @@ def _gallery() -> list[Entry]:
               "how-to/distributions.md#several-levels",
               lambda: Trellis(cars, wrap="origin", cols=3).errorbar(
                   x="year", y="mpg", level=(0.66, 0.95))),
+        Entry("Distributions", "differences", "Each panel less another, with intervals",
+              "how-to/layout.md#as-a-difference",
+              lambda: Trellis(known, wrap="species", cols=3).errorbar(
+                  x="sex", y="body_mass_g").compare("Adelie", show="difference")),
 
         Entry("Two columns at once", "smooth", "Smooth fits", "how-to/smooth.md",
               lambda: Trellis(cars, wrap="origin", cols=3)

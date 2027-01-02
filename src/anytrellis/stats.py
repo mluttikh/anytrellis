@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from anytrellis.data import Column, Table
+from anytrellis.difference import Difference, filled, resampled
 from anytrellis.layers import Geometry, Layer, _stack, axis_values, expand, step_of
 from anytrellis.steps import count_over, rounded, steps_over
 from anytrellis.styling import round_steps
@@ -241,6 +242,11 @@ def hist_parts(layer: Layer, col: Column, color: Column | None, edges: np.ndarra
     ci = (uniq // nbins) % nc
     bi = uniq % nbins
     stat = args["stat"]
+    minus: Difference | None = args.get("minus")
+    own = minus is not None and color is not None and color.name in minus.facets
+    if minus is not None:
+        p, bi, ci, index = filled(minus, p, bi, ci, own)
+        counts, members = _with_none(counts, members, index)
     total = np.bincount(p, weights=counts, minlength=npanels)[p]
     if stat == "count":
         value = counts.astype(np.float64)
@@ -249,6 +255,9 @@ def hist_parts(layer: Layer, col: Column, color: Column | None, edges: np.ndarra
     else:  # density: each panel's bars cover an area of 1
         widths = np.ones(len(bi)) if edges is None else edges[bi + 1] - edges[bi]
         value = counts / total / widths
+    compared: dict[str, np.ndarray] = {}
+    if minus is not None:
+        value, compared = _less(minus, p, bi if own else ci * nbins + bi, stat, value, none=0.0)
     cols = [Column(PANEL, "number", p.astype(np.float64))]
     extra: dict[str, np.ndarray] = {}
     if edges is None:
@@ -269,7 +278,7 @@ def hist_parts(layer: Layer, col: Column, color: Column | None, edges: np.ndarra
         cols.append(Column(color.name, "category", labels[ci], color.levels))
     if stat != "count":
         extra["count"] = counts
-    out = _table(cols, extra)
+    out = _table(cols, {**extra, **compared})
     width = args["width"] if args["width"] is not None else (0.8 if edges is None else 1.0)
 
     def build(x_levels: Levels, _y: Any, color_levels: ColorLevels) -> Geometry:
@@ -280,18 +289,21 @@ def hist_parts(layer: Layer, col: Column, color: Column | None, edges: np.ndarra
             mid = (edges[bi] + edges[bi + 1]) / 2
             half = (edges[bi + 1] - edges[bi]) * width / 2
             x0, x1 = mid - half, mid + half
-        y0, y1 = np.zeros(len(value)), value.copy()
+        y0, y1 = np.zeros(len(value)), np.nan_to_num(value)
         if color is not None and layer.position in ("stack", "fill") and len(value):
             code = axis_values(out.column(color.name), color_levels[color.name])
             order = np.lexsort((code, bi, p))
-            s0, s1 = _stack(p[order], bi[order].astype(np.float64), value[order],
+            s0, s1 = _stack(p[order], bi[order].astype(np.float64), y1[order],
                             fill=layer.position == "fill")  # fmt: skip
             y0[order], y1[order] = s0, s1
-        return _sorted(Geometry(p, x0, y0, x1, y1, np.arange(len(value))))
+        drawn = _sorted(Geometry(p, x0, y0, x1, y1, np.arange(len(value))))
+        if minus is None:
+            return drawn
+        return drawn.take(np.flatnonzero(np.isfinite(value)[drawn.rows]))
 
     # the bin's range rather than its middle, and a count as a whole number
     tooltip = ["bin", stat] if stat == "count" else ["bin", stat, "count"]
-    drawn = replace(layer, mark="bars", y=stat, tooltip=tooltip)
+    drawn = replace(layer, mark="bars", y=stat, tooltip=[*tooltip, *compared])
     where = Where(p, _color_where(color, labels, ci), [test])
     return [Part(drawn, out, build, members, hide=("x", "y"), where=where)]
 
@@ -823,7 +835,22 @@ def errorbar_parts(g: Keys, mean: np.ndarray, sd: np.ndarray, least: np.ndarray,
     extent = args["extent"]
     ends: list[tuple[np.ndarray, np.ndarray]] = []
     labels: list[str] = []
-    if extent == "range":
+    minus: Difference | None = args.get("minus")
+    compared: dict[str, np.ndarray] = {}
+    if minus is not None:
+        key = _key(g, minus)
+        other, n2, sd2 = minus.against(g.gp, key, mean, n, sd)
+        se, df = minus.interval(mean, other, sd / np.sqrt(n), sd2 / np.sqrt(n2), n - 1, n2 - 1)
+        se = np.where(minus.refs[g.gp] == g.gp, np.nan, se)  # itself: no difference, for sure
+        compared = {"mean, this panel": mean, f"mean, {minus.name}": other}
+        mean = minus.value(mean, other)
+        for level in args["levels"] if extent == "ci" else (None,):
+            p_hi = None if level is None else 1 - (1 - float(level)) / 2
+            t = np.array([1.0 if p_hi is None else _t_quantile(p_hi, k) if k >= 1 else np.nan
+                          for k in df])  # fmt: skip
+            ends.append((mean - t * se, mean + t * se))
+            labels.append("± SE" if level is None else f"{float(level):.0%} CI")
+    elif extent == "range":
         ends.append((least, most))
         labels.append("range")
     elif extent == "ci":
@@ -838,14 +865,18 @@ def errorbar_parts(g: Keys, mean: np.ndarray, sd: np.ndarray, least: np.ndarray,
         ends.append((mean - half, mean + half))
         labels.append("mean ± SE" if extent == "se" else "mean ± SD")
     extra: dict[str, np.ndarray] = {g.pos.name: g.raw_position(g.gpos), "n": g.counts,
-                                    "mean": _shown(g.val, mean)[0]}  # fmt: skip
+                                    "mean": _shown(g.val, mean)[0], **compared}  # fmt: skip
     for label, (lo, hi) in zip(labels, ends, strict=True):
         shown_lo, shown_hi = _shown(g.val, lo, hi)
         text = _ranges(shown_lo, shown_hi, "number", digits=4)
         text[~np.isfinite(lo)] = ""
         extra[label] = text
     bars = _table(g.columns(groups, mean), extra)
-    tips = [g.pos.name, "n", "mean", *labels]
+    tips = (
+        [g.pos.name, "n", "mean", *labels]
+        if minus is None
+        else [g.pos.name, *labels, *compared, "n"]
+    )
     return _errorbar_parts(layer, bars, g.gp, g.slots(float(args["width"])), mean, ends,
                            members, tips, g.where(groups))  # fmt: skip
 
@@ -972,6 +1003,68 @@ def _errorbar_parts(layer: Layer, bars: Table, panel: np.ndarray, slots: _Slots,
     ]
 
 
+# ---- less another panel's (compare(show="difference")) -------------------------------------
+
+
+def _key(g: Keys, minus: Difference) -> np.ndarray:
+    """Each group's place and colour (a facet's colour is its panel's: any)."""
+    if g.color is not None and g.color.name in minus.facets:
+        return g.gpos
+    return g.guniq % (g.npos * g.nc)
+
+
+def _less(minus: Difference, panel: np.ndarray, key: np.ndarray, name: str, value: np.ndarray,
+          none: float | None = None) -> tuple[np.ndarray, dict[str, np.ndarray]]:  # fmt: skip
+    """Summaries less their counterparts', and both for the tooltip. ``none``: what one
+    without a counterpart is compared with (a count: 0)."""
+    if none is None:
+        (other,) = minus.against(panel, key, value)
+    else:
+        found = minus.match(panel, key)
+        other = np.full(len(value), none)
+        other[found >= 0] = value[found[found >= 0]]
+        other[minus.refs[panel] < 0] = np.nan
+    return minus.value(value, other), {f"{name}, this panel": np.asarray(value),
+                                       f"{name}, {minus.name}": other}  # fmt: skip
+
+
+def _with_none(counts: np.ndarray, members: Members,
+               index: np.ndarray) -> tuple[np.ndarray, Members]:  # fmt: skip
+    """Groups' counts and rows in another order, with groups of none (an index of −1)."""
+    n = np.where(index >= 0, np.diff(members.starts)[index], 0)
+    starts = np.r_[0, np.cumsum(n)]
+    first = np.where(index >= 0, members.starts[:-1][index], 0)
+    at = np.arange(starts[-1]) - np.repeat(starts[:-1] - first, n)
+    return np.where(index >= 0, counts[index], 0), Members(starts, members.rows[at])
+
+
+def _fits_less(minus: Difference, fits: list[Fit], nc: int, color: Column | None,
+               se: bool) -> tuple[list[Fit], dict[str, np.ndarray]]:  # fmt: skip
+    """Fits less those of the panels compared with, where both have one."""
+    own = color is not None and color.name in minus.facets
+    panel = np.array([f.group // nc for f in fits], dtype=np.int64)
+    key = np.array([0 if own else f.group % nc for f in fits], dtype=np.int64)
+    found = minus.match(panel, key)
+    minus.alone += minus.unmatched(panel, key, found) if len(fits) else 0
+    out, mine, theirs = [], [], []
+    for k, f in enumerate(fits):
+        none = np.full(len(f.grid), np.nan)
+        other, other_se, df2 = none, none, 0.0
+        if found[k] >= 0:
+            o = fits[found[k]]
+            other, other_se = resampled(o.grid, f.grid, o.fit, o.se)
+            df2 = float(o.df)
+        err, df = none, none
+        if se and found[k] not in (-1, k):
+            err, df = minus.interval(f.fit, other, f.se, other_se, np.full(len(none), float(f.df)),
+                                     np.full(len(none), df2))  # fmt: skip
+        out.append(Fit(f.group, f.grid, minus.value(f.fit, other), err, df))
+        mine.append(f.fit)
+        theirs.append(other)
+    both = {"fit, this panel": mine, f"fit, {minus.name}": theirs}
+    return out, {k: np.concatenate(v) if v else np.zeros(0) for k, v in both.items()}
+
+
 # ---- summarising bars ---------------------------------------------------------------------
 
 
@@ -1000,13 +1093,27 @@ def barstat_parts(g: Keys, value: np.ndarray, members: Members) -> list[Part]:
     layer = g.layer
     args = layer.stat_args
     stat = args["stat"]
+    minus: Difference | None = args.get("minus")
+    compared: dict[str, np.ndarray] = {}
+    if minus is not None:
+        if stat == "count":
+            own = g.color is not None and g.color.name in minus.facets
+            p, pos, c, index = filled(minus, g.gp, g.gpos, g.gc, own)
+            order = np.argsort((p * g.npos + pos) * g.nc + c, kind="stable")
+            counts, members = _with_none(g.counts, members, index[order])
+            g = replace(g, guniq=((p * g.npos + pos) * g.nc + c)[order], counts=counts)
+            value = counts.astype(np.float64)
+        value, compared = _less(minus, g.gp, _key(g, minus), stat, value,
+                                none=0.0 if stat == "count" else None)  # fmt: skip
     groups = np.arange(len(g.guniq))
-    extra: dict[str, np.ndarray] = {g.pos.name: g.raw_position(g.gpos)}
+    extra: dict[str, np.ndarray] = {g.pos.name: g.raw_position(g.gpos), **compared}
     if stat != "count":
         extra[stat] = value
         extra["n"] = g.counts
     out = _table(g.columns(groups, value), extra)
     tips = [g.pos.name, COUNT] if stat == "count" else [g.pos.name, stat, "n"]
+    tips += compared
+    there = np.isfinite(value)
     slots = g.slots(float(args["width"]))
     gp, gpos = g.gp, g.gpos
     color = g.color
@@ -1015,14 +1122,15 @@ def barstat_parts(g: Keys, value: np.ndarray, members: Members) -> list[Part]:
 
     def build(x_levels: Levels, y_levels: Levels, color_levels: ColorLevels) -> Geometry:
         centre, half = slots.centres(out, x_levels, y_levels, color_levels)
-        v0, v1 = np.zeros(len(value)), value.astype(np.float64)
+        v0, v1 = np.zeros(len(value)), np.nan_to_num(value.astype(np.float64))
         if stacked and color is not None and len(value):
             code = axis_values(out.column(color.name), color_levels[color.name])
             order = np.lexsort((code, gpos, gp))
-            s0, s1 = _stack(gp[order], gpos[order].astype(np.float64), value[order],
+            s0, s1 = _stack(gp[order], gpos[order].astype(np.float64), v1[order],
                             fill=layer.position == "fill")  # fmt: skip
             v0[order], v1[order] = s0, s1
-        return slots.oriented(gp, centre - half, v0, centre + half, v1, groups)
+        drawn = slots.oriented(gp, centre - half, v0, centre + half, v1, groups)
+        return drawn if there.all() else drawn.take(np.flatnonzero(there[drawn.rows]))
 
     axes = {"x": g.val.name, "y": g.pos.name} if g.horizontal else \
         {"x": g.pos.name, "y": g.val.name}  # fmt: skip
@@ -2274,7 +2382,7 @@ class Fit:
     grid: np.ndarray
     fit: np.ndarray
     se: np.ndarray
-    df: float
+    df: float | np.ndarray
 
 
 def smooth_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
@@ -2283,11 +2391,19 @@ def smooth_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
     args = layer.stat_args
     labels, _ = _color_codes(color, np.zeros(0, dtype=np.int64))
     nc = len(labels)
+    minus: Difference | None = args.get("minus")
+    compared: dict[str, np.ndarray] = {}
+    if minus is not None:
+        fits, compared = _fits_less(minus, fits, nc, color, bool(args["se"]))
     p_hi = 1 - (1 - float(args["level"])) / 2
     pieces: dict[str, list[np.ndarray]] = {k: [] for k in ("x", "fit", "lo", "hi", "p", "c", "k")}
     for k, f in enumerate(fits):
         m = len(f.grid)
-        half = _t_quantile(p_hi, f.df) * f.se if args["se"] and f.df >= 1 else np.full(m, np.nan)
+        if isinstance(f.df, np.ndarray):  # (a difference's: at each x)
+            half = np.array([_t_quantile(p_hi, d) if d >= 1 else np.nan for d in f.df]) * f.se
+        else:
+            half = _t_quantile(p_hi, f.df) * f.se if args["se"] and f.df >= 1 \
+                else np.full(m, np.nan)  # fmt: skip
         pieces["x"].append(f.grid)
         pieces["fit"].append(f.fit)
         pieces["lo"].append(f.fit - half)
@@ -2306,11 +2422,13 @@ def smooth_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
             Column(yc.name, "number", fit)]  # fmt: skip
     if color is not None:
         cols.append(Column(color.name, "category", labels[ci], color.levels))
-    extra: dict[str, np.ndarray] = {interval: text}
+    extra: dict[str, np.ndarray] = {interval: text, **compared}
     if xc.kind == "time":
         extra[xc.name] = _times(x)
     out = _table(cols, extra)
     pair = np.flatnonzero(curve[1:] == curve[:-1]) if len(curve) else np.zeros(0, np.int64)
+    if minus is not None:
+        pair = pair[np.isfinite(fit[pair]) & np.isfinite(fit[pair + 1])]
     where = Where(p, _color_where(color, labels, ci), [_pieces(xc, x, curve)],
                   ((xc.name, xc.scale), (yc.name, yc.scale)))  # fmt: skip
 
@@ -2326,7 +2444,7 @@ def smooth_parts(layer: Layer, xc: Column, yc: Column, color: Column | None,
         return _sorted(g)
 
     has_band = bool(args["se"]) and bool(np.isfinite(lower).any())
-    line = replace(layer, mark="line", tooltip=[interval] if has_band else [])
+    line = replace(layer, mark="line", tooltip=[*([interval] if has_band else []), *compared])
     if not has_band:
         return [Part(line, out, build_line, members, where=where)]
     band = replace(layer, mark="band", opacity=layer.opacity * 0.25, tooltip=[interval])

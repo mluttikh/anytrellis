@@ -213,6 +213,33 @@ await page.keyboard.press("Enter");
 m = await menu();
 check(m.chip.startsWith("Compared with Chinstrap in each row"), `its column, by the keys (${m.chip})`);
 
+// differences, which Python made: said, no grey marks, and no buttons for other ones
+c = await compared("difference.html");
+check(c.chip === "Each panel minus Adelie, with the interval of the difference; 1 value has no match" && c.ghosts === 0, `a page of differences says so (${c.chip})`);
+check(c.label.endsWith(`${c.chip}.`) && c.svg.includes("body_mass_g minus Adelie"), "in its label, and on its axis");
+const switches = () => page.$$eval("[data-chip=compare] button", (b) => b.map((x) => x.textContent).join());
+check((await switches()) === "", "without Python: no switch");
+await page.evaluate(() => window.anytrellisViews[0].compareWith(null));
+check((await state()).notice.includes("needs Python"), "and it says why");
+// with Python (stood in for): the header switches how the reference shows
+await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  v.opts.onCompare = (ref) => (window.chosen = ref);
+  v.request();
+});
+await state();
+check((await switches()) === "Marks,Percent,Clear", `with it: the other ways (${await switches()})`);
+await page.click("[data-chip=compare] button:nth-of-type(2)");
+await state();
+check(JSON.stringify(await page.evaluate(() => window.chosen)) === '{"panel":"Adelie","show":"percent"}', "asked of Python");
+await page.click("[data-chip=compare] button:nth-of-type(1)");
+check((await page.evaluate(() => window.chosen)) === "Adelie", "and the marks again");
+const wide = page.viewportSize();
+await page.setViewportSize({ width: 420, height: 400 });
+await page.waitForFunction(() => document.querySelectorAll("[data-chip=compare] button").length === 1, null, { timeout: 3000 }).catch(() => {});
+check((await switches()) === "Clear", "a narrow header keeps Clear only");
+await page.setViewportSize(wide);
+
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join("; ")}` : ""}`);
 await browser.close();
 if (failures.length) process.exit(1);

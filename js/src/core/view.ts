@@ -41,7 +41,7 @@ import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal"
 import { type Extent, fitted } from "./fit";
 import { type Span, ZoomMember, sameSpan } from "./figurezoom";
 import { numberFormat, sixDigits } from "./format";
-import { OUTLINE, OUTLINE_KIND, type Reference, choices, comparedNote, outlineSet, referenceName, references, sameReference } from "./compared";
+import { OUTLINE, OUTLINE_KIND, type Reference, type Show, choices, comparedNote, howShown, outlineSet, referenceName, references, sameReference, shownAs } from "./compared";
 import { type Frame, type Layout, type Rect, layout as computeLayout, panelName, panelShape, panelsBox } from "./layout";
 import { MOTION_MS, motionFrom, reducedMotion, tween } from "./motion";
 import { lookOf } from "./look";
@@ -233,6 +233,8 @@ const FOCUS_MIN = 320;
 const FOCUS_MAX_SCREEN = 0.85;
 /** A legend right of the plot takes at most this share of its width (figure.py: RIGHT_MOST). */
 const RIGHT_MOST = 0.35;
+/** The narrowest plot whose header switches between marks and differences. */
+const SWITCH_WIDTH = 560;
 /** Beside a panel scrolled into view (px): some of the next one shows. */
 const REVEAL = 30;
 /** A box flipping between two widths at most this far apart (px) keeps the narrower: a
@@ -777,6 +779,11 @@ export class TrellisView {
     if (index !== this.focused) this.setFocus(index, false);
   }
 
+  /** Show a message of Python's over the plot. */
+  showNotice(text: string): void {
+    this.notify(text, 8000);
+  }
+
   /** Draw a reference's marks faintly in the other panels (Python: Trellis.compare), or none. */
   setCompare(ref: Reference | null): void {
     if (sameReference(ref, this.compareRef)) return;
@@ -793,6 +800,17 @@ export class TrellisView {
     return this.refsOf.refs;
   }
 
+  /** ... whose marks are drawn in grey: none where the values are differences. */
+  private ghostRefs(): number[] | null {
+    return this.spec?.difference || howShown(this.compareRef) !== "marks" ? null : this.compared();
+  }
+
+  /** Whether the reader can choose what to compare with: not in a saved page of differences,
+   * which are Python's to make. */
+  private canCompare(): boolean {
+    return !!this.opts.onCompare || !this.spec?.difference;
+  }
+
   /** Whether panel `index` is (one of those) compared with. */
   private isReference(index: number): boolean {
     return this.compared()?.[index] === index;
@@ -801,9 +819,15 @@ export class TrellisView {
   /** The reader's choice of what to compare the panels with, or none. */
   private compareWith(ref: Reference | null): void {
     if (!this.spec) return;
+    if (!this.canCompare()) {
+      this.notify("Comparing in another way needs Python: this page has the differences only");
+      return;
+    }
     this.compareRef = ref;
     this.opts.onCompare?.(ref);
-    this.notify(ref === null ? "Compared with none" : `Every panel compared with ${referenceName(this.spec, ref)}`);
+    const name = ref === null ? "" : referenceName(this.spec, ref);
+    const said = { marks: `Every panel compared with ${name}`, difference: `Every panel minus ${name}`, percent: `Every panel's difference from ${name}, in percent` };
+    this.notify(ref === null ? "Compared with none" : said[howShown(ref)]);
     this.updateTools();
     this.request();
   }
@@ -820,8 +844,9 @@ export class TrellisView {
       this.compareWith(null);
       return;
     }
-    const ways = choices(spec, index);
-    if (ways.length === 1) {
+    const show = howShown(this.compareRef); // another reference, shown as this one
+    const ways = choices(spec, index).map((ref) => shownAs(ref, show));
+    if (ways.length === 1 || !this.canCompare()) {
       this.compareWith(ways[0]);
       return;
     }
@@ -937,17 +962,22 @@ export class TrellisView {
     const view = this.savedViews[name];
     if (!view || !this.spec) return false;
     const { open, compare, zoom, ...paging } = view;
+    let said = false;
     this.setPaging(paging, user);
     const index = this.indexOf(open ?? null);
     if (index !== this.focused) this.setFocus(index, user);
-    if (!sameReference(compare ?? null, this.compareRef)) {
+    const how = (ref: Reference | null): boolean => howShown(ref) !== "marks";
+    if (!this.opts.onCompare && !sameReference(compare ?? null, this.compareRef) && (how(compare ?? null) || how(this.compareRef))) {
+      this.notify(`View: ${name}, but not its comparison: that needs Python`, 6000); // (kept below)
+      said = true;
+    } else if (!sameReference(compare ?? null, this.compareRef)) {
       this.compareRef = compare ?? null;
       if (user) this.opts.onCompare?.(this.compareRef);
       this.updateTools();
     }
     this.lastView = name;
     this.setZoom(zoom ?? null);
-    this.notify(`View: ${name}`);
+    if (!said) this.notify(`View: ${name}`);
     this.updateHeader();
     return true;
   }
@@ -993,7 +1023,7 @@ export class TrellisView {
         .map(([k, r]) => `${k}:${round(r[0])}:${round(r[1])}`)
         .sort();
     const key = (v: SavedView): string =>
-      JSON.stringify([v.page ?? 0, v.sort ?? null, !!v.descending, v.name ?? "", Object.entries(v.where ?? {}).filter(([, c]) => c !== null && c !== "").sort(), v.pinned ?? [], v.open ?? null, v.compare && typeof v.compare === "object" ? [v.compare.row ?? null, v.compare.col ?? null] : (v.compare ?? null), zoomed(v.zoom)]);
+      JSON.stringify([v.page ?? 0, v.sort ?? null, !!v.descending, v.name ?? "", Object.entries(v.where ?? {}).filter(([, c]) => c !== null && c !== "").sort(), v.pinned ?? [], v.open ?? null, v.compare && typeof v.compare === "object" ? [v.compare.panel ?? null, v.compare.row ?? null, v.compare.col ?? null, howShown(v.compare)] : (v.compare ?? null), zoomed(v.zoom)]);
     const want = key(now);
     const same = Object.keys(this.savedViews).filter((n) => key(this.savedViews[n]) === want);
     // views alike: the one last shown or kept
@@ -2042,7 +2072,8 @@ export class TrellisView {
 
   /** The chips for the plot's state now; rebuilt only when what they say changes. */
   private updateChips(): void {
-    const chips: [string, string, string, () => void][] = [];
+    // kind, text, action ("": none) and what it does, and other actions before it
+    const chips: [string, string, string, () => void, [string, () => void][]?][] = [];
     const zoomed = this.zoomedAxes();
     if (zoomed) chips.push(["zoom", `Zoomed in ${zoomed}`, "Reset", () => this.resetZoom()]);
     const sel = this.selection;
@@ -2057,7 +2088,15 @@ export class TrellisView {
       const of = `${this.order.length} of ${this.spec.panels.length} panels`;
       chips.push(["filter", `${filters} ${filters === 1 ? "filter" : "filters"}: ${of}`, "Clear", () => this.setPaging({ ...this.paging, where: {}, name: "", page: 0 }, true)]);
     }
-    if (this.compared() && this.spec) chips.push(["compare", this.comparedText() ?? `Compared with ${referenceName(this.spec, this.compareRef!)}`, "Clear", () => this.compareWith(null)]);
+    if (this.compared() && this.spec) {
+      const ref = this.compareRef!;
+      const how = howShown(ref);
+      const ways: [Show, string][] = [["marks", "Marks"], ["difference", "Difference"], ["percent", "Percent"]];
+      // (a narrow header has no room for them: Clear stays)
+      const others = this.opts.onCompare && this.spec.subtracts && this.root.clientWidth >= SWITCH_WIDTH ? ways.filter(([w]) => w !== how) : [];
+      const text = this.comparedText() ?? `Compared with ${referenceName(this.spec, ref)}`;
+      chips.push(["compare", text, this.canCompare() ? "Clear" : "", () => this.compareWith(null), others.map(([w, name]) => [name, () => this.compareWith(shownAs(ref, w))])]);
+    }
     const pins = this.pins();
     if (pins.length && this.focused === null && this.spec) {
       const names = pins.map((i) => panelName(this.spec!, i));
@@ -2077,23 +2116,26 @@ export class TrellisView {
     const label = this.describe();
     if (label) this.root.setAttribute("aria-label", label);
     else this.root.removeAttribute("aria-label");
-    const key = [...chips.map((c) => c[1]), ...told.values()].join("|");
+    const key = [...chips.map((c) => [c[1], c[2], ...(c[4] ?? []).map((a) => a[0])].join(" ")), ...told.values()].join("|");
     if (key === this.chipsKey) return;
     this.chipsKey = key;
     this.chips.replaceChildren(
-      ...chips.map(([kind, text, action, undo]) => {
+      ...chips.map(([kind, text, action, undo, others = []]) => {
         const chip = el("span", "atr-chip");
         chip.dataset.chip = kind;
-        const b = el("button", "atr-link", action);
-        b.type = "button";
-        b.setAttribute("aria-label", `${action}: ${text}`);
-        b.addEventListener("click", (e) => {
-          e.stopPropagation();
-          undo();
-          this.root.focus({ preventScroll: true }); // the chip goes: the keys stay with the plot
-        });
-        chip.title = told.get(kind) ?? "";
-        chip.append(el("span", "", text), b);
+        chip.title = told.get(kind) ?? (kind === "compare" ? text : "");
+        chip.append(el("span", "", text));
+        for (const [name, run] of [...others, ...(action ? [[action, undo] as [string, () => void]] : [])]) {
+          const b = el("button", "atr-link", name);
+          b.type = "button";
+          b.setAttribute("aria-label", `${name}: ${text}`);
+          b.addEventListener("click", (e) => {
+            e.stopPropagation();
+            run();
+            this.root.focus({ preventScroll: true }); // the chip goes: the keys stay with the plot
+          });
+          chip.append(b);
+        }
         return chip;
       }),
     );
@@ -2373,7 +2415,7 @@ export class TrellisView {
     const draws: Draw[] = [];
     // with a selection: every layer faded, then the selected marks on top
     // the marks of the panel each is compared with, grey, under its own
-    const refs = this.compared();
+    const refs = this.ghostRefs();
     if (refs) {
       for (const layer of scene.layers) {
         if (layer.spec.context || layer.spec.compared === "covered") continue;
@@ -2450,7 +2492,8 @@ export class TrellisView {
 
   /** What the plot says of the panel compared with (null: none, or no other is shown). */
   private comparedText(): string | null {
-    const refs = this.compared();
+    if (this.spec?.difference) return this.spec.difference.text;
+    const refs = this.ghostRefs();
     if (!refs || !this.spec || !this.scene || !this.lay) return null;
     const shown = this.lay.panels.map((b) => b.index);
     const said = this.comparedSaid;
@@ -3161,6 +3204,7 @@ export class TrellisView {
     this.pinTool.setAttribute("aria-pressed", String(pinned));
     const ref = this.isReference(box.index);
     const ways = choices(spec, box.index).length;
+    this.compareTool.hidden = !this.canCompare();
     this.compareTool.classList.toggle("atr-on", ref);
     this.compareTool.setAttribute("aria-pressed", String(ref));
     this.compareTool.title = ref ? "Compare with none (c, Esc)" : ways > 1 ? "Compare with this row, column or panel (c)" : "Compare with this: its marks in every panel (c)";

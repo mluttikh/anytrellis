@@ -109,6 +109,8 @@ class Pairs(Trellis):
     """A scatterplot matrix (``anytrellis.pairs``): a ``Trellis`` whose ``selected()`` gives
     rows of the data, and whose panels are named ``"<y column> · <x column>"``."""
 
+    _subtracts = False  # (its panels hold different columns)
+
     @recorded_init
     def __init__(
         self,

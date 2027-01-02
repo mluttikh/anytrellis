@@ -282,7 +282,7 @@ showed. From Python: `t.open("station 3")` (a grid's panel: `t.open("north", "s1
 between panels (Enter opens). A panel's buttons, shown when you point at it, open it, pin
 it and compare: *Compare with this* (or `c`) draws its marks in grey in every other panel,
 a reference chosen as you go (`t.compare("Japan")`, a grid's row or column with
-`t.compare(row="1931")`, `t.compare()`);
+`t.compare(row="1931")`, or each panel less it with `show="difference"`; `t.compare()`);
 `Trellis(..., panel_buttons=False)` leaves the buttons out.
 
 **Many panels.** A wrap of more than 100 panels shows them a page at a time (6 by 4;

@@ -110,7 +110,23 @@ Extent = tuple[float, float, float, float]
 
 Reference = str | dict[str, str]
 """What the panels are compared with: a panel's name, or in a grid ``{"row": level}``,
-``{"col": level}`` or both."""
+``{"col": level}`` or both. Shown as a difference: a dict with ``"show"`` (``"difference"``
+or ``"percent"``) too, a wrap's panel as ``"panel"``."""
+
+
+def how_shown(ref: Reference | None) -> str:
+    """``"marks"``, ``"difference"`` or ``"percent"``."""
+    return ref.get("show", "marks") if isinstance(ref, dict) else "marks"
+
+
+def shown_as(ref: Reference, show: str) -> Reference:
+    """The same reference, shown another way."""
+    if isinstance(ref, str):
+        return ref if show == "marks" else {"panel": ref, "show": show}
+    where = {k: v for k, v in ref.items() if k != "show"}
+    if show != "marks":
+        return {**where, "show": show}
+    return where.get("panel", where)
 
 
 def references(grid: Grid, ref: Reference | None) -> list[int] | None:
@@ -119,6 +135,8 @@ def references(grid: Grid, ref: Reference | None) -> list[int] | None:
     one; −1 where there is none. None: nothing to compare with (or not in this plot)."""
     if ref is None or len(grid.panels) < 2:
         return None
+    if isinstance(ref, dict) and "panel" in ref:
+        ref = ref["panel"]
     if isinstance(ref, str):
         names = [" · ".join(p.keys) or p.label or f"panel {i + 1}"
                  for i, p in enumerate(grid.panels)]  # fmt: skip
@@ -141,14 +159,21 @@ def references(grid: Grid, ref: Reference | None) -> list[int] | None:
 
 def reference_name(grid: Grid, ref: Reference) -> str:
     """The reference in words: "1931 in each column"."""
-    if isinstance(ref, str):
-        return ref
+    if isinstance(ref, str) or "panel" in ref:
+        return ref if isinstance(ref, str) else ref["panel"]
     row, col = ref.get("row"), ref.get("col")
     if row is not None and col is not None:
         return f"{row} · {col}"
     if row is not None:
         return f"{row} in each column" if len(grid.col_labels) > 1 else row
     return f"{col} in each row" if len(grid.row_labels) > 1 else str(col)
+
+
+def reference_of(grid: Grid, ref: Reference) -> str:
+    """The reference as what each panel is less: "1931 in its column"."""
+    return reference_name(grid, ref).replace(" in each ", " in its ") \
+        if isinstance(ref, dict) and len(ref.keys() & {"row", "col"}) == 1 \
+        else reference_name(grid, ref)  # fmt: skip
 
 
 MarkLayer = tuple[Mapping[str, Any], np.ndarray, np.ndarray]

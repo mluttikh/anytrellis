@@ -611,7 +611,8 @@ print(plot.embed_html())  # markdown-exec: hide
 ```
 
 The tiles of a heat map, hexagons, filled contours and horizon charts cover everything, so
-there the chip says that the panel isn't drawn. With `axis("y", share=False)` it says in how
+there the chip says that the panel isn't drawn. For a heat map, show the
+[difference](#as-a-difference) instead. With `axis("y", share=False)` it says in how
 many panels not all of it fits the axes.
 
 ### With a row or a column of a grid
@@ -630,6 +631,48 @@ print(plot.embed_html())  # markdown-exec: hide
 `compare(col="Adelie")` compares each row with its Adelie panel, and both together compare every
 panel with that one. The button and ++c++ ask which of the three. With `page=`, each page is
 compared with its own panels. Where the grid has no such panel, the chip says in how many.
+
+### As a difference
+
+Two curves in one panel show that they differ, but not by how much. `show="difference"` draws
+each panel less the one it is compared with:
+
+```python exec="on" source="above" session="layout" html="true"
+barley = load("barley")
+plot = Trellis(barley, row="year", col="site", panel_height=130)
+plot.points(x="yield", y="variety")
+plot.compare(row="1931", show="difference")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+At Morris every variety yielded more in 1932, and nearly everywhere else less.
+`show="percent"` gives the difference in percent of the reference. In a notebook the chip in the
+header switches between *Marks*, *Difference* and *Percent*; a saved page has no Python to
+compute another, so it keeps the one it was saved with.
+
+Each value is compared with the one at the same place, in the same colour and group:
+
+| Layer | What is subtracted |
+| --- | --- |
+| `line`, `points`, `bars` | The values: y, or x along categories. One row at each place. |
+| `rect` with a number colour | The tiles' colours, from blue through grey at 0 to red. |
+| `hist`, `bars(stat="count")` | The counts. No rows counts as 0. |
+| `bars` with another `stat` | The mean, sum or other statistic. |
+| `errorbar` | The means, with the interval of their difference (`extent="ci"` or `"se"`). |
+| `smooth` | The fits, with the interval of their difference, where both panels have one. |
+
+Nothing is filled in between: a value without a match is not drawn, and the chip says how many
+there are. It also names the layers it leaves out, such as boxes, or points with several rows at one
+place. The axis is the differences' own, the same in every panel: limits, ticks and `share=` for
+the values don't apply to it.
+
+!!! note "What the intervals say"
+    The interval of a difference is not the gap between two intervals: two 95% intervals can
+    overlap while that of the difference leaves out 0. Each is a 95% interval by itself
+    (Welch's), so with twenty panels expect about one to leave out 0 by chance. They take the
+    rows of the two panels to be independent. For the same subjects measured twice, compute each
+    subject's difference first and plot that.
 
 ### In code and in images
 

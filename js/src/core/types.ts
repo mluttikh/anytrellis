@@ -348,6 +348,11 @@ export interface TrellisSpec {
   /** Rows the layers couldn't draw (Python's `left_out`): for the header, and the whole of
    * it, with the reasons. Absent: none, or left_out_note=False. */
   left_out?: { short: string; text: string };
+  /** Each panel less the one it is compared with (`compare(show=)`): the values drawn are the
+   * differences; what the plot says of them. */
+  difference?: { text: string };
+  /** The panels may be subtracted (the switch in the header, with Python to do it). */
+  subtracts?: boolean;
   /** The plot's description for screen readers (Python's, or alt=): the figure's label. */
   description?: string;
   /** The settings panel's sections (null: no panel, controls=False). Each setting is the
@@ -405,7 +410,7 @@ export interface Paging {
  * spec's units; null: as the plot starts). */
 export interface SavedView extends Paging {
   open?: string | null;
-  compare?: string | { row?: string; col?: string } | null;
+  compare?: string | { panel?: string; row?: string; col?: string; show?: "marks" | "difference" | "percent" } | null;
   zoom?: Zoom | null;
 }
 

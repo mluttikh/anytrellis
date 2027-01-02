@@ -181,7 +181,8 @@ class SharedColors:
         for plot in self.members():
             plot._scene()  # its own columns, as built
             for name in plot._colors.order:
-                if name not in plot._colors.fixed:  # (a horizon's bands have their own)
+                # (a horizon's bands have their own; differences are not the values)
+                if name not in plot._colors.fixed and name not in plot._minus_names():
                     having.setdefault(name, []).append(plot)
         return {n: (_color_join(n, ps), ps) for n, ps in having.items() if len(ps) > 1}
 
