@@ -458,6 +458,27 @@ def bar_geometry(
     return geom.take(np.argsort(geom.panel, kind="stable"))
 
 
+def hidden_bars(geom: Geometry, owner: np.ndarray | None,
+                horizontal: bool = False) -> list[np.ndarray]:  # fmt: skip
+    """The bars from 0 that share a place, where the longest hides the others: each such
+    place's bars (their indices in ``geom``). One up and one down hide nothing, nor does one
+    of 0. ``owner``: each bar's own panel, where a panel draws those of several on purpose
+    (``facet="all"``)."""
+    at, end = (geom.y0, geom.x1) if horizontal else (geom.x0, geom.y1)
+    drawn = np.flatnonzero(end != 0)
+    keys = [end[drawn] > 0, at[drawn], geom.panel[drawn]]
+    if owner is not None:
+        keys.append(owner[drawn])
+    order = np.lexsort(keys)
+    if len(order) < 2:
+        return []
+    same = np.logical_and.reduce([k[order][1:] == k[order][:-1] for k in keys])
+    if not same.any():
+        return []
+    groups = np.split(drawn[order], np.flatnonzero(~same) + 1)
+    return [g for g in groups if len(g) > 1]
+
+
 def _stack(panel: np.ndarray, xs: np.ndarray, ys: np.ndarray,
            fill: bool = False) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
     """Cumulative bases within each (panel, x), sorted by both: positives up, negatives

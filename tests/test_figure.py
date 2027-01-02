@@ -314,7 +314,7 @@ def test_a_png_without_resvg_says_how_to_get_it(
 def test_long_categories_wrap_then_angle_rather_than_thin_out() -> None:
     barley = load("barley")
     # sites: "University Farm" fits its band on two lines
-    sites = Trellis(barley, col="year").bars(x="site", y="yield")
+    sites = Trellis(barley, col="year").bars(x="site", y="yield", stat="mean")
     spec, _ = sites._shown_scene()
     lay = layout(spec, 1000)
     assert lay.x_labels == "wrap"
@@ -322,7 +322,7 @@ def test_long_categories_wrap_then_angle_rather_than_thin_out() -> None:
     # only the labels that need it take two lines
     assert {"Grand Rapids", "University", "Farm", "Crookston"} <= set(words)
     # varieties in narrower panels: at 45 degrees, every one shown, a long one cut
-    varieties = Trellis(barley, wrap="site").bars(x="variety", y="yield")
+    varieties = Trellis(barley, wrap="site").bars(x="variety", y="yield", stat="mean")
     spec, _ = varieties._shown_scene()
     angled = layout(spec, 1000)
     assert angled.x_labels == "angle"

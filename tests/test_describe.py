@@ -31,7 +31,8 @@ def test_a_scatter_described() -> None:
 @pytest.mark.parametrize(
     ("make", "says"),
     [
-        (lambda: Trellis(load("barley"), wrap="site").bars(x="yield", y="variety"),
+        (lambda: Trellis(load("barley"), wrap="site")
+         .bars(x="yield", y="variety", stat="mean"),
          ["Bars of yield by variety", "variety: Glabron, Manchuria", "and 5 more"]),
         (lambda: Trellis(load("penguins"), row="sex", col="island").hist(x="body_mass_g"),
          ["Histogram of body_mass_g", "panels by sex (3 rows) and island (3 columns)"]),

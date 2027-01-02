@@ -38,8 +38,9 @@ def test_a_shortcut_is_the_plot_and_its_mark_in_one_call(cars: pl.DataFrame) -> 
     assert short.code() == long.code()
     assert set(SHORTCUTS) <= set(at.__all__)
     for name in SHORTCUTS:
-        made = getattr(at, name)(cars, x="mpg", **({} if name in ("hist", "density", "ecdf")
-                                                    else {"y": "weight"}))  # fmt: skip
+        more = {} if name in ("hist", "density", "ecdf") else {"y": "weight"}
+        made = getattr(at, name)(cars, x="mpg", **more,
+                                 **({"stat": "mean"} if name == "bars" else {}))  # fmt: skip
         assert made._layers[0].mark.startswith(name.rstrip("s")[:3])
         made._scene()
 

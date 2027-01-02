@@ -39,6 +39,7 @@ redo well-known figures of both.
 | `aes(linewidth = n)` | `.line(width="n")` (also `segments`) |
 | `aes(colour = factor(cyl))` | `.as_category("cyl")`, then `color="cyl"` |
 | `scale_y_log10()`, `scale_y_reverse()`, `scale_y_sqrt()` | `.axis("y", scale="log")`, `"reverse"`, `"sqrt"` |
+| `geom_col()` of several rows at one x (stacked) | `.bars(stat="sum")`, or `color=` a category |
 | `position = "dodge"` | `.bars(position="dodge")` |
 | `position = "fill"` | `.bars(position="fill")`, also `.area()`, `.hist()` |
 | `geom_col()` with a discrete y, `coord_flip()` | `.bars(x="value", y="category")` |

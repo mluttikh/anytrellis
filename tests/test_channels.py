@@ -241,7 +241,7 @@ def test_opacity_in_proportion_and_a_legend() -> None:
 
 def test_bars_and_tiles_fade_too_and_share_the_scale() -> None:
     other = DATA.with_columns(pl.col("v") * 2)
-    t = (Trellis(DATA).bars(x="j", y="y", color="k", opacity="v", position="dodge")
+    t = (Trellis(DATA).bars(x="j", y="y", color="k", opacity="v", position="identity")
          .rect(other, x="j", y="y", opacity="v"))  # fmt: skip
     spec, buffers = t._scene()
     legends = [lg for lg in spec["legends"] if lg["kind"] == "opacity"]
