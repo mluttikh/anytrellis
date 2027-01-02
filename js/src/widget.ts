@@ -1,6 +1,7 @@
 // anywidget entry: connects a Python Trellis model (TrellisWidget) to TrellisView.
 
 import type { FigurePlace } from "./core/align";
+import type { Reference } from "./core/compared";
 import { FigureLegend } from "./core/figurelegend";
 import { bufferIds } from "./core/scene";
 import type { Brush } from "./core/selection";
@@ -141,8 +142,8 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
       model.set("open_panel", name);
       model.save_changes();
     },
-    onCompare: (name) => {
-      model.set("compare_panel", name);
+    onCompare: (ref) => {
+      model.set("compare_panel", ref);
       model.save_changes();
     },
     onSelect: (brush) => {
@@ -202,7 +203,7 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
   // Trellis.open / close in Python (or another view of the same widget)
   const onFocus = (): void => view.setFocusName((model.get("open_panel") as string | null) ?? null);
   // Trellis.compare in Python (or another view)
-  const onCompare = (): void => view.setCompareName((model.get("compare_panel") as string | null) ?? null);
+  const onCompare = (): void => view.setCompare((model.get("compare_panel") as Reference | null) ?? null);
   // Trellis.select in Python (or another view)
   const onSelection = (): void => view.setSelection((model.get("selection") as Brush | null) ?? null);
   // its place in a figure (Concat): lined up with the figure's other plots

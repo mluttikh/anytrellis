@@ -66,7 +66,7 @@ from anytrellis.code import (
     written,
 )
 from anytrellis.codec import Buffers, packed, refs_of, slim
-from anytrellis.compared import how_compared
+from anytrellis.compared import Reference, how_compared, references
 from anytrellis.data import (
     MEASURE,
     MISSING_LABEL,
@@ -644,7 +644,7 @@ class Trellis:
         self.renderer = renderer
         self._widget: TrellisWidget | None = None
         self._focus: str | None = None
-        self._compare: str | None = None
+        self._compare: Reference | None = None
         self._view: dict[str, Any] | None = None
         """What the browser last showed: its width and each scale group's range (images)."""
         self._link_group: Link | None = None
@@ -2855,7 +2855,9 @@ class Trellis:
         if paging.get("pinned"):
             calls.append(call_text("pin", list(paging["pinned"]), {}))
         if self.compared is not None:
-            calls.append(call_text("compare", [self.compared], {}))
+            ref = self.compared
+            calls.append(call_text("compare", [], ref) if isinstance(ref, dict)
+                         else call_text("compare", [ref], {}))  # fmt: skip
         for name, view in self._views.items():  # (what it leaves out: as the plot starts)
             kept = {k: v for k, v in view.items() if v not in (None, False, "", 0, [], {})}
             calls.append(call_text("save_view", [name, kept], {}))
@@ -3371,32 +3373,76 @@ class Trellis:
             raise ValueError(f"no panel {name!r}; the panels are {shown}")
         return name
 
-    def compare(self, *panel: Any) -> Self:
-        """Draw one panel's marks faintly in every other panel (as "Compare with this" on
-        its strip, or ``c`` with it under the pointer, does): each panel against a
-        reference, chosen as you go. ``compare()`` (or Esc) draws them alone again.
+    def compare(self, *panel: Any, row: Any = None, col: Any = None) -> Self:
+        """Draw the marks of a reference faintly in the other panels (as a panel's Compare
+        button, or ``c`` with it under the pointer, does): a panel of a wrap by its name, or
+        in a grid a row or a column by its level. ``compare()`` (or Esc) stops it.
 
         ```python
-        t.compare("Seattle")         # wrap="city": Seattle's lines, grey, in every panel
-        t.compare()                  # none
+        t.compare("Seattle")                 # wrap="city": Seattle's lines, grey, in every panel
+        t.compare(row="1931")                # a grid: each panel against 1931's in its column
+        t.compare(col="Morris")              # ... against Morris's in its row
+        t.compare(row="1931", col="Morris")  # every panel against that one
+        t.compare()                          # none
         ```
+
+        A row or column of several facets takes a level of each: ``row=("1931", "north")``.
+        With ``page=``, each page's panels are compared with those of the same page.
 
         ``facet="exclude"`` on a layer draws all the other panels' rows so, from code.
         """
-        self._set_compare(self._panel_named(panel, "compare") if panel else None)
+        if row is None and col is None:
+            if panel and len(self.panels()) > 1 and self._grid.kind == "grid":
+                raise ValueError(
+                    "compare(): a grid's panels are compared with a row or a column: "
+                    + " or ".join(f"{k}={v[0]!r}" for k, v in self._grid_levels().items())
+                )
+            self._set_compare(self._panel_named(panel, "compare") if panel else None)
+            return self
+        if panel:
+            raise ValueError("compare(): give a panel's name (a wrap's), or row= and col=")
+        levels = self._grid_levels()
+        ref: dict[str, str] = {}
+        for side, value in (("row", row), ("col", col)):
+            if value is None:
+                continue
+            if side not in levels:
+                has = f"has {' and '.join(f'{k}=' for k in levels)}" if levels else "is not a grid"
+                hint = "" if levels else ": give a panel's name, as panels() has them"
+                raise ValueError(f"compare({side}=): this plot {has}{hint}")
+            many = isinstance(value, list | tuple)
+            name = " · ".join(map(str, value)) if many else str(value)
+            if name not in levels[side]:
+                shown = ", ".join(map(repr, levels[side][:8]))
+                more = ", ..." if len(levels[side]) > 8 else ""
+                raise ValueError(
+                    f"compare({side}=): no {side} {name!r}; the {side}s are {shown}{more}"
+                )
+            ref[side] = name
+        if len(self.panels()) < 2:
+            raise ValueError("this plot has one panel: there is nothing to compare")
+        self._set_compare(ref)
         return self
 
-    @property
-    def compared(self) -> str | None:
-        """The panel drawn in every other (``compare``, here or in the browser), or None."""
-        if self._widget is not None:
-            return self._widget.compare_panel
-        return self._compare
+    def _grid_levels(self) -> dict[str, list[str]]:
+        """A grid's rows' and columns' names, of those it has (a wrap: none)."""
+        self._scene()
+        grid = self._grid
+        if grid.kind != "grid":
+            return {}
+        return {k: v for k, v in (("row", grid.row_labels), ("col", grid.col_labels)) if v}
 
-    def _set_compare(self, name: str | None) -> None:
-        self._compare = name
+    @property
+    def compared(self) -> Reference | None:
+        """What the panels are compared with (``compare``, here or in the browser): a panel's
+        name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None."""
+        ref = self._compare if self._widget is None else self._widget.compare_panel
+        return dict(ref) if isinstance(ref, dict) else ref
+
+    def _set_compare(self, ref: Reference | None) -> None:
+        self._compare = ref
         if self._widget is not None:
-            self._widget.compare_panel = name
+            self._widget.compare_panel = ref
         self._sync_code()
         self._send_detail()  # a panel of another page: its data
 
@@ -5736,8 +5782,9 @@ class Trellis:
         want = {i for k in range(max(0, page - 1), page + 2) if k < len(listed) for i in listed[k]}
         if self.focused in names:
             want.add(names.index(self.focused))
-        if self.compared in names:  # its marks, faint in every panel
-            want.add(names.index(self.compared))
+        refs = references(self._grid, self.compared)
+        if refs is not None:  # its marks, faint in the others
+            want |= {refs[p] for p in want if refs[p] >= 0}
         brush = self._current_selection()
         if self._link and brush is not None and brush.get("panel") is not None:
             want.add(int(brush["panel"]))  # its keys select the marks of the pages turned to

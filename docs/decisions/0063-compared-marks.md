@@ -40,5 +40,4 @@ fell outside another panel without a word.
 
 - A stacked histogram is outlined as a whole, so its colours aren't compared one by one.
 - An area's outline is the upper edge of each series, without its sides.
-- In a grid of rows and columns, `compare()` takes one cell. Comparing with a row or a column is
-  the next step.
+- Comparing with a row or a column of a grid: see [0064](0064-compare-rows-and-columns.md).

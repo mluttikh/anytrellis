@@ -401,11 +401,11 @@ export interface Paging {
 }
 
 /** A view kept (Trellis.save_view, or the reader's Views menu): the paging, the panel
- * opened and the one compared (names), and the zoom (each scale group's range, in the
+ * opened (its name) and what the others are compared with, and the zoom (each scale group's range, in the
  * spec's units; null: as the plot starts). */
 export interface SavedView extends Paging {
   open?: string | null;
-  compare?: string | null;
+  compare?: string | { row?: string; col?: string } | null;
   zoom?: Zoom | null;
 }
 

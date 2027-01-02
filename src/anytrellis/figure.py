@@ -39,7 +39,7 @@ from anytrellis.channels import (
     swarm,
 )
 from anytrellis.codec import Buffers
-from anytrellis.compared import OUTLINE, compared_note, outline
+from anytrellis.compared import OUTLINE, compared_note, outline, reference_name, references
 from anytrellis.equal import Ranges, fit_equal, linked_panels
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
@@ -3223,23 +3223,24 @@ def _page(plot: Trellis, spec: dict[str, Any]) -> list[int] | None:
 
 def compared_with(plot: Trellis) -> str | None:
     """What the plot says of the panel it is compared with (None: of none), as shown."""
-    if plot.compared is None:
+    ref = plot.compared
+    if ref is None:
         return None
     spec, buffers = plot._shown_scene()
+    refs = references(plot._grid, ref)
     names = [panel_name(spec, i) for i in range(len(spec["panels"]))]
-    if plot.compared not in names:
+    if refs is None:
         return None
     page = _page(plot, spec)
     shown = [names.index(plot.focused)] if plot.focused in names else \
         range(len(names)) if page is None else page  # fmt: skip
     layers = [(lr, _array(buffers, lr["coords"]).reshape(-1, 4), _array(buffers, lr["starts"]))
               for lr in spec["layers"] if lr["type"] not in ("rule", "text")]  # fmt: skip
-    ref = names.index(plot.compared)
-    return compared_note(plot.compared, ref, shown, spec["panels"], layers)
+    return compared_note(reference_name(plot._grid, ref), refs, shown, spec["panels"], layers)
 
 
 def _draw_outlines(svg: _Svg, spec: dict[str, Any], marks: list[_Marks], views: list[_View],
-                   base_x: np.ndarray, base_y: np.ndarray, ref: int | None,
+                   base_x: np.ndarray, base_y: np.ndarray, refs: list[int] | None,
                    ink: str) -> None:  # fmt: skip
     """Bars and areas of the compared panel and of other panels (``facet="exclude"``),
     outlined over the panel's own, which cover them (view.ts: ``outlines``)."""
@@ -3247,11 +3248,11 @@ def _draw_outlines(svg: _Svg, spec: dict[str, Any], marks: list[_Marks], views: 
     for layer in marks:
         how = layer.spec.get("compared")
         context = bool(layer.spec.get("context"))
-        if how is None or how == "covered" or (ref is None and not context):
+        if how is None or how == "covered" or (refs is None and not context):
             continue
         for v in views:
-            p = v.panel if context or ref is None else ref
-            if not context and v.panel == ref:
+            p = v.panel if context or refs is None else refs[v.panel]
+            if p < 0 or (not context and v.panel == p):
                 continue
             lo, hi = int(layer.starts[p]), int(layer.starts[p + 1])
             lines, of = outline(how, layer.coords[lo:hi], along_y)
@@ -3477,7 +3478,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
     spec, buffers, shown, width = a.spec, a.buffers, a.shown, a.width
     size, title_size, header, subtitle = a.size, a.title_size, a.header, a.subtitle
     caption, sub_h, cap_line, cap_h, top = a.caption, a.sub_h, a.cap_line, a.cap_h, a.top
-    names, focused, brush, placed, legend_h = a.names, a.focused, a.brush, a.placed, a.legend_h
+    focused, brush, placed, legend_h = a.focused, a.brush, a.placed, a.legend_h
     above, lay, page, inset_legend = a.above, a.lay, a.page, a.inset_legend
 
     total = _round(top + lay.height + legend_h + cap_h)  # as the page rounds the plot's box
@@ -3507,15 +3508,18 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
         svg.text(width / 2, lay.height * 0.4, said, th["muted"],
                  size=size, anchor="middle", baseline="top")  # fmt: skip
 
-    ref = names.index(plot.compared) if plot.compared in names else None
-    if ref is not None:  # the compared panel's marks, grey, in every other (view.ts)
+    refs = references(plot._grid, plot.compared)
+    if refs is not None:  # the marks of the panel each is compared with, grey (view.ts)
         for layer in marks:
             if layer.spec.get("context") or layer.spec.get("compared") == "covered":
                 continue
             grey = np.empty_like(layer.colors)
             grey[:, :3] = GHOST
             grey[:, 3] = np.round(layer.colors[:, 3] * GHOST_ALPHA).astype(np.uint8)
-            _draw_marks(svg, layer, layer.coords, grey, views, base_x, base_y, source=ref)
+            for v in views:
+                if refs[v.panel] >= 0:
+                    _draw_marks(svg, layer, layer.coords, grey, [v], base_x, base_y,
+                                source=refs[v.panel])  # fmt: skip
     for v in views:
         line_labels(marks, v, lay.font_size)
     masks: list[np.ndarray | None] = []
@@ -3541,7 +3545,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
             share = np.clip(fraction, 0, 1)
             coords[:, 3] = coords[:, 1] + share * (coords[:, 3] - coords[:, 1])
         _draw_marks(svg, layer, coords, colors, views, base_x, base_y)
-    _draw_outlines(svg, spec, marks, views, base_x, base_y, ref, th["text"])
+    _draw_outlines(svg, spec, marks, views, base_x, base_y, refs, th["text"])
 
     rects = [b for v in views if (b := _brush_rect(brush, v)) is not None]
     _draw_front(svg, spec, lay, views, th, texts, rects, marks)

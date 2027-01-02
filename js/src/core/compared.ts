@@ -3,7 +3,9 @@
 // (spec: `compared`); the outlines and the words here are the same as there.
 
 import { type InstanceSet, KIND_CAPSULE } from "./renderers/renderer";
+import { panelName } from "./layout";
 import type { LayerData, Scene } from "./scene";
+import type { TrellisSpec } from "./types";
 
 /** An outline's width (px). */
 export const OUTLINE = 1.5;
@@ -84,22 +86,96 @@ export function outlineSet(scene: Scene, layer: LayerData, p: number, alongY: bo
 
 export const OUTLINE_KIND = KIND_CAPSULE;
 
-/** What the plot says of a comparison with panel `ref`: its name, and where its marks don't
- * show among the panels `shown`. Null: no other panel is shown. */
-export function comparedNote(scene: Scene, name: string, ref: number, shown: number[]): string | null {
-  const others = shown.filter((p) => p !== ref);
+/** What the panels are compared with: a panel's name, or in a grid a row, a column or both
+ * (Python: Trellis.compare). */
+export type Reference = string | { row?: string; col?: string };
+
+/** The panel each panel is compared with (compared.py: references): itself where it is that
+ * one, -1 where there is none. Null: nothing to compare with, or not in this plot. */
+export function references(spec: TrellisSpec, ref: Reference | null): number[] | null {
+  const { grid, panels } = spec;
+  if (ref === null || panels.length < 2) return null;
+  if (typeof ref === "string") {
+    const at = grid.kind === "grid" ? -1 : panels.findIndex((_, i) => panelName(spec, i) === ref);
+    return at < 0 ? null : panels.map(() => at);
+  }
+  if (grid.kind !== "grid" || (ref.row === undefined && ref.col === undefined)) return null;
+  const r = ref.row === undefined ? null : grid.row_labels.indexOf(ref.row);
+  const c = ref.col === undefined ? null : grid.col_labels.indexOf(ref.col);
+  if (r === -1 || c === -1) return null;
+  const page = spec.pages?.groups;
+  const key = (i: number, row: number, col: number): string => `${page?.[i] ?? 0},${row},${col}`;
+  const at = new Map(panels.map((p, i) => [key(i, p.row, p.col), i]));
+  return panels.map((p, i) => at.get(key(i, r ?? p.row, c ?? p.col)) ?? -1);
+}
+
+/** The reference in words: "1931 in each column". */
+export function referenceName(spec: TrellisSpec, ref: Reference): string {
+  if (typeof ref === "string") return ref;
+  const { row, col } = ref;
+  if (row !== undefined && col !== undefined) return `${row} · ${col}`;
+  if (row !== undefined) return spec.grid.col_labels.length > 1 ? `${row} in each column` : row;
+  return spec.grid.row_labels.length > 1 ? `${col} in each row` : `${col}`;
+}
+
+/** What panel `index` can be a reference as: in a grid, its row, its column or itself (one
+ * choice when the grid has one row or column). */
+export function choices(spec: TrellisSpec, index: number): Reference[] {
+  const { grid, panels } = spec;
+  if (grid.kind !== "grid") return [panelName(spec, index)];
+  const row = grid.row_labels[panels[index].row];
+  const col = grid.col_labels[panels[index].col];
+  if (grid.col_labels.length < 2 && row !== undefined) return [{ row }];
+  if (grid.row_labels.length < 2 && col !== undefined) return [{ col }];
+  return [{ row }, { col }, { row, col }];
+}
+
+export function sameReference(a: Reference | null, b: Reference | null): boolean {
+  if (a === null || b === null || typeof a === "string" || typeof b === "string") return a === b;
+  return a.row === b.row && a.col === b.col;
+}
+
+const panelsSaid = (n: number): string => `${n} ${n === 1 ? "panel" : "panels"}`;
+
+/** What the plot says of a comparison: with what, and where that doesn't show among the
+ * panels `shown`. Null: none of them has another to be compared with. */
+export function comparedNote(scene: Scene, name: string, refs: number[], shown: number[]): string | null {
+  const others = shown.filter((p) => refs[p] !== p);
   if (!others.length) return null;
   const own = scene.layers.filter((l) => !l.spec.context);
   const drawn = own.filter((l) => l.spec.compared !== "covered");
   if (own.length && !drawn.length) return `Compared with ${name}, which isn't drawn: these marks would cover it`;
-  // what its marks span, of those in its own axes
-  const { x: dx, y: dy } = scene.spec.panels[ref];
+  const extents = new Map<number, [number, number, number, number] | null>();
+  const beyond = (lo: number, hi: number, [a, b]: [number, number]): boolean => lo < a - 1e-6 * Math.abs(b - a) || hi > b + 1e-6 * Math.abs(b - a);
+  let out = 0;
+  let none = 0;
+  for (const p of others) {
+    const ref = refs[p];
+    // (marks Python has still to send aren't missing)
+    if (ref < 0 || (drawn.length > 0 && drawn.every((l) => l.starts[ref] === l.starts[ref + 1] && (!l.spec.panels || l.spec.panels.includes(ref))))) {
+      none++;
+      continue;
+    }
+    if (!extents.has(ref)) extents.set(ref, extentOf(scene, drawn, ref));
+    const e = extents.get(ref);
+    if (e && (beyond(e[0], e[1], scene.spec.panels[p].x) || beyond(e[2], e[3], scene.spec.panels[p].y))) out++;
+  }
+  let said = `Compared with ${name}, in grey`;
+  if (drawn.some((l) => l.spec.compared)) said += " with an outline";
+  if (out) said += `; not all of it fits the axes of ${panelsSaid(out)}`;
+  if (none) said += `; nothing to compare with in ${panelsSaid(none)}`;
+  return said;
+}
+
+/** What a panel's marks span, of those in its own axes (x from, to, y from, to). */
+function extentOf(scene: Scene, layers: LayerData[], p: number): [number, number, number, number] | null {
+  const { x: dx, y: dy } = scene.spec.panels[p];
   const ex = 1e-6 * Math.abs(dx[1] - dx[0]);
   const ey = 1e-6 * Math.abs(dy[1] - dy[0]);
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const l of drawn) {
+  for (const l of layers) {
     if (l.spec.pin) continue; // (a rug: in pixels)
-    for (let k = l.starts[ref] * 2; k < l.starts[ref + 1] * 2; k++) {
+    for (let k = l.starts[p] * 2; k < l.starts[p + 1] * 2; k++) {
       const x = l.coords[k * 2];
       const y = l.coords[k * 2 + 1];
       if (!(x >= dx[0] - ex && x <= dx[1] + ex && y >= dy[0] - ey && y <= dy[1] + ey)) continue;
@@ -109,7 +185,5 @@ export function comparedNote(scene: Scene, name: string, ref: number, shown: num
       y1 = Math.max(y1, y);
     }
   }
-  const beyond = (lo: number, hi: number, [a, b]: [number, number]): boolean => lo < a - 1e-6 * Math.abs(b - a) || hi > b + 1e-6 * Math.abs(b - a);
-  const out = x0 > x1 ? 0 : others.filter((p) => beyond(x0, x1, scene.spec.panels[p].x) || beyond(y0, y1, scene.spec.panels[p].y)).length;
-  return `Compared with ${name}, in grey${drawn.some((l) => l.spec.compared) ? " with an outline" : ""}${out ? `; not all of it fits the axes of ${out} ${out === 1 ? "panel" : "panels"}` : ""}`;
+  return x0 > x1 ? null : [x0, x1, y0, y1];
 }
