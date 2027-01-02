@@ -27,14 +27,24 @@ All notable changes to anytrellis. The format follows
 - **Clear errors for a column or an expression in place of a name**: `x=df["dose"]` and
   `x=pl.col("dose")` now say to give `x="dose"`.
 
+- **`cut()` splits a number column into ranges**, a panel each: `wrap=cut("weight", 6)` in six
+  of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers. For `row=`,
+  `col=` and `page=` too, and computed in the database where the data is in one.
+
 ### Changed
 
+- **A quantity as a facet is split into four ranges**, and a chip in the header says so; it had
+  a panel per value, one for nearly every row. Columns of up to 12 values keep a panel for
+  each, as do whole numbers with 10 rows or more each on average (lots, runs, years).
+  `as_category("weight")` gives every value its panel.
 - **Missing categories are grey**, and last in the legend. They took the palette's next colour
   and looked like one more category. `palette={None: "red"}` gives them another. Beside them
   the built-in palettes use their own greys last, so some categories may change colour.
 
 ### Fixed
 
+- **`load="pages"` with a single page of panels** failed in `stats()`, in the table view and
+  when saved as a page: "the database could not compute the panels' statistics".
 - **A DuckDB enum's levels keep their declared order** in panels, colours and on axes; they were
   in alphabetical order.
 - **Plots of a table without rows failed** for `ecdf()`, and for a category colour with

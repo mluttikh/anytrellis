@@ -25,6 +25,7 @@ import numpy as np
 
 from anytrellis.data import column_values, is_column, is_table
 from anytrellis.names import check_call, check_names
+from anytrellis.ranges import RANGES, Cut
 from anytrellis.theme import Theme
 
 
@@ -285,6 +286,9 @@ def literal(value: Any) -> str:
         return "{" + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in value.items()) + "}"
     if isinstance(value, Theme):
         return _theme(value)
+    if isinstance(value, Cut):
+        into = list(value.into) if isinstance(value.into, tuple) else value.into
+        return call_text("cut", [value.column, *([] if into == RANGES else [into])], {})
     if isinstance(value, dt.datetime | dt.date | dt.timedelta):
         if hasattr(value, "to_pydatetime"):  # pandas' own
             value = value.to_pydatetime(warn=False)

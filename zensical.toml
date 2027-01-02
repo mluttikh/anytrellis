@@ -60,6 +60,7 @@ nav = [
     { "Trellis" = "reference/trellis.md" },
     { "pairs and Pairs" = "reference/pairs.md" },
     { "link and Link" = "reference/link.md" },
+    { "cut" = "reference/cut.md" },
     { "concat and Concat" = "reference/concat.md" },
     { "Shortcuts and df.plot" = "reference/shortcuts.md" },
     { "save_bundle" = "reference/bundle.md" },

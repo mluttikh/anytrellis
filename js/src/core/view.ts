@@ -1665,7 +1665,7 @@ export class TrellisView {
     // the rows left out: on a chip in the header, or under the plot where that has no room
     const left = this.spec.left_out;
     this.leftOut.textContent = left?.text ?? "";
-    const shown = [left?.short, this.spec.colors_repeat?.short, this.spec.levels_absent?.short].filter((t) => t !== undefined);
+    const shown = [left?.short, this.spec.colors_repeat?.short, this.spec.levels_absent?.short, this.spec.ranges?.short].filter((t) => t !== undefined);
     const room = shown.reduce((w, t) => w + ctx.measureText(t).width + CHIP_MORE, 0);
     this.leftOut.hidden = !left || this.chips.clientWidth >= room;
     // full screen: the screen less the header, the pager and the legend; an opened panel otherwise:
@@ -1990,6 +1990,7 @@ export class TrellisView {
     if (this.leftOut.hidden) tell("left-out", this.spec?.left_out);
     tell("colors", this.spec?.colors_repeat);
     tell("levels", this.spec?.levels_absent, "Which?");
+    tell("ranges", this.spec?.ranges);
     const key = [...chips.map((c) => c[1]), ...told.values()].join("|");
     if (key === this.chipsKey) return;
     this.chipsKey = key;

@@ -265,6 +265,20 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // a number facet split into ranges: said on a chip, with how to choose others
+  const { page, errors } = await open("ranges.html");
+  await page.click(".atr-chip[data-chip='ranges'] button");
+  const s = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    return { chip: document.querySelector(".atr-chip[data-chip='ranges'] span").textContent, notice: v.notice.textContent, panels: v.spec.panels.length };
+  });
+  check(s.chip === "4 ranges of z" && s.panels === 4, `a chip says a number facet was split (${s.chip})`);
+  check(s.notice.includes("cut('z', 6)") && s.notice.includes("as_category('z')"), `and how to choose (${s.notice})`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 // points over and under filled marks: each is found with the pointer beside its centre, by
 // hovering and by clicking, unless a solid mark covers it
 for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {

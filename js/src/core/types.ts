@@ -334,6 +334,9 @@ export interface TrellisSpec {
   fit_y?: boolean;
   /** Facet levels without rows, and so without a panel: for the header, and which. */
   levels_absent?: { short: string; text: string };
+  /** Number facet columns the plot split into ranges by itself: for the header, and how to
+   * choose others. */
+  ranges?: { short: string; text: string };
   /** No row to draw: said in the panels' area. */
   empty?: string;
   /** More categories than the palette has colours: for the header, and what to do. */

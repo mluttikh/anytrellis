@@ -482,14 +482,17 @@ def strip_columns(label: str) -> list[str]:
     return names
 
 
-def strip_texts(grid: Grid, tables: Sequence[Table], label: str) -> list[str | None]:
+def strip_texts(grid: Grid, tables: Sequence[Table], label: str,
+                keyed: Mapping[str, str] | None = None) -> list[str | None]:  # fmt: skip
     """Each panel's strip text from ``strip_label=``: a column's value, or a template's
     fields filled with theirs (None: a column without a value there; the panel is named by
-    its levels). A panel with two values of a column raises: a strip names one panel."""
+    its levels). A panel with two values of a column raises: a strip names one panel.
+    ``keyed``: the columns of ranges, by the columns they split."""
     names = strip_columns(label)
+    keyed = keyed or {}
     if names == [label]:
-        return _strip_values(grid, tables, label, label)
-    values = {name: _strip_values(grid, tables, name, label) for name in names}
+        return _strip_values(grid, tables, keyed.get(label, label), label)
+    values = {name: _strip_values(grid, tables, keyed.get(name, name), label) for name in names}
     out: list[str | None] = []
     for i in range(len(grid.panels)):
         got = {name: values[name][i] for name in names}
