@@ -28,7 +28,7 @@ Vega-Lite, Observable Plot, Tableau and Spotfire have ranges of a given width on
   The others share the rest, so there are no more ranges than asked for. Where there isn't room
   for the value and the ranges on both its sides, it isn't set apart.
 - **`cut(column, width=500)`**: ranges from multiples of the width, labelled with both ends, so
-  plots of different data have the same panels. At most 200; those without rows have no panel.
+  plots of different data have the same panels. At most 200; those without rows have no panel, and a chip says which.
 - **Millions and more are labelled as axes have them** (`12M to 45M`), when all of them take at
   most 4 digits. The range then ends before the second number, as with decimals.
 - **No overlapping ranges** (lattice's default): a row would be in two panels, and counts, totals

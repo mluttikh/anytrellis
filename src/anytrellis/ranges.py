@@ -110,8 +110,14 @@ class Ranges:
     labels: tuple[str, ...]
     values: int = 0
     """How many different values it has, when the plot chose to split it (0: ``cut()``)."""
-    parts: int = 0
-    """How many of the ranges have rows, when the plot chose to split it."""
+    outside: tuple[str, ...] = ()
+    """The ranges that none of the numbers it was found in is in: below the lowest, say. Only
+    a layer's own table can have rows there."""
+
+    @property
+    def expected(self) -> tuple[str, ...]:
+        """The ranges that the numbers reach, in order."""
+        return tuple(v for v in self.labels if v not in self.outside)
 
     @property
     def name(self) -> str:
@@ -305,12 +311,13 @@ def is_quantity(rows: int, distinct: int, whole: bool, spread: float) -> bool:
         not whole or rows < FEW_ROWS * distinct or spread > UNEVEN)  # fmt: skip
 
 
-def _split_evenly(table: Table, name: str, into: int, c: _Counts) -> tuple[tuple[float, ...], int]:
-    """Where to split a column into ``into`` ranges of about as many rows each, and how many
-    have rows. A value with more rows than that is a range of its own, and the others share
+def _split_evenly(table: Table, name: str, into: int, c: _Counts
+                  ) -> tuple[tuple[float, ...], list[int]]:  # fmt: skip
+    """Where to split a column into ``into`` ranges of about as many rows each, and which of
+    them have no rows. A value with more rows than that is a range of its own, and the others share
     the rest."""
     if not c.rows:
-        return (), 1
+        return (), []
     alone: list[float] = []
     between: list[tuple[Between, tuple[int, float, float]]] = []
     for v in _frequent(table, name, c.rows / into) if c.most > c.rows / into else []:
@@ -321,22 +328,25 @@ def _split_evenly(table: Table, name: str, into: int, c: _Counts) -> tuple[tuple
         alone, between = sorted([*alone, v]), gaps
     if not alone:
         breaks = rounded(_quantiles(table, name, into), c.lo, c.hi, c.whole)
-        return breaks, len(breaks) + 1
+        return breaks, []
     parts = [int(e[0] > 0) for _, e in between]
     while any(parts) and sum(parts) + len(alone) < into:  # one more where the ranges are fullest
         full = [e[0] / (n or 1) for (_, e), n in zip(between, parts, strict=True)]
         parts[full.index(max(full))] += 1
-    out, used = [], len(alone)
+    out: list[float] = []
+    empty: list[int] = []
     for i, ((g, (_, lo, hi)), n) in enumerate(zip(between, parts, strict=True)):
         if i:
             out.append(g[0] + 1 if c.whole else g[0])
         if n:
-            inner = rounded(_quantiles(table, name, n, g), lo, hi, c.whole)
-            out += inner
-            used += len(inner) + 1
-        if i < len(alone) and not (c.whole and out and out[-1] == alone[i]):
+            out += rounded(_quantiles(table, name, n, g), lo, hi, c.whole)
+        if i < len(alone) and c.whole and out and out[-1] == alone[i]:
+            continue  # (whole numbers that follow each other: nothing between them)
+        if not n:
+            empty.append(len(out))
+        if i < len(alone):
             out.append(alone[i])
-    return tuple(out), used
+    return tuple(out), empty
 
 
 def _split_by_width(name: str, width: float, c: _Counts) -> tuple[float, ...]:
@@ -421,15 +431,17 @@ def find_ranges(table: Table, name: str, given: Cut | None, times: int = 1) -> R
     into = RANGES if given is None else given.into
     if given is not None and given.width is not None:
         breaks = _split_by_width(name, given.width, c)
-        return Ranges(name, breaks, range_labels(breaks, c.whole))
+        labels = range_labels(breaks, c.whole)
+        return Ranges(name, breaks, labels, outside=(labels[0], labels[-1]) if breaks else ())
     if not isinstance(into, int):
         breaks = tuple(float(v) for v in into)
         return Ranges(name, breaks, range_labels(breaks, c.whole))
     if given is None and not is_quantity(c.rows // times, c.distinct, c.whole, c.spread):
         return c.distinct
-    breaks, parts = _split_evenly(table, name, into, c)
-    return Ranges(name, breaks, range_labels(breaks, c.whole),
-                  *((c.distinct, parts) if given is None else ()))  # fmt: skip
+    breaks, empty = _split_evenly(table, name, into, c)
+    labels = range_labels(breaks, c.whole)
+    return Ranges(name, breaks, labels, c.distinct if given is None else 0,
+                  tuple(labels[i] for i in empty))  # fmt: skip
 
 
 def ranges_note(found: Mapping[str, Ranges], kept: Mapping[str, int],
@@ -441,7 +453,7 @@ def ranges_note(found: Mapping[str, Ranges], kept: Mapping[str, int],
     many = {name: n for name, n in kept.items() if n > MANY_PANELS}
     if not own and not many:
         return None
-    short = [f"{r.parts} ranges of {label(r.source)}" for r in own]
+    short = [f"{len(r.expected)} ranges of {label(r.source)}" for r in own]
     short += [f"a panel for each {label(name)}" for name in many]
     text = [
         f"{label(r.source)} has {r.values:,} different values, so its panels are ranges. In "

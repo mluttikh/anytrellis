@@ -332,7 +332,7 @@ class Table:
         if self.whole is not None:
             return self.whole.declared(name)
         if name in self._cuts:
-            return self._cuts[name].labels
+            return self._cuts[name].expected
         if name not in self.names or isinstance(self._frame, Mapping):
             return None
         import narwhals as nw

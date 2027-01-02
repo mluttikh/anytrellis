@@ -115,6 +115,8 @@ def test_a_frequent_value_has_its_own_range(source: str) -> None:
     whole = Trellis(SOURCES[source](column([0] * 60 + [*range(1, 41)])), wrap="z").points(**XY)
     assert whole.panels()[:2] == ["0", "1 to 14"]
     assert note(whole)["short"] == "4 ranges of z"
+    for plot in (t, whole):  # no word of numbers under 0: there are none
+        assert "levels_absent" not in plot._scene()[0]
 
 
 @pytest.mark.parametrize(
@@ -133,6 +135,7 @@ def test_frequent_values_between_others(z: Any, into: int, panels: list[str]) ->
     for source in (pl.DataFrame, in_duckdb):
         t = Trellis(source(column(z)), wrap=at.cut("z", into)).points(**XY)
         assert t.panels() == panels
+        assert "levels_absent" not in t._scene()[0]
 
 
 def test_a_frequent_value_is_that_value_in_every_table() -> None:
@@ -152,6 +155,7 @@ def test_ranges_of_a_width() -> None:
         assert t.stats()["rows"] == [2, 1, 1, 1]
         assert note(t) is None
         assert 'wrap=cut("z", width=50)' in t.code()
+        assert "150 to 199, 200 to 249." in t._scene()[0]["levels_absent"]["text"]
     tenths = Trellis(column([-0.25, 0.3, 0.65]), wrap=at.cut("z", width=0.1)).points(**XY)
     assert tenths.panels() == ["-0.3 to -0.2", "0.3 to 0.4", "0.6 to 0.7"]
     most = Trellis(in_duckdb(column(np.arange(200))), wrap=at.cut("z", width=1)).points(**XY)
