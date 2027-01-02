@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from anytrellis.facets import Grid
 from anytrellis.layers import Layer
 
 How = Literal["bars", "steps", "top", "covered"]
@@ -107,31 +108,93 @@ Extent = tuple[float, float, float, float]
 """x from, x to, y from, y to, on the spec's axes."""
 
 
-def compared_note(name: str, ref: int, shown: Iterable[int], panels: Sequence[Mapping[str, Any]],
-                  layers: Sequence[tuple[Mapping[str, Any], np.ndarray, np.ndarray]],
-                  ) -> str | None:  # fmt: skip
-    """What the plot says of a comparison with panel ``ref``: its name, and where its marks
-    don't show. ``layers``: each mark layer's spec, coordinates and starts. None: no other
-    panel is shown."""
-    others = [p for p in shown if p != ref]
+Reference = str | dict[str, str]
+"""What the panels are compared with: a panel's name, or in a grid ``{"row": level}``,
+``{"col": level}`` or both."""
+
+
+def references(grid: Grid, ref: Reference | None) -> list[int] | None:
+    """The panel each panel is compared with: the same one for all, or in a grid the one in
+    the row or column given, its other facets as the panel's own. Itself where it is that
+    one; −1 where there is none. None: nothing to compare with (or not in this plot)."""
+    if ref is None or len(grid.panels) < 2:
+        return None
+    if isinstance(ref, str):
+        names = [" · ".join(p.keys) or p.label or f"panel {i + 1}"
+                 for i, p in enumerate(grid.panels)]  # fmt: skip
+        if grid.kind == "grid" or ref not in names:
+            return None
+        return [names.index(ref)] * len(names)
+    row, col = ref.get("row"), ref.get("col")
+    if grid.kind != "grid" or (row is None and col is None):
+        return None
+    if (row is not None and row not in grid.row_labels) or \
+            (col is not None and col not in grid.col_labels):  # fmt: skip
+        return None
+    r = None if row is None else grid.row_labels.index(row)
+    c = None if col is None else grid.col_labels.index(col)
+    page = [0] * len(grid.panels) if grid.page_of is None else grid.page_of.tolist()
+    at = {(g, p.row, p.col): i for i, (g, p) in enumerate(zip(page, grid.panels, strict=True))}
+    return [at.get((g, p.row if r is None else r, p.col if c is None else c), -1)
+            for g, p in zip(page, grid.panels, strict=True)]  # fmt: skip
+
+
+def reference_name(grid: Grid, ref: Reference) -> str:
+    """The reference in words: "1931 in each column"."""
+    if isinstance(ref, str):
+        return ref
+    row, col = ref.get("row"), ref.get("col")
+    if row is not None and col is not None:
+        return f"{row} · {col}"
+    if row is not None:
+        return f"{row} in each column" if len(grid.col_labels) > 1 else row
+    return f"{col} in each row" if len(grid.row_labels) > 1 else str(col)
+
+
+MarkLayer = tuple[Mapping[str, Any], np.ndarray, np.ndarray]
+"""A mark layer's spec, coordinates and starts."""
+
+
+def compared_note(name: str, refs: Sequence[int], shown: Iterable[int],
+                  panels: Sequence[Mapping[str, Any]],
+                  layers: Sequence[MarkLayer]) -> str | None:  # fmt: skip
+    """What the plot says of a comparison: with what, and where that doesn't show. ``refs``:
+    the panel each is compared with (``references``). None: no panel shown has another."""
+    others = [p for p in shown if refs[p] != p]
     if not others:
         return None
     own = [lr for lr in layers if not lr[0].get("context")]
     drawn = [lr for lr in own if lr[0].get("compared") != "covered"]
     if own and not drawn:
         return f"Compared with {name}, which isn't drawn: these marks would cover it"
-    extent = _extent(ref, panels[ref], drawn)
-    out = 0 if extent is None else sum(_outside(extent, panels[p]) for p in others)
     said = f"Compared with {name}, in grey"
     if any(lr[0].get("compared") for lr in drawn):
         said += " with an outline"
+    extents = {r: _extent(r, panels[r], drawn) for r in {refs[p] for p in others} if r >= 0}
+    out = sum(1 for p in others if (e := extents.get(refs[p])) is not None
+              and _outside(e, panels[p]))  # fmt: skip
     if out:
-        said += f"; not all of it fits the axes of {out} {'panel' if out == 1 else 'panels'}"
+        said += f"; not all of it fits the axes of {_panels(out)}"
+    none = sum(1 for p in others if refs[p] < 0 or _empty(refs[p], drawn))
+    if none:
+        said += f"; nothing to compare with in {_panels(none)}"
     return said
 
 
+def _panels(n: int) -> str:
+    return f"{n} {'panel' if n == 1 else 'panels'}"
+
+
+def _empty(p: int, layers: Sequence[MarkLayer]) -> bool:
+    """Whether panel ``p`` has no marks (not: whether they are still to be sent)."""
+    return bool(layers) and all(
+        starts[p] == starts[p + 1] and (spec.get("panels") is None or p in spec["panels"])
+        for spec, _, starts in layers
+    )
+
+
 def _extent(ref: int, panel: Mapping[str, Any],
-            layers: Sequence[tuple[Mapping[str, Any], np.ndarray, np.ndarray]],
+            layers: Sequence[MarkLayer],
             ) -> Extent | None:  # fmt: skip
     """What the compared panel's marks span, of those in its own axes."""
     found = []

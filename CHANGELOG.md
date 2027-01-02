@@ -31,6 +31,10 @@ All notable changes to anytrellis. The format follows
   of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers, and
   `wrap=cut("weight", width=500)` at every multiple of 500. For `row=`,
   `col=` and `page=` too, and computed in the database where the data is in one.
+- **`compare()` with a row or a column of a grid**: `t.compare(row="1931")` draws 1931's marks
+  behind each panel of the same column, `t.compare(col="Morris")` Morris's behind each of the
+  same row, and both together one panel's behind all. A panel's Compare button asks which. The
+  header, images and description say in how many panels there is nothing to compare with.
 - **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
   for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
   January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,
@@ -49,6 +53,9 @@ All notable changes to anytrellis. The format follows
   each, as do whole numbers with about as many rows each (lots, runs, years). A value with
   more rows than a range would have, such as 0 rain, gets a panel of its own.
   `as_category("weight")` gives every value its panel.
+- **`compare()` in a grid no longer takes a panel's joined name** (`"1931 · Morris"`):
+  `compare(row="1931", col="Morris")` is the same. `t.compared` is then a dict of them, and a
+  grid's saved views lose the comparison they had.
 - **A plot with `compare()` names the panel compared with** under saved images and in its
   description; only the browser's header did. They and the header also say when the panel's
   marks don't all fit other panels' own axes.

@@ -283,7 +283,8 @@ t.open("2005")  # one panel alone; t.close() goes back
 t.focused  # the opened panel's name
 t.close()
 t.compare("1955")  # 1955's marks, grey (bars outlined), in every other panel; compare() stops
-t.compared  # the panel compared with
+t.compared  # what the panels are compared with
+# in a grid: t.compare(row="1931"), t.compare(col="Morris"), or both
 t.compare()
 ```
 

@@ -4,6 +4,7 @@
 // saved linked (Link.save_html) carry their marks' keys and are linked here (savedlink.ts).
 
 import type { FigurePlace } from "./core/align";
+import type { Reference } from "./core/compared";
 import { FigureLegend } from "./core/figurelegend";
 import { LinkGroup, type SavedLink, readLink } from "./core/savedlink";
 import type { Brush } from "./core/selection";
@@ -18,8 +19,8 @@ interface Payload {
   renderer: RendererPreference;
   /** The panel opened in Python (Trellis.open), or null. */
   focus?: string | null;
-  /** The panel drawn faintly in every other (Trellis.compare), or null. */
-  compare?: string | null;
+  /** What the panels are compared with (Trellis.compare), or null. */
+  compare?: Reference | null;
   selection?: Brush | null;
   /** The page, sort and filters of a paged wrap. */
   paging?: Paging | null;
@@ -121,7 +122,7 @@ async function start(host: HTMLElement): Promise<void> {
     };
     drawn.set(host, gone);
     if (payload.focus) view.setFocusName(payload.focus);
-    if (payload.compare) view.setCompareName(payload.compare);
+    if (payload.compare) view.setCompare(payload.compare);
     if (payload.selection) view.setSelection(payload.selection);
     if (payload.paging) view.setPaging(payload.paging);
     if (payload.views) view.setViews(payload.views);

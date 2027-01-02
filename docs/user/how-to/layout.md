@@ -614,6 +614,25 @@ The tiles of a heat map, hexagons, filled contours and horizon charts cover ever
 there the chip says that the panel isn't drawn. With `axis("y", share=False)` it says in how
 many panels not all of it fits the axes.
 
-`plot.compare()` stops comparing, and `plot.compared` is the panel compared with. Saved images
+### With a row or a column of a grid
+
+In a grid, each panel is compared with the one in its column of the row you choose, or in its
+row of the column you choose:
+
+```python exec="on" source="above" session="layout" html="true"
+plot = Trellis(penguins.drop_nulls("sex"), row="sex", col="species", panel_height=130)
+plot.points(x="flipper_length_mm", y="body_mass_g")
+plot.compare(row="female")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+`compare(col="Adelie")` compares each row with its Adelie panel, and both together compare every
+panel with that one. The button and ++c++ ask which of the three. With `page=`, each page is
+compared with its own panels. Where the grid has no such panel, the chip says in how many.
+
+### In code and in images
+
+`plot.compare()` stops comparing, and `plot.compared` is what the panels are compared with. Saved images
 draw it too and name it under the plot, as does `plot.description`. To draw all the other panels' rows behind each panel instead
 (each against the rest), give the layer `facet="exclude"`.

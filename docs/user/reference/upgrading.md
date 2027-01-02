@@ -18,6 +18,22 @@ Trellis(df, wrap="depth")
 Trellis(df, wrap="depth").as_category("depth")
 ```
 
+**`compare()` in a grid takes a row or a column**, no longer a panel's joined name:
+
+```python
+# 0.13
+t.compare("1931 · Morris")
+
+# now: each panel against 1931's in its column, or as before against that one panel
+t.compare(row="1931")
+t.compare(row="1931", col="Morris")
+```
+
+`t.compared` is then `{"row": "1931", "col": "Morris"}`. A grid's saved views that had a compared
+panel show no comparison until saved again. With `page=`, a panel is compared with the one in
+that place on its own page, no longer with another page's. A wrap's `compare("Japan")` is the
+same.
+
 **A time facet with more than 12 different times is split into periods** (months, say), where it
 had a panel per time. For another step, such as a panel per day:
 

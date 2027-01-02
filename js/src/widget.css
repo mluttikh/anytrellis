@@ -616,6 +616,11 @@ body.vscode-high-contrast:not(.vscode-high-contrast-light) .atr-root,
 .atr-export[hidden] {
   display: none;
 }
+/* what a grid's panel is compared with: under its button (view.ts: toggleCompare) */
+.atr-compare-menu {
+  right: auto;
+  min-width: 210px;
+}
 /* the settings panel: layout, scales, colour, order; Copy as Python */
 .atr-settings {
   position: absolute;

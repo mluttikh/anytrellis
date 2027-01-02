@@ -87,8 +87,9 @@ class TrellisWidget(anywidget.AnyWidget):
     renderer = traitlets.Unicode("auto").tag(sync=True)
     #: The opened panel's name (``Trellis.open``, or a double-click in the browser), or None.
     open_panel = traitlets.Unicode(None, allow_none=True).tag(sync=True)
-    #: The panel drawn faintly in every other (``Trellis.compare``, or the reader), or None.
-    compare_panel = traitlets.Unicode(None, allow_none=True).tag(sync=True)
+    #: What is drawn faintly in the panels (``Trellis.compare``, or the reader): a panel's
+    #: name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None.
+    compare_panel = traitlets.Any(None, allow_none=True).tag(sync=True)
     #: The selection's brush (``Trellis.select``, or one drawn in the browser), or None.
     selection = traitlets.Dict(None, allow_none=True).tag(sync=True)
     #: The page, sort and filters of a paged wrap (``Trellis.show_page``, ``sort_panels``,

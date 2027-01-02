@@ -13,7 +13,7 @@ import polars as pl
 import pytest
 
 from anytrellis import Trellis
-from anytrellis.compared import OUTLINE, outline
+from anytrellis.compared import OUTLINE, Reference, outline, reference_name, references
 from anytrellis.figure import THEMES, figure_svg
 
 
@@ -143,12 +143,137 @@ def test_an_empty_reference() -> None:
     assert "Compared with A" in t.description
 
 
-def test_the_browser_outlines_the_same(tmp_path: Path) -> None:
-    """compared.ts and compared.py on the same bars, stacked, apart and sideways."""
+def zones(**kwargs: Any) -> Trellis:
+    """Years by sites, without 1932 at C."""
+    data = pl.concat([sites().with_columns(year=pl.lit(y)) for y in ("1931", "1932")])
+    data = data.filter(~((pl.col("year") == "1932") & (pl.col("site") == "C")))
+    return Trellis(data, row="year", col="site", **kwargs).line(x="x", y="v")
+
+
+def refs(t: Trellis) -> list[int] | None:
+    return references(t._grid, t.compared)
+
+
+def test_a_row_or_a_column_of_a_grid() -> None:
+    t = zones().compare(row="1931")  # A, B, C of 1931, then of 1932
+    assert t.compared == {"row": "1931"}
+    assert refs(t) == [0, 1, 2, 0, 1, 2]
+    assert t.description.endswith("Compared with 1931 in each column, in grey.")
+    assert figure_svg(t).count('stroke="#b8bec6"') == 3
+    t.compare(col="C")
+    assert refs(t) == [2, 2, 2, 5, 5, 5]
+    assert t.description.endswith(
+        "Compared with C in each row, in grey; nothing to compare with in 2 panels.")  # fmt: skip
+    assert figure_svg(t).count('stroke="#b8bec6"') == 2
+    t.compare(row=1931, col="B")
+    assert refs(t) == [1] * 6
+    assert "Compared with 1931 · B, in grey." in t.description
+    assert t.compare().compared is None
+
+
+def test_a_cell_without_a_panel() -> None:
+    t = zones(empty="blank").compare(row="1932")
+    assert refs(t) == [3, 4, -1, 3, 4]
+    assert "nothing to compare with in 1 panel." in t.description
+    assert figure_svg(t).count('stroke="#b8bec6"') == 2
+
+
+def test_bars_of_a_row_are_outlined_where_they_are_compared() -> None:
+    data = pl.concat([sites().with_columns(year=pl.lit(y)) for y in ("1931", "1932")])
+    t = Trellis(data, row="year", col="site").hist(x="v").compare(row="1931")
+    assert outlines(t) == 3
+
+
+def test_each_page_is_compared_with_itself() -> None:
+    data = pl.concat([sites().with_columns(year=pl.lit(y)) for y in ("1931", "1932")])
+    t = Trellis(data, row="kind", col="site", page="year").line(x="x", y="v")
+    t.compare(row="u", col="B")
+    assert refs(t) == [1] * 6 + [7] * 6
+
+
+def test_a_grid_of_rows_only_and_of_several_facets() -> None:
+    t = Trellis(sites(), row="site").line(x="x", y="v").compare(row="B")
+    assert refs(t) == [1, 1, 1]
+    assert t.description.endswith("Compared with B, in grey.")
+    with pytest.raises(ValueError, match=r"compare\(col=\): this plot has row=$"):
+        t.compare(col="A")
+    nested = Trellis(sites(), row=["site", "kind"]).line(x="x", y="v").compare(row=("B", "v"))
+    assert nested.compared == {"row": "B · v"}
+    assert refs(nested) == [3] * 6
+
+
+def test_margins_can_be_compared_with() -> None:
+    t = zones(margins=True)
+    t.compare(row=t._grid_levels()["row"][-1])
+    assert refs(t) == [8, 9, 10, 11] * 3
+
+
+def test_what_a_grid_and_a_wrap_take() -> None:
+    with pytest.raises(ValueError, match=r"a row or a column: row='1931' or col='A'"):
+        zones().compare("1931 · A")
+    with pytest.raises(ValueError, match="no row '1930'; the rows are '1931', '1932'"):
+        zones().compare(row="1930")
+    with pytest.raises(ValueError, match=r"compare\(row=\): this plot is not a grid: give a panel"):
+        plot().line(x="x", y="v").compare(row="A")
+    with pytest.raises(ValueError, match="give a panel's name"):
+        zones().compare("A", row="1931")
+
+
+def test_the_code_a_view_and_the_browser_keep_it() -> None:
+    t = zones().compare(row="1931")
+    assert '.compare(row="1931")' in t.code()
+    t.save_view("first").compare().show_view("first")
+    assert t.compared == {"row": "1931"}
+    assert '"compare": {"row": "1931"}' in t._embed_html()
+    t.widget.compare_panel = {"col": "B"}  # chosen in the browser
+    assert t.compared == {"col": "B"}
+    t.compared["col"] = "A"  # a copy
+    assert t.compared == {"col": "B"}
+    t.widget.compare_panel = {"row": "1999"}  # not in this plot: none, and no error
+    assert "Compared" not in t.description
+
+
+def run(tmp_path: Path, code: str, given: Any) -> Any:
+    """What ``code`` makes of ``given`` with compared.ts, in Node."""
     js = Path(__file__).parents[1] / "js"
     npx, node = shutil.which("npx"), shutil.which("node")
     if npx is None or node is None or not (js / "node_modules" / "esbuild").exists():
         pytest.skip("needs js/node_modules")
+    subprocess.run(
+        [npx, "esbuild", "src/core/compared.ts", "--bundle", "--format=esm",
+         f"--outfile={tmp_path / 'compared.mjs'}"],
+        cwd=js, check=True, capture_output=True)  # fmt: skip
+    script = tmp_path / "run.mjs"
+    script.write_text(
+        'import { outline, referenceName, references } from "./compared.mjs";\n'
+        f"const given = {json.dumps(given)};\nconsole.log(JSON.stringify({code}));",
+        encoding="utf-8",
+    )
+    done = subprocess.run([node, str(script)], check=True, capture_output=True, encoding="utf-8")
+    return json.loads(done.stdout)
+
+
+def test_the_browser_compares_with_the_same_panels(tmp_path: Path) -> None:
+    plots = [zones(), zones(empty="blank"), zones(margins=True), plot().line(x="x", y="v"),
+             Trellis(sites(), row="kind", col="site", page="x").line(x="x", y="v"),
+             Trellis(sites(), row="site").line(x="x", y="v")]  # fmt: skip
+    asked: list[Reference] = ["A", "1931 · A", {"row": "1932"}, {"col": "C"}, {"row": "B"},
+                              {"row": "1931", "col": "B"}, {"row": "v", "col": "B"},
+                              {"row": "none"}]  # fmt: skip
+    given, want = [], []
+    for t in plots:
+        spec = t._scene()[0]
+        keep = {"grid": spec["grid"], "panels": spec["panels"], "pages": spec.get("pages")}
+        for ref in asked:
+            given.append([keep, ref])
+            want.append([references(t._grid, ref), reference_name(t._grid, ref)])
+    code = "given.map(([s, r]) => [references(s, r), referenceName(s, r)])"
+    assert run(tmp_path, code, given) == want
+    assert sum(w[0] is not None for w in want) >= 9
+
+
+def test_the_browser_outlines_the_same(tmp_path: Path) -> None:
+    """compared.ts and compared.py on the same bars, stacked, apart and sideways."""
     rng = np.random.default_rng(3)
     cases: list[tuple[str, np.ndarray, bool]] = []
     for how in ("steps", "bars", "top"):
@@ -158,19 +283,9 @@ def test_the_browser_outlines_the_same(tmp_path: Path) -> None:
             base = np.where(np.arange(12) % 2, np.r_[0, h[:-1]], 0.0)
             bars = np.stack([x, base, x + 0.1, base + h], axis=1)
             cases.append((how, bars[:, [1, 0, 3, 2]] if along_y else bars, along_y))
-    script = tmp_path / "run.mjs"
-    subprocess.run(
-        [npx, "esbuild", "src/core/compared.ts", "--bundle", "--format=esm",
-         f"--outfile={tmp_path / 'compared.mjs'}"],
-        cwd=js, check=True, capture_output=True)  # fmt: skip
-    script.write_text(
-        'import { outline } from "./compared.mjs";\n'
-        f"const cases = {json.dumps([[h, b.ravel().tolist(), a] for h, b, a in cases])};\n"
-        "console.log(JSON.stringify(cases.map(([h, c, a]) =>"
-        " outline(h, c, 0, c.length / 4, a))));"
-    )
-    done = subprocess.run([node, str(script)], check=True, capture_output=True, text=True)
-    for (how, bars, along_y), got in zip(cases, json.loads(done.stdout), strict=True):
+    given = [[h, b.ravel().tolist(), a] for h, b, a in cases]
+    made = run(tmp_path, "given.map(([h, c, a]) => outline(h, c, 0, c.length / 4, a))", given)
+    for (how, bars, along_y), got in zip(cases, made, strict=True):
         want = outline(how, bars, along_y)[0]
         lines = np.array(got["lines"]).reshape(-1, 4)
         key = lambda a: sorted(map(tuple, np.round(a, 9).tolist()))  # noqa: E731

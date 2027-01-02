@@ -43,7 +43,7 @@ const state = async () => {
       ringRect: v.front_.ring,
       page: v.pagePanels(),
       pinned: v.paging.pinned ?? [],
-      compare: v.compareName,
+      compare: v.compareRef,
       focused: v.focused,
       notice: v.notice.hidden ? "" : v.notice.textContent,
       chips: [...v.chips.querySelectorAll(".atr-chip")].map((c) => c.dataset.chip),
@@ -173,6 +173,45 @@ c = await compared("compare-free.html");
 check(c.chip === "Compared with Adelie, in grey; not all of it fits the axes of 1 panel", `own axes: what doesn't fit is said (${c.chip})`);
 c = await compared("exclude-hist.html");
 check(c.outlines === 3 && c.last && c.chip === "", `facet="exclude": the others' bars outlined in every panel (${c.outlines})`);
+
+// a grid: the button asks whether with the panel's row, its column or itself
+await open("compare-grid.html");
+const pointed = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const b = v.lay.panels[4]; // the second row, the middle column
+  const r = v.stage.getBoundingClientRect();
+  return { x: r.left + b.rect.x + b.rect.w / 2, y: r.top + b.rect.y + b.rect.h / 2, index: b.index };
+});
+const menu = () => page.evaluate(async () => {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); // as drawn
+  const m = document.querySelector(".atr-compare-menu");
+  const v = window.anytrellisViews[0];
+  const [a, b] = [m.getBoundingClientRect(), v.root.getBoundingClientRect()];
+  return { open: !m.hidden, items: [...m.querySelectorAll("button > span:first-child")].map((s) => s.textContent), inside: a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right, chip: v.chips.querySelector("[data-chip=compare] span")?.textContent ?? "", refs: v.compared(), focus: m.contains(document.activeElement) };
+});
+await page.mouse.move(pointed.x, pointed.y);
+await page.click(".atr-panel-tools button:last-child");
+let m = await menu();
+check(m.open && m.inside && m.items.join("|") === "This row: male|This column: Chinstrap|This panel: male · Chinstrap", `a grid's button asks with what (${m.items.join("|")})`);
+await page.screenshot({ path: join(out, `panels-${tag}-compare-menu.png`) });
+await page.click(".atr-compare-menu button:first-child");
+m = await menu();
+check(!m.open && m.chip.startsWith("Compared with male in each column, in grey"), `its row (${m.chip})`);
+check(m.refs.slice(0, 6).join() === "3,4,5,3,4,5", `each panel with the one in its column (${m.refs})`);
+await page.mouse.move(pointed.x, pointed.y);
+await page.keyboard.press("c");
+m = await menu();
+check(!m.open && m.refs === null, "c on a panel compared with: none");
+await page.keyboard.press("c");
+m = await menu();
+check(m.open && m.focus, "c opens the menu, its first choice focused");
+await page.keyboard.press("Escape");
+check(!(await menu()).open, "Esc closes it");
+await page.keyboard.press("c");
+await page.keyboard.press("Tab");
+await page.keyboard.press("Enter");
+m = await menu();
+check(m.chip.startsWith("Compared with Chinstrap in each row"), `its column, by the keys (${m.chip})`);
 
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join("; ")}` : ""}`);
 await browser.close();
