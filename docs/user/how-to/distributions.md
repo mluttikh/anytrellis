@@ -32,7 +32,7 @@ category column as `x` counts its categories.
 ### Against the rest
 
 A histogram with `facet="exclude"` counts the other panels' rows, in grey behind each
-panel:
+panel, with an outline over its bars:
 
 ```python exec="on" source="above" session="dist" html="true"
 plot = (

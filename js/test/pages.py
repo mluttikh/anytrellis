@@ -115,6 +115,26 @@ def main(out: Path) -> None:
     days = pl.datetime_range(pl.datetime(2026, 1, 1), pl.datetime(2026, 12, 31), "1d", eager=True)
     Trellis({"t": days, "y": [i % 30 for i in range(365)]}, title="Periods", wrap="t", cols=4,
             height=420).line(x="t", y="y").save_html(out / "time-facets.html")  # fmt: skip
+    # comparing with a panel whose marks the others' cover (panels.mjs): a histogram outlined,
+    # sideways bars, a heat map (nothing to draw), and points on own axes (not all fit)
+    penguins = load("penguins")
+    plot = Trellis(penguins, wrap="species", cols=3, height=240)
+    plot.hist(x="flipper_length_mm", binwidth=2).compare("Adelie")
+    plot.save_html(out / "compare-hist.html")
+    plot = Trellis(penguins, wrap="species", cols=3, height=240)
+    plot.bars(y="island", stat="count").compare("Adelie").save_html(out / "compare-bars.html")
+    plot = Trellis(penguins, wrap="species", cols=3, height=240)
+    plot.points(x="flipper_length_mm", y="body_mass_g").axis("y", share=False)
+    plot.compare("Adelie").save_html(out / "compare-free.html")
+    cells = pl.DataFrame({"x": [i % 9 for i in range(108)], "y": [i // 9 % 4 for i in range(108)],
+                          "site": ["ABC"[i // 36] for i in range(108)],
+                          "v": [float(i % 17) for i in range(108)]})  # fmt: skip
+    plot = Trellis(cells, wrap="site", cols=3, height=240).rect(x="x", y="y", color="v")
+    plot.compare("A").save_html(out / "compare-tiles.html")
+    plot = Trellis(penguins, wrap="species", cols=3, height=240)
+    plot.hist(x="flipper_length_mm", binwidth=2, facet="exclude", name="others")
+    plot.hist(x="flipper_length_mm", binwidth=2, color="species")
+    plot.save_html(out / "exclude-hist.html")
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160

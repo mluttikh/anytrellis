@@ -167,6 +167,10 @@ export interface MarkLayerSpec {
   tooltip: boolean;
   /** Context (the other panels' data): not hovered, not selected. */
   context: boolean;
+  /** How another panel's marks of this layer show among a panel's own (compared.py): an
+   * outline per bar, one around bars that touch, an area's upper edge, or nothing (tiles
+   * cover them). Absent: in grey under them. */
+  compared?: "bars" | "steps" | "top" | "covered" | null;
   /** A line drawn as steps ("pre", "post", "mid"): hovering it finds its levels, each
    * starting at its point, not its risers. */
   step?: string | null;

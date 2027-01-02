@@ -66,6 +66,7 @@ from anytrellis.code import (
     written,
 )
 from anytrellis.codec import Buffers, packed, refs_of, slim
+from anytrellis.compared import how_compared
 from anytrellis.data import (
     MEASURE,
     MISSING_LABEL,
@@ -3088,8 +3089,12 @@ class Trellis:
     @property
     def description(self) -> str:
         """The plot's description for screen readers: ``alt=``, else one made from what it
-        shows (its marks, panels, colours, rows and ranges)."""
-        return self._scene()[0]["description"]
+        shows (its marks, panels, colours, rows and ranges), and the panel compared with."""
+        from anytrellis.figure import compared_with
+
+        said = self._scene()[0]["description"]
+        note = compared_with(self)
+        return said if note is None else f"{said} {note}."
 
     def _describe(self, grid: Grid, pages: dict[str, Any] | None, spec: dict[str, Any],
                   spans: dict[str, tuple[float, float] | None],
@@ -7258,6 +7263,7 @@ def _layer_spec(
         "opacity": layer.opacity,
         "tooltip": bool(layer.tooltip),
         "context": layer.facet == "exclude",
+        "compared": how_compared(layer, geom.rgba is not None),
         "step": layer.step if layer.mark == "line" else None,
         "marker": _marker_spec(layer, geom, buffers),
         "dash": _dash_spec(layer, geom, buffers),

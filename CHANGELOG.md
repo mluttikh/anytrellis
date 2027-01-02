@@ -49,6 +49,9 @@ All notable changes to anytrellis. The format follows
   each, as do whole numbers with about as many rows each (lots, runs, years). A value with
   more rows than a range would have, such as 0 rain, gets a panel of its own.
   `as_category("weight")` gives every value its panel.
+- **A plot with `compare()` names the panel compared with** under saved images and in its
+  description; only the browser's header did. They and the header also say when the panel's
+  marks don't all fit other panels' own axes.
 - **Missing categories are grey**, and last in the legend. They took the palette's next colour
   and looked like one more category. `palette={None: "red"}` gives them another. Beside them
   the built-in palettes use their own greys last, so some categories may change colour.
@@ -64,6 +67,10 @@ All notable changes to anytrellis. The format follows
   in alphabetical order.
 - **Plots of a table without rows failed** for `ecdf()`, and for a category colour with
   `wrap=`.
+- **`compare()` and `facet="exclude"` with bars, histograms and areas**: the panel's own marks
+  hid the grey ones behind them. Those now have an outline on top.
+- **`compare()` on a heat map** drew nothing and said "in grey". It now says that the tiles
+  would cover it; so do hexagons, filled contours and horizon charts.
 - **Points in a band, on bars or on a heat map couldn't be hovered or clicked**: the filled
   mark answered for them, as in every plot of points with `smooth()`. A point or a line the
   pointer is on now comes first, unless a solid mark covers it; the arrow keys reach each
