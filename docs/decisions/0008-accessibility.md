@@ -18,7 +18,8 @@ testable criteria.
 ## Decision
 
 - **A description made in Python** from what it knows: marks and what they plot, panels,
-  colour, shape, dash and size columns, rows, and the axes' ranges. The plot's root is
+  colour, shape, dash and size columns, rows, and the axes' ranges, and
+  whether each panel, row, column or page has its own. The plot's root is
   `role="figure"` labelled with it; saved SVGs carry it as `<title>`/`<desc>`.
   `alt=` replaces it. With `load="pages"`, rows are counted in the database.
 - **A second encoding is one switch away**: `redundant=True` (or `set_theme(redundant=True)`)

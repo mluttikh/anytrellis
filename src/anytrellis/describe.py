@@ -82,6 +82,13 @@ class Axis:
     lo: float | None
     hi: float | None
     format: Callable[[float], str] | None = None
+    own: str = ""
+    """What has a range of its own on it (``OWN``), when the panels don't share one."""
+
+
+OWN: dict[str, str] = {"none": "panel", "sliced": "panel", "row": "row", "col": "column",
+                          "page": "page"}  # fmt: skip
+"""What has its own range, by how an axis is shared (``scales.Share``)."""
 
 
 def describe(
@@ -202,6 +209,8 @@ def _range(axis: Axis, column: str | None, label: Callable[[str], str]) -> str:
         return ""
     show = axis.format or (_date if axis.kind == "time" else _number)
     span = f"from {show(lo)} to {show(hi)}"
+    if axis.own:
+        span += f" (each {axis.own} has its own range)"
     return f"{name} {span}" if name else f"dates {span}"
 
 
