@@ -60,7 +60,8 @@ x is still shared: zoom in on x in one panel and all of them follow.
 Free scales stretch each panel's data over the whole panel, so a small change looks as
 big as a large one. `axis("y", share="sliced")` gives each panel its own range, about its
 own data, but makes every range as wide as the widest: a change of 10 years is as tall in
-every panel, whatever its level. This is lattice's `relation="sliced"`.
+every panel, whatever its level. This is lattice's `relation="sliced"`. Panels that are stretches of the time
+along an axis ([Times as facets](layout.md#times-as-facets)) have it by default.
 
 ```python exec="on" source="above" session="scales" html="true"
 life = gapminder.group_by("region", "year").agg(pl.col("life_expect").median())

@@ -54,9 +54,9 @@ def test_auto_puts_one_setting_back_and_reset_all() -> None:
 
 def test_repeat_starts_with_a_y_per_row_and_resets_to_it() -> None:
     t = Trellis(DF.with_columns(t=pl.col("x")), repeat=["x", "y"]).line(x="t", y="value")
-    assert t._share["y"] == "row"
+    assert t._shared_as("y") == "row"
     t.axis("y", share=True).axis("y", reset=True)
-    assert t._share["y"] == "row"
+    assert t._shared_as("y") == "row"
     assert ".axis(" not in t.code()
 
 

@@ -21,6 +21,7 @@ AxisKind = Literal["number", "time", "band", "log", "sqrt", "symlog"]
 """``log``, ``sqrt``, ``symlog``: numbers in a transformed scale's units (``transforms``);
 padded and zoomed like numbers."""
 Share = Literal["all", "row", "col", "page", "none", "sliced"]
+"""How the panels share an axis."""
 
 
 class Range(NamedTuple):

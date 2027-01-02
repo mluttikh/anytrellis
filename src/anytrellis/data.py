@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 if TYPE_CHECKING:
+    from anytrellis.periods import Periods
     from anytrellis.ranges import Ranges
 
 Kind = Literal["number", "time", "category"]
@@ -97,7 +98,7 @@ class Table:
         self._categories: frozenset[str] = frozenset()
         """Number columns read as categories (``Trellis.as_category``)."""
         self._memo: dict[Any, Any] = {}
-        self._cuts: dict[str, Ranges] = {}
+        self._cuts: dict[str, Ranges | Periods] = {}
         """Number columns split into ranges, by the name of the column of ranges (``cut``)."""
         import narwhals as nw
 
@@ -145,8 +146,8 @@ class Table:
     def __contains__(self, name: object) -> bool:
         return name in self.names or name in self._cuts
 
-    def cut(self, ranges: Sequence[Ranges]) -> None:
-        """Have a column of the ranges of each of these number columns that the table has
+    def cut(self, ranges: Sequence[Ranges | Periods]) -> None:
+        """Have a column of the ranges (or periods) of each of these columns that the table has
         (and of no others). A lazy table's query computes them too. They are not among its
         ``names``, nor in the rows it gives back (``take``, ``given``)."""
         cuts = {r.name: r for r in ranges if r.source in self.names}

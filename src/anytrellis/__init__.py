@@ -7,6 +7,7 @@ from anytrellis.bundle import save_bundle
 from anytrellis.compose import Concat, concat
 from anytrellis.linking import Link, link
 from anytrellis.pairs import Pairs, pairs
+from anytrellis.periods import period
 from anytrellis.plot import Trellis
 from anytrellis.ranges import cut
 from anytrellis.shortcuts import area, bars, box, density, ecdf, hexbin, hist, line, points, violin
@@ -31,6 +32,7 @@ __all__ = [
     "line",
     "link",
     "pairs",
+    "period",
     "points",
     "save_bundle",
     "set_theme",

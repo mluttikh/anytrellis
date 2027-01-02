@@ -279,6 +279,21 @@ const hoverAt = async (page, [x, y]) => {
   await page.close();
 }
 
+{
+  // a time facet split into months: said on a chip, and each has as long a stretch of x
+  const { page, errors } = await open("time-facets.html");
+  await page.click(".atr-chip[data-chip='ranges'] button");
+  const s = await page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    return { chip: document.querySelector(".atr-chip[data-chip='ranges'] span").textContent, notice: v.notice.textContent, share: v.spec.x.share, spans: v.spec.panels.map((p) => p.x[1] - p.x[0]), starts: new Set(v.spec.panels.map((p) => p.x[0])).size };
+  });
+  check(s.chip === "t by month" && s.spans.length === 12, `a chip says by which period (${s.chip})`);
+  check(s.notice.includes("period('t', 'day')"), `and how to choose (${s.notice})`);
+  check(s.share === "sliced" && s.starts === 12 && Math.max(...s.spans) - Math.min(...s.spans) < 1, `each month has its own stretch of x, all as long (${s.share}, ${s.starts})`);
+  check(errors.length === 0, `no page errors ${errors.join(" | ")}`);
+  await page.close();
+}
+
 // points over and under filled marks: each is found with the pointer beside its centre, by
 // hovering and by clicking, unless a solid mark covers it
 for (const [name, seen] of [["band-over", true], ["band-under", true], ["tiles-under", true], ["tiles-over", false], ["bars-under", true]]) {

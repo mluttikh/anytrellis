@@ -193,6 +193,48 @@ at most 0.6 times that). It can be wrong: lots of very different sizes look like
 ages from a balanced survey look like names. In a report that runs on new data, say what you want
 with `cut()` or `as_category()`.
 
+## Times as facets
+
+A time column with more than 12 different times is split into periods, a panel each. The plot
+takes the shortest step that gives about 12 panels or fewer, so a year gets its months, and a
+note in the header says which:
+
+```python exec="on" source="above" session="layout" html="true"
+import polars as pl
+
+weather = load("seattle_weather")
+plot = Trellis(weather.filter(pl.col("date").dt.year() == 2012), wrap="date", cols=4,
+               panel_height=110)
+plot.line(x="date", y="temp_max")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+With the same times along an axis, as here, each panel has its own stretch of that axis, all as
+long and from the start of the period. The first of every month is then in the same place, and
+the lines fill their panels. `axis("x", share=True)` gives every panel the whole year instead.
+
+`period()` says which step. There are two kinds: a stretch of time, and a part that repeats.
+
+```python
+from anytrellis import period
+
+Trellis(weather, wrap=period("date", "quarter"))      # Q1 2012, Q2 2012, ...
+Trellis(weather, wrap=period("date", "2 years"))      # 2012 to 2013, 2014 to 2015
+Trellis(weather, wrap=period("date", "day of week"))  # Mon, Tue, ...: each of all weeks
+Trellis(weather, row=period("date", "year"), col=period("date", "month of year"))
+```
+
+| A stretch | A part that repeats |
+| --- | --- |
+| `"second"`, `"minute"`, `"hour"` | `"hour of day"` |
+| `"day"`, `"week"` (from Monday, named by that day) | `"day of week"`, `"day of month"` |
+| `"month"`, `"quarter"`, `"year"` | `"month of year"`, `"quarter of year"` |
+
+Several make a longer stretch: `"15 minutes"`, `"6 hours"`, `"10 years"`. Times are taken in the
+column's own time zone. A period without rows has no panel, and a note in the header names it;
+`empty="levels"` draws an empty panel for it.
+
 ## A grid with cells that can't have data
 
 A grid has a cell for every combination of its rows and columns. Some combinations can't

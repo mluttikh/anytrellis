@@ -38,5 +38,5 @@ word.
 - The choice depends on the data, so a filter can change it. `cut()` or `as_category()` fixes it.
 - Overlapping ranges (lattice's shingles) aren't there: a row would be in two panels.
 - Frequent values, `width=` and short labels: see 0061.
-- Times keep a panel per value; splitting them by week or month is a feature of its own.
+- Times are split into periods: see [0062](0062-time-facets.md).
 - A database answers up to two more queries for each number facet, once a plot.

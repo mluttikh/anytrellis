@@ -31,9 +31,19 @@ All notable changes to anytrellis. The format follows
   of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers, and
   `wrap=cut("weight", width=500)` at every multiple of 500. For `row=`,
   `col=` and `page=` too, and computed in the database where the data is in one.
+- **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
+  for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
+  January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,
+  the day of the week or month, and the quarter of the year. Two of one column make a grid of
+  years by months. In the column's own time zone, and computed in the database where the data is
+  in one.
 
 ### Changed
 
+- **Many different times as a facet are split into periods**, by the shortest step that gives
+  about 12 panels or fewer, and a chip in the header says which; they had a panel per time. With
+  those times along an axis too, each panel has its own stretch of it, all as long;
+  `axis("x", share=True)` shares it.
 - **A quantity as a facet is split into four ranges**, and a chip in the header says so; it had
   a panel per value, one for nearly every row. Columns of up to 12 values keep a panel for
   each, as do whole numbers with about as many rows each (lots, runs, years). A value with

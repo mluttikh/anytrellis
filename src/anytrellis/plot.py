@@ -148,6 +148,7 @@ from anytrellis.pages import (
     trends,
 )
 from anytrellis.pages import order as panel_order
+from anytrellis.periods import Period, Periods, find_periods, periods_note
 from anytrellis.query import (
     always,
     among_labels,
@@ -163,7 +164,7 @@ from anytrellis.query import (
     within,
 )
 from anytrellis.ranges import Cut, Ranges, find_ranges, ranges_note
-from anytrellis.scales import AxisKind, Extent, Range, Share, domains, group_ids, share_mode
+from anytrellis.scales import PAD, AxisKind, Extent, Range, Share, domains, group_ids, share_mode
 from anytrellis.selection import (
     Brush,
     ends_before,
@@ -237,9 +238,11 @@ class Trellis:
             DuckDB relation, an Ibis table) is read in one query, with only the columns
             the plot uses, and computes the panels' summaries itself.
         row: Facet column(s) whose levels are the grid's rows. A number column that holds
-            amounts (more than 12 different values, and not whole numbers many rows share) is
-            split into four ranges; ``cut("weight", 6)`` says which ranges, and
-            ``as_category`` gives each value a panel. So for ``col``, ``wrap`` and ``page``.
+            amounts (more than 12 different values, and not whole numbers with about as many
+            rows each) is split into four ranges; ``cut("weight", 6)`` says which ranges, and
+            ``as_category`` gives each value a panel. A time column with more than 12
+            different times is split into periods, such as months;
+            ``period("time", "week")`` says which. So for ``col``, ``wrap`` and ``page``.
         col: Facet column(s) whose levels are the grid's columns.
         wrap: Facet column(s) whose levels are panels wrapped into ``cols`` columns (not
             with ``row`` or ``col``).
@@ -396,15 +399,15 @@ class Trellis:
         self,
         data: Any = None,
         *,
-        row: str | Cut | Sequence[str | Cut] | None = None,
-        col: str | Cut | Sequence[str | Cut] | None = None,
-        wrap: str | Cut | Sequence[str | Cut] | None = None,
+        row: str | Cut | Period | Sequence[str | Cut | Period] | None = None,
+        col: str | Cut | Period | Sequence[str | Cut | Period] | None = None,
+        wrap: str | Cut | Period | Sequence[str | Cut | Period] | None = None,
         repeat: Sequence[str] | None = None,
         cols: int | None = None,
         layout: Any = None,
         direction: str = "h",
         rows: int | str | None = None,
-        page: str | Cut | Sequence[str | Cut] | None = None,
+        page: str | Cut | Period | Sequence[str | Cut | Period] | None = None,
         height: int | None = None,
         panel_height: int | None = None,
         space: str = "fixed",
@@ -463,14 +466,16 @@ class Trellis:
         self._queried: dict[int, tuple[Any, list[Part]]] = {}
         """``load="pages"``: each summary layer's parts, every panel's (by the panels and
         log axes they were made for)."""
-        self._cuts: dict[str, Cut] = {}
-        """Number facet columns split as ``cut()`` says."""
-        self._ranges: dict[str, Ranges] = {}
-        """Those split into ranges, as last built: by ``cut()``, or by the plot itself."""
-        self._found_ranges: dict[Any, Ranges | int] = {}
-        # number facets with a panel per value: how many
+        self._cuts: dict[str, Cut | Period] = {}
+        """Facet columns split as ``cut()`` and ``period()`` say."""
+        self._ranges: dict[str, Ranges | Periods] = {}
+        """Those split, as last built: as they say, or by the plot itself."""
+        self._found_ranges: dict[Any, Ranges | Periods | int] = {}
+        """Each facet column's ranges or periods, found once."""
         self._kept_values: dict[str, int] = {}
-        """Each number facet column's ranges, found once."""
+        """Number facet columns with a panel per value: how many."""
+        self._by_period: dict[str, Periods] = {}
+        """The axes whose times the panels are stretches of, as last built."""
         self._row = self._facet_names(row, "row")
         self._col = self._facet_names(col, "col")
         self._wrap = self._facet_names(wrap, "wrap")
@@ -510,7 +515,7 @@ class Trellis:
         """A view's zoom (``show_view``) the browser has not shown yet: sent when a view
         starts, and the zoom a saved page opens with."""
         self._stats: list[Stat] = []
-        self._share: dict[str, Share] = {"x": "all", "y": "row" if self._repeat else "all"}
+        self._share: dict[str, Share | Literal["auto"]] = {"x": "auto", "y": "auto"}
         self._scales: dict[str, str] = {"x": "linear", "y": "linear"}
         self._reverse: dict[str, bool] = {"x": False, "y": False}
         self._titles: dict[str, str | None] = {"x": None, "y": None}
@@ -2108,7 +2113,8 @@ class Trellis:
                 5 looks the same size in every panel). Panels that share it zoom together;
                 a panel draws its axis where the cell beside it doesn't share it, so with
                 ``False`` every panel is labelled. Default ``True`` (y with ``repeat=``:
-                ``"row"``).
+                ``"row"``; where each panel is a stretch of the axis's own times, such as a
+                month of them: ``"sliced"``, from the start of each).
             spacing: About how many px apart the ticks are, as panels grow and shrink and
                 you zoom: more for fewer ticks. Default 80 along x, 36 along y; at least 8
                 (closer gridlines mislead, Heer and Bostock 2010). Not on a category axis.
@@ -2203,7 +2209,7 @@ class Trellis:
             if format is not None:
                 self._set_format(name, format)
             if share is not None:
-                self._share[name] = self._default_share(name) if share == "auto" \
+                self._share[name] = "auto" if share == "auto" \
                     else share_mode(share)  # fmt: skip
             settings: tuple[tuple[dict[str, Any], Any, Callable[[str, Any], Any]], ...] = (
                 (self._spacing, spacing, check_spacing),
@@ -2257,14 +2263,36 @@ class Trellis:
             raise ValueError(f"axis({axis!r}, midpoint={value!r}): a log axis holds values above "
                              "0; ratios are centred on 1, midpoint=1")  # fmt: skip
 
-    def _default_share(self, axis: str) -> Share:
-        """How an axis is shared as a plot starts: by all panels (y with ``repeat``: by
-        row)."""
-        return "row" if axis == "y" and self._repeat else "all"
+    def _shared_as(self, axis: str) -> Share:
+        """How the panels share an axis: as ``axis(share=)`` says, else by all of them (y with
+        ``repeat``: by row). Where each panel is a stretch of the axis's own times, each has
+        its own, all as long: shared, they would each fill a strip."""
+        given = self._share[axis]
+        if given != "auto":
+            return given
+        if axis == "y" and self._repeat:
+            return "row"
+        if axis in self._by_period:  # (an "(all)" panel has every stretch: longer)
+            return "none" if any(self._margins) else "sliced"
+        return "all"
+
+    def _period_of(self, shown: Sequence[Layer], axis: str) -> Periods | None:
+        """The stretches of time the panels are, when every layer has those times on an axis
+        (of several, by year and by month, the shortest)."""
+        columns = {getattr(lr, axis) for lr in shown if lr.mark != "rule"}
+        found = [p for p in self._ranges.values()
+                 if isinstance(p, Periods) and not p.repeats and columns == {p.source}]  # fmt: skip
+        return min(found, key=lambda p: p.length, default=None)
+
+    def _may_slice(self, axis: str) -> bool:
+        """Whether the plot may share an axis otherwise than by all panels, by itself."""
+        facets = (*self._page, *self._row, *self._col, *self._wrap)
+        sources = {c.column if (c := self._cuts.get(n)) is not None else n for n in facets}
+        return any(getattr(lr, axis) in sources for lr in self._layers if lr.mark != "rule")
 
     def _axis_reset(self, axis: str) -> None:
         """An axis's settings as the plot starts (``axis(reset=True)``)."""
-        self._share[axis] = self._default_share(axis)
+        self._share[axis] = "auto"
         self._scales[axis], self._reverse[axis] = "linear", False
         self._limits.pop(axis, None)
         self._formats.pop(axis, None)
@@ -2323,8 +2351,10 @@ class Trellis:
             out["scale"] = _scale_given(self._scales[axis], self._reverse[axis])
         if axis in self._formats:
             out["format"] = self._formats[axis]
-        if self._share[axis] != self._default_share(axis):
-            out["share"] = _share_given(self._share[axis])
+        usual = "row" if axis == "y" and self._repeat else "all"
+        share = self._share[axis]
+        if share != "auto" and (share != usual or self._may_slice(axis)):
+            out["share"] = _share_given(share)
         for key, setting in (("spacing", self._spacing), ("every", self._every),
                              ("ticks", self._ticks), ("minor", self._minor),
                              ("labels", self._labels),
@@ -2564,7 +2594,7 @@ class Trellis:
         for axis, line, many in (("x", "col", grid.rows), ("y", "row", grid.cols)):
             if not out[axis]:
                 continue
-            if self._share[axis] not in (line, "none"):
+            if self._shared_as(axis) not in (line, "none"):
                 raise ValueError(f"space={self._space!r} sizes the panels by their {axis} "
                                  f"ranges: give axis({axis!r}, share={line!r}) "
                                  "or share=False")  # fmt: skip
@@ -2910,7 +2940,7 @@ class Trellis:
                     line = "col" if axis == "x" else "row"
                     share = [o for o in share if o[0] in (False, line)]
                 scales.append(choice(f"share_{axis}", f"Share {axis}",
-                                     _share_given(self._share[axis]), share,
+                                     _share_given(self._shared_as(axis)), share,
                                      lambda v: SHARE_NAMES.get(v, str(v))))  # fmt: skip
             if spec[axis]["kind"] not in ("band", "time"):  # numbers, on any scale
                 options: list[tuple[Any, str]] = [
@@ -3071,7 +3101,7 @@ class Trellis:
             span = spans[axis] if self._shares != axis else None
             fmt = axis_format(a["kind"], a["format"])
             several = len({p[f"{axis}g"] for p in spec["panels"]}) > 1  # (a figure may share it)
-            own = OWN.get(self._share[axis], "") if several else ""
+            own = OWN.get(self._shared_as(axis), "") if several else ""
             axes.append(Axis(a["title"], a["kind"], lv, *(span or (None, None)), fmt, own))
         per = pages["rows"] * pages["cols"] if pages and not pages.get("grid") else None
 
@@ -3079,7 +3109,10 @@ class Trellis:
             return "column" if self._repeat and name == MEASURE else self._label(name)
 
         def facet(name: str) -> str:
-            return f"range of {label(name)}" if name in self._ranges else label(name)
+            split = self._ranges.get(name)
+            if isinstance(split, Periods):
+                return f"{split.step} of {label(split.source)}"
+            return label(name) if split is None else f"range of {label(name)}"
 
         facets = "" if grid.kind == "single" or not grid.panels else facet_phrase(
             facet, self._wrap, self._row, self._col, self._page,
@@ -3092,20 +3125,25 @@ class Trellis:
         return describe(self._layers, self._label, facets, rows, axes[0], axes[1],
                         sentence(self._left_out, self._label, self._counted_as()))  # fmt: skip
 
-    def _facet_names(self, given: str | Cut | Sequence[str | Cut] | None,
+    def _facet_names(self, given: str | Cut | Period | Sequence[str | Cut | Period] | None,
                      arg: str) -> tuple[str, ...]:  # fmt: skip
-        """The facet columns' names, and how ``cut()`` splits those it does."""
+        """The facet columns' names, and how ``cut()`` and ``period()``
+        split those they do."""
         names = []
-        for one in (given,) if isinstance(given, str | Cut) else given or ():
-            name = one.column if isinstance(one, Cut) else one
-            names.append(name)
-            if not isinstance(one, Cut):
+        for one in (given,) if isinstance(given, str | Cut | Period) else given or ():
+            if isinstance(one, str):
+                names.append(one)
                 continue
-            if name in self._cuts:
-                raise ValueError(f"{arg}=cut({name!r}): the column is a facet already")
+            name = key = one.column
+            if isinstance(one, Period) and isinstance(self._cuts.get(name), Period):
+                key = f"{name} ({one.step or 'period'})"  # (by year and by month of year)
+            if key in self._cuts or one in self._cuts.values():
+                call = "period" if isinstance(one, Period) else "cut"
+                raise ValueError(f"{arg}={call}({name!r}): the column is a facet already")
             if self._data is not None and name in self._data:
-                _check_cut(self._data, name)
-            self._cuts[name] = one
+                _check_cut(self._data, one)
+            names.append(key)
+            self._cuts[key] = one
         return tuple(names)
 
     def _keyed(self, names: Sequence[str]) -> tuple[str, ...]:
@@ -3114,26 +3152,41 @@ class Trellis:
         return tuple(self._ranges[n].name if n in self._ranges else n for n in names)
 
     def _split(self) -> None:
-        """Split the number facet columns into ranges, where ``cut()`` or their values say
-        so, in every table that has them."""
+        """Split the number facet columns into ranges and the time ones into periods, where
+        ``cut()``, ``period()`` or their values say so, in every table that has them."""
         tables = [] if self._data is None else [self._data]
         tables += [self._tables[id(lr)] for lr in self._layers if id(lr) in self._tables]
         tables = list({id(t): t for t in tables}.values())
-        found: dict[str, Ranges] = {}
+        found: dict[str, Ranges | Periods] = {}
         kept: dict[str, int] = {}
         for name in dict.fromkeys((*self._page, *self._row, *self._col, *self._wrap)):
             cut = self._cuts.get(name)
-            table = next((t for t in tables if name in t.names), None)
-            if table is None or (cut is None and not self._may_split(table, name)):
+            source = name if cut is None else cut.column
+            having = [t for t in tables if source in t.names]
+            if not having or (cut is None and not self._may_split(having[0], name)):
                 continue
+            table = having[0]
             if cut is not None:
-                _check_cut(table, name)
-            key = (id(table), name)
+                _check_cut(table, cut)
+            timed = isinstance(cut, Period) or table.named_kind(source) == "time"
+            if timed:  # (a layer's own table may reach further in time)
+                having = [t for t in having if t.named_kind(source) == "time"]
+            if not having:
+                continue
+            key = (tuple(id(t) for t in having) if timed else id(table), name)
             if key not in self._found_ranges:
-                self._found_ranges[key] = find_ranges(table, name, cut, len(self._repeat) or 1)
+                if timed:
+                    step = cut if isinstance(cut, Period) else None
+                    self._found_ranges[key] = find_periods(having, source, step)
+                else:
+                    places = cut if isinstance(cut, Cut) else None
+                    self._found_ranges[key] = find_ranges(
+                        table, name, places, len(self._repeat) or 1
+                    )
             ranges = self._found_ranges[key]
             if isinstance(ranges, int):
-                kept[name] = ranges
+                if not timed:
+                    kept[name] = ranges
             else:
                 found[name] = ranges
         self._ranges, self._kept_values = found, kept
@@ -3141,8 +3194,8 @@ class Trellis:
             table.cut(list(found.values()))
 
     def _may_split(self, table: Table, name: str) -> bool:
-        """Whether the plot may split a facet column into ranges by itself: of numbers, and
-        not one whose values the plot is given something for, one by one."""
+        """Whether the plot may split a facet column by itself: of numbers or times, and not
+        one whose values the plot is given something for, one by one."""
         if name in self._categories or self._places is not None or self._given_stats is not None:
             return False
         order = self._orders.get(name)
@@ -3150,7 +3203,13 @@ class Trellis:
             return False
         if self.strip_label is not None and set(strip_columns(self.strip_label)) != {name}:
             return False  # (named by another column: one value a panel)
-        return table.named_kind(name) == "number"
+        return table.named_kind(name) in ("number", "time")
+
+    def _facet_title(self, names: Sequence[str]) -> str:
+        """A grid's rows' or columns' title: the columns given, and by which period."""
+        return " · ".join(
+            f"{r.source} ({r.step})" if isinstance(r := self._ranges.get(n), Periods) else n
+            for n in names)  # fmt: skip
 
     def _facet_orders(self) -> dict[str, Order]:
         """``order()``'s, those of a column split into ranges for the ranges."""
@@ -4914,9 +4973,11 @@ class Trellis:
 
     def _label(self, name: str) -> str:
         """A column's name as shown: its label (``labels=``), else the name."""
-        for source, ranges in self._ranges.items():
+        for key, ranges in self._ranges.items():
             if name == ranges.name:
-                name = source
+                name = key
+            if name == key != ranges.source and isinstance(ranges, Periods):
+                return f"{self.labels.get(ranges.source, ranges.source)} ({ranges.step})"
         return self.labels.get(name, name)
 
     def _palette(self) -> list[str]:
@@ -5153,8 +5214,8 @@ class Trellis:
     def _want_columns(self) -> None:
         """Tell each lazy table the columns the plot reads, so it reads them in one query."""
         named = [] if self.strip_label is None else strip_columns(self.strip_label)
-        shared: list[str | None] = [*self._page, *self._row, *self._col, *self._wrap,
-                                    *self._link, *named]  # fmt: skip
+        facets = (*self._page, *self._row, *self._col, *self._wrap)
+        shared: list[str | None] = [*facets, *self._keyed(facets), *self._link, *named]  # fmt: skip
         for name, order in self._orders.items():
             shared += [name, order.of]
         tables = [] if self._data is None else [self._data]
@@ -5203,7 +5264,8 @@ class Trellis:
                           direction=self._direction, places=self._places,
                           every=self._every_level)  # fmt: skip
         if self._ranges and grid.kind == "grid":  # (titled by the columns given)
-            grid.row_title, grid.col_title = " · ".join(self._row), " · ".join(self._col)
+            grid.row_title = self._facet_title(self._row)
+            grid.col_title = self._facet_title(self._col)
         if self._repeat:  # the rows' strips: the columns' labels
             grid.row_labels = [self._label(name) for name in grid.row_labels]
             grid.row_keys = [tuple(self._label(k) for k in keys) for keys in grid.row_keys]
@@ -5409,13 +5471,17 @@ class Trellis:
                                      for lr in shown)  # fmt: skip
         self._shares = ("x" if horizontal else "y") if filled else None
         for axis, kind in (("x", x_kind), ("y", y_kind)):
-            if self._share[axis] == "sliced" and kind == "band":
+            if self._shared_as(axis) == "sliced" and kind == "band":
                 raise ValueError(
                     f"axis({axis!r}, share='sliced'): {axis} has categories, which have no "
                     "width to share; use False to give each panel its own"
                 )
-        xg = group_ids(grid, self._share["x"])
-        yg = group_ids(grid, self._share["y"])
+        self._by_period = {} if grid.kind == "single" else {
+            axis: found for axis, kind in (("x", x_kind), ("y", y_kind))
+            if kind == "time" and (found := self._period_of(shown, axis)) is not None}  # fmt: skip
+        share = {axis: self._shared_as(axis) for axis in ("x", "y")}
+        xg = group_ids(grid, share["x"])
+        yg = group_ids(grid, share["y"])
         spans = {axis: _span(extents[axis], scales.get(axis)) for axis in ("x", "y")}
         horizons = bool(shown) and all(lr.stat == "horizon" for lr in shown)
         room = self._end_room(shown, table_of, colors, grid.cols) \
@@ -5442,6 +5508,8 @@ class Trellis:
             out = domains(extents[axis], groups, kind, band_size=len(levels or []),
                           zero_base=zero_x if axis == "x" else zero, sliced=sliced,
                           min_span=least.get(axis), midpoint=middle.get(axis))  # fmt: skip
+            if sliced and axis in self._by_period:
+                out = _period_domains(grid, self._by_period[axis], extents[axis], out)
             if axis == "y" and horizons:  # the bands' height, unpadded
                 top = float(np.nanmax(extents["y"].hi, initial=0.0)) or 1.0
                 out = [(0.0, top)] * len(out)
@@ -5451,8 +5519,8 @@ class Trellis:
             return _limited(out, self._limits.get(axis), kind, levels, axis, least.get(axis),
                             middle.get(axis))  # fmt: skip
 
-        xd = ranges("x", xg, self._share["x"] == "sliced")
-        yd = ranges("y", yg, self._share["y"] == "sliced")
+        xd = ranges("x", xg, share["x"] == "sliced")
+        yd = ranges("y", yg, share["y"] == "sliced")
         # its range over every panel, for a figure to share (compose.Shared); then the
         # figure's, given every panel, which share it as one group
         npan = len(grid.panels)
@@ -5550,9 +5618,13 @@ class Trellis:
             spec["empty"] = NO_ROWS
         elif grid.absent and self.left_out_note:
             spec["levels_absent"] = absent_levels(grid.absent, self._label)
-        split = ranges_note(self._ranges, self._kept_values, self._label)
-        if split is not None:
-            spec["ranges"] = split
+        numbers = {n: r for n, r in self._ranges.items() if isinstance(r, Ranges)}
+        times = {n: r for n, r in self._ranges.items() if isinstance(r, Periods)}
+        split = [s for s in (ranges_note(numbers, self._kept_values, self._label),
+                             periods_note(times, self._label)) if s is not None]  # fmt: skip
+        if split:
+            spec["ranges"] = {"short": ", ".join(s["short"] for s in split),
+                              "text": " ".join(s["text"] for s in split)}  # fmt: skip
         repeats = self._find_repeats(colors, grid)
         if repeats is not None:
             spec["colors_repeat"] = repeats
@@ -5711,7 +5783,7 @@ class Trellis:
     def _shared(self, axis: str) -> Share:
         """How the axis is shared among the panels: as ``axis(share=)`` says, or one range for
         all when a figure shares it."""
-        return "all" if axis in self._joined else self._share[axis]
+        return "all" if axis in self._joined else self._shared_as(axis)
 
     def _joined_spec(self, axis: str) -> dict[str, str]:
         """``joined``: the name of the range a figure gives the axis, by which its plots
@@ -6421,12 +6493,35 @@ def _panel_name(panel: dict[str, Any], index: int) -> str:
     return " · ".join(panel["keys"]) or panel["label"] or f"panel {index + 1}"
 
 
-def _check_cut(table: Table, name: str) -> None:
-    """Raise unless ``cut()``'s column holds numbers."""
+def _period_domains(grid: Grid, periods: Periods, extent: Extent,
+                    usual: list[tuple[float, float]]) -> list[tuple[float, float]]:  # fmt: skip
+    """Each panel's range of time when it is a stretch of it: the whole stretch, all as long
+    and from its start, so the same day of each month is in the same place. With room for what
+    reaches past it (a bar around the first day)."""
+    at = grid.columns.index(periods.name)
+    spans = [periods.span(p.keys[at]) for p in grid.panels]
+    low = high = periods.length * PAD
+    for i, span in enumerate(spans):
+        if span is not None and np.isfinite(extent.lo[i]):
+            low = max(low, span[0] - float(extent.lo[i]))
+            high = max(high, float(extent.hi[i]) - span[1])
+    return [(usual[i] if s is None else (s[0] - low, s[1] + high)) for i, s in enumerate(spans)]
+
+
+def _check_cut(table: Table, cut: Cut | Period) -> None:
+    """Raise unless ``cut()``'s column holds numbers, and ``period()``'s times."""
+    name = cut.column
     kind = table.named_kind(name)
+    if isinstance(cut, Period):
+        if kind != "time":
+            what = "numbers" if kind == "number" else "categories"
+            raise ValueError(f"period({name!r}): the column holds {what}; period() splits dates "
+                             "and times")  # fmt: skip
+        return
     if kind != "number" and not table.categorical(name):
         what = "times" if kind == "time" else "categories"
-        raise ValueError(f"cut({name!r}): the column holds {what}; cut() splits numbers")
+        instead = f". For times: period({name!r})" if kind == "time" else ""
+        raise ValueError(f"cut({name!r}): the column holds {what}; cut() splits numbers{instead}")
 
 
 def _names(value: str | Sequence[str] | None) -> tuple[str, ...]:
