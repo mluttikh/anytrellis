@@ -76,7 +76,7 @@ from anytrellis.data import (
     repeated,
     stacked,
 )
-from anytrellis.describe import Axis, describe, facet_phrase, valued
+from anytrellis.describe import OWN, Axis, describe, facet_phrase, valued
 from anytrellis.detail import (
     DENSE,
     START_WIDTH,
@@ -3058,7 +3058,9 @@ class Trellis:
             a = spec[axis]
             span = spans[axis] if self._shares != axis else None
             fmt = axis_format(a["kind"], a["format"])
-            axes.append(Axis(a["title"], a["kind"], lv, *(span or (None, None)), fmt))
+            several = len({p[f"{axis}g"] for p in spec["panels"]}) > 1  # (a figure may share it)
+            own = OWN.get(self._share[axis], "") if several else ""
+            axes.append(Axis(a["title"], a["kind"], lv, *(span or (None, None)), fmt, own))
         per = pages["rows"] * pages["cols"] if pages and not pages.get("grid") else None
 
         def label(name: str) -> str:  # (repeat='s rows: a column each)
