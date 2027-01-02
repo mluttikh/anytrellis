@@ -151,6 +151,39 @@ Trellis(penguins, wrap=["species", "island"], strips="joined")
 Either way, a panel's name in `panels()` and `open()` is its levels joined by ` · `
 (`"Adelie · Biscoe"`).
 
+## Numbers as facets
+
+A number column with a few values, such as 4, 6 and 8 cylinders, has a panel for each. So have
+whole numbers that many rows share: lots, runs, years. A quantity has nearly as many values as
+rows, so the plot splits it into four ranges of about as many rows each, and a note in the
+header says so:
+
+```python exec="on" source="above" session="layout" html="true"
+cars = load("cars")
+plot = Trellis(cars, wrap="weight", cols=4, panel_height=170)
+plot.points(x="horsepower", y="mpg", color="origin")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+`cut()` says which ranges: how many, or the numbers to split at.
+
+```python
+from anytrellis import cut
+
+Trellis(cars, wrap=cut("weight", 6))             # six, of about as many rows each
+Trellis(cars, wrap=cut("weight", [2500, 3500]))  # under 2500, 2500 to 3499, 3500 or more
+Trellis(cars, row=cut("weight", 3), col="origin")
+```
+
+Each range starts at its first number and stops before the next one's. Rows without a number
+have a panel `(missing)`. To get a panel for every value, read the numbers as categories:
+`.as_category("weight")`.
+
+The plot takes a column for a quantity when it has more than 12 different values, and they
+aren't whole numbers with 10 rows or more each on average. That can change as the data does, so
+in a report that runs on new data, say what you want with `cut()` or `as_category()`.
+
 ## A grid with cells that can't have data
 
 A grid has a cell for every combination of its rows and columns. Some combinations can't

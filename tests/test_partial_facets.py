@@ -192,6 +192,6 @@ def test_many_panels_of_one_level_stay_small() -> None:
     """One level's panels are listed once, not once for each of them."""
     n = 20_000
     t = Trellis({"m": ["a"] * n, "s": np.arange(n), "x": np.zeros(n), "y": np.zeros(n)},
-                wrap="s", page="m")  # fmt: skip
+                wrap="s", page="m").as_category("s")  # fmt: skip
     t.points(x="x", y="y").points({"m": ["a"], "x": [0], "y": [1]}, x="x", y="y")
     assert len(drawn(t)) == n

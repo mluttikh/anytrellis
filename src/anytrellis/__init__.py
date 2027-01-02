@@ -8,6 +8,7 @@ from anytrellis.compose import Concat, concat
 from anytrellis.linking import Link, link
 from anytrellis.pairs import Pairs, pairs
 from anytrellis.plot import Trellis
+from anytrellis.ranges import cut
 from anytrellis.shortcuts import area, bars, box, density, ecdf, hexbin, hist, line, points, violin
 from anytrellis.theme import Theme, get_theme, set_theme
 
@@ -21,6 +22,7 @@ __all__ = [
     "bars",
     "box",
     "concat",
+    "cut",
     "density",
     "ecdf",
     "get_theme",

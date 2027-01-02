@@ -107,6 +107,10 @@ def main(out: Path) -> None:
                           schema_overrides={"g": pl.Enum(["a", "b", "c"])})  # fmt: skip
     Trellis(absent, title="Levels", wrap="g", height=300).points(x="x", y="y").save_html(
         out / "levels.html")  # fmt: skip
+    # a number facet split into ranges (tooltip.mjs)
+    Trellis({"x": list(range(40)), "y": list(range(40)), "z": [i / 7 for i in range(40)]},
+            title="Ranges", wrap="z", height=300).points(x="x", y="y").save_html(
+        out / "ranges.html")  # fmt: skip
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160

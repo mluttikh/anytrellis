@@ -162,6 +162,7 @@ from anytrellis.query import (
     panel_trends,
     within,
 )
+from anytrellis.ranges import Cut, Ranges, find_ranges, ranges_note
 from anytrellis.scales import AxisKind, Extent, Range, Share, domains, group_ids, share_mode
 from anytrellis.selection import (
     Brush,
@@ -235,7 +236,10 @@ class Trellis:
             that matches. A lazy table (a Polars ``LazyFrame``, a
             DuckDB relation, an Ibis table) is read in one query, with only the columns
             the plot uses, and computes the panels' summaries itself.
-        row: Facet column(s) whose levels are the grid's rows.
+        row: Facet column(s) whose levels are the grid's rows. A number column that holds
+            amounts (more than 12 different values, and not whole numbers many rows share) is
+            split into four ranges; ``cut("weight", 6)`` says which ranges, and
+            ``as_category`` gives each value a panel. So for ``col``, ``wrap`` and ``page``.
         col: Facet column(s) whose levels are the grid's columns.
         wrap: Facet column(s) whose levels are panels wrapped into ``cols`` columns (not
             with ``row`` or ``col``).
@@ -392,15 +396,15 @@ class Trellis:
         self,
         data: Any = None,
         *,
-        row: str | Sequence[str] | None = None,
-        col: str | Sequence[str] | None = None,
-        wrap: str | Sequence[str] | None = None,
+        row: str | Cut | Sequence[str | Cut] | None = None,
+        col: str | Cut | Sequence[str | Cut] | None = None,
+        wrap: str | Cut | Sequence[str | Cut] | None = None,
         repeat: Sequence[str] | None = None,
         cols: int | None = None,
         layout: Any = None,
         direction: str = "h",
         rows: int | str | None = None,
-        page: str | Sequence[str] | None = None,
+        page: str | Cut | Sequence[str | Cut] | None = None,
         height: int | None = None,
         panel_height: int | None = None,
         space: str = "fixed",
@@ -459,12 +463,18 @@ class Trellis:
         self._queried: dict[int, tuple[Any, list[Part]]] = {}
         """``load="pages"``: each summary layer's parts, every panel's (by the panels and
         log axes they were made for)."""
-        self._row = _names(row)
-        self._col = _names(col)
-        self._wrap = _names(wrap)
+        self._cuts: dict[str, Cut] = {}
+        """Number facet columns split as ``cut()`` says."""
+        self._ranges: dict[str, Ranges] = {}
+        """Those split into ranges, as last built: by ``cut()``, or by the plot itself."""
+        self._found_ranges: dict[Any, Ranges | None] = {}
+        """Each number facet column's ranges, found once."""
+        self._row = self._facet_names(row, "row")
+        self._col = self._facet_names(col, "col")
+        self._wrap = self._facet_names(wrap, "wrap")
         if self._wrap and (self._row or self._col):
             raise ValueError("use wrap= alone, or row= and/or col= (a grid), not both")
-        self._page = _names(page)
+        self._page = self._facet_names(page, "page")
         both = set(self._page) & {*self._row, *self._col, *self._wrap}
         if both:
             raise ValueError(f"{sorted(both)}: a page column can't be a row, col or wrap one too")
@@ -3066,8 +3076,11 @@ class Trellis:
         def label(name: str) -> str:  # (repeat='s rows: a column each)
             return "column" if self._repeat and name == MEASURE else self._label(name)
 
+        def facet(name: str) -> str:
+            return f"range of {label(name)}" if name in self._ranges else label(name)
+
         facets = "" if grid.kind == "single" or not grid.panels else facet_phrase(
-            label, self._wrap, self._row, self._col, self._page,
+            facet, self._wrap, self._row, self._col, self._page,
             len(grid.panels), grid.rows, grid.cols, per)  # fmt: skip
         if grid.absent:
             facets += f", {absent_levels(grid.absent, self._label)['short']}"
@@ -3076,6 +3089,68 @@ class Trellis:
             rows //= len(self._repeat)
         return describe(self._layers, self._label, facets, rows, axes[0], axes[1],
                         sentence(self._left_out, self._label, self._counted_as()))  # fmt: skip
+
+    def _facet_names(self, given: str | Cut | Sequence[str | Cut] | None,
+                     arg: str) -> tuple[str, ...]:  # fmt: skip
+        """The facet columns' names, and how ``cut()`` splits those it does."""
+        names = []
+        for one in (given,) if isinstance(given, str | Cut) else given or ():
+            name = one.column if isinstance(one, Cut) else one
+            names.append(name)
+            if not isinstance(one, Cut):
+                continue
+            if name in self._cuts:
+                raise ValueError(f"{arg}=cut({name!r}): the column is a facet already")
+            if self._data is not None and name in self._data:
+                _check_cut(self._data, name)
+            self._cuts[name] = one
+        return tuple(names)
+
+    def _keyed(self, names: Sequence[str]) -> tuple[str, ...]:
+        """Facet columns as the grid has them: a number column split into ranges by its
+        column of ranges."""
+        return tuple(self._ranges[n].name if n in self._ranges else n for n in names)
+
+    def _split(self) -> None:
+        """Split the number facet columns into ranges, where ``cut()`` or their values say
+        so, in every table that has them."""
+        tables = [] if self._data is None else [self._data]
+        tables += [self._tables[id(lr)] for lr in self._layers if id(lr) in self._tables]
+        tables = list({id(t): t for t in tables}.values())
+        found = {}
+        for name in dict.fromkeys((*self._page, *self._row, *self._col, *self._wrap)):
+            cut = self._cuts.get(name)
+            table = next((t for t in tables if name in t.names), None)
+            if table is None or (cut is None and not self._may_split(table, name)):
+                continue
+            if cut is not None:
+                _check_cut(table, name)
+            key = (id(table), name)
+            if key not in self._found_ranges:
+                self._found_ranges[key] = find_ranges(table, name, cut, len(self._repeat) or 1)
+            ranges = self._found_ranges[key]
+            if ranges is not None:
+                found[name] = ranges
+        self._ranges = found
+        for table in (*tables, *([] if self._given_stats is None else [self._given_stats])):
+            table.cut(list(found.values()))
+
+    def _may_split(self, table: Table, name: str) -> bool:
+        """Whether the plot may split a facet column into ranges by itself: of numbers, and
+        not one whose values the plot is given something for, one by one."""
+        if name in self._categories or self._places is not None or self._given_stats is not None:
+            return False
+        order = self._orders.get(name)
+        if order is not None and order.levels is not None:
+            return False
+        if self.strip_label is not None and set(strip_columns(self.strip_label)) != {name}:
+            return False  # (named by another column: one value a panel)
+        return table.named_kind(name) == "number"
+
+    def _facet_orders(self) -> dict[str, Order]:
+        """``order()``'s, those of a column split into ranges for the ranges."""
+        ranged = {r.name: self._orders[n] for n, r in self._ranges.items() if n in self._orders}
+        return {**self._orders, **ranged}
 
     def _rows_of_data(self) -> int | None:
         """The rows of the plot's data, counted (None: it has none of its own)."""
@@ -3656,7 +3731,8 @@ class Trellis:
                 continue
             table = self._table(layer)
             if self._on_page(layer):  # from the database: its rows are read a page at a time
-                found_stats = self._page_stats(table, grid, layer)
+                assert self._data is not None
+                found_stats = self._page_stats(self._data, grid, layer)
                 if found_stats is None:
                     continue
                 stats = found_stats
@@ -3685,7 +3761,7 @@ class Trellis:
         if self._given_stats is not None:
             where = grid.assign(self._given_stats)
             assert where is not None  # it has the facet columns
-            given = given_stats(self._given_stats, where, n, grid.columns)
+            given = given_stats(self._given_stats, where, n, (*grid.columns, *self._ranges))
             names = {s.name for s in given}
             stats = [s for s in stats if s.name not in names] + given
         return [replace(s, label=stat_label(s.name, self._label)) for s in stats]
@@ -3848,7 +3924,9 @@ class Trellis:
 
             assert self._data is not None
             on, keys = self._linked_keys
-            return nw.to_native(self._data.lazy.filter(combos(self._data, on, keys)))
+            return nw.to_native(
+                self._data.given(self._data.lazy.filter(combos(self._data, on, keys)))
+            )
         if self._on_page(user) and user.mark in SUMMARIES:
             return self._summary_query(user)
         if self._on_page(user):
@@ -3877,7 +3955,7 @@ class Trellis:
         named = [n for end in ends for n in end if n is not None]
         brush = self._current_selection()
         if brush is None or (pin and brush.get("at")):  # (a rug is not clicked)
-            return nw.to_native(whole.lazy.filter(never(named[0])))
+            return nw.to_native(whole.given(whole.lazy.filter(never(named[0]))))
         where = drawn(whole, named[0])
         for end in ends:
             for axis, name in zip(("x", "y"), end, strict=True):
@@ -3950,12 +4028,12 @@ class Trellis:
             else:
                 where = where & among_labels(whole, name, chosen)
         if not self._link:
-            return nw.to_native(whole.lazy.filter(where))
+            return nw.to_native(whole.given(whole.lazy.filter(where)))
         # link=: the rows sharing a key with those selected, here or in a layer's own data
         own = self._own_keys()
         if own:
             where = where | combos(whole, self._link, own)
-        return nw.to_native(linked(whole, whole.lazy.filter(where), self._link))
+        return nw.to_native(whole.given(linked(whole, whole.lazy.filter(where), self._link)))
 
     def _lasso_expr(self, xn: str, yn: str, poly: np.ndarray, xr: tuple[float, float] | None,
                     yr: tuple[float, float] | None) -> Any:  # fmt: skip
@@ -4035,7 +4113,7 @@ class Trellis:
                     wheres.append(d.part.where.take(hit))
         grid = self._grid
         cond = summaries_selected(whole, wheres, lambda ps: self._panels_filter(grid, ps))
-        return nw.to_native(whole.lazy.filter(cond))
+        return nw.to_native(whole.given(whole.lazy.filter(cond)))
 
     def _source_mask(self, user: Layer) -> np.ndarray:
         """The rows of a layer's data its brush selects."""
@@ -4683,10 +4761,10 @@ class Trellis:
         whole = self._data
         assert whole is not None
 
-        columns = (*self._page, *self._row, *self._col, *self._wrap)
+        columns = self._keyed((*self._page, *self._row, *self._col, *self._wrap))
         # each combination's strip text with it
         named = [] if self.strip_label is None else strip_columns(self.strip_label)
-        columns = (*columns, *(n for n in named if n in whole and n not in columns))
+        columns = (*columns, *(n for n in self._keyed(named) if n in whole and n not in columns))
 
         def combinations() -> Table:
             found = distinct(whole, columns)
@@ -4715,7 +4793,7 @@ class Trellis:
         if grid.page_of is not None:  # whole levels: by them alone (site = 'B')
             levels = np.isin(grid.page_of, grid.page_of[list(panels)])
             if inside[np.flatnonzero(levels)].all():
-                names = self._page
+                names = self._keyed(self._page)
         picked = np.flatnonzero(inside[at])  # at −1: the last, never inside
         values = [facets.values(name) for name in names]
         wanted = dict.fromkeys(tuple(v[i] for v in values) for i in picked)
@@ -4765,10 +4843,11 @@ class Trellis:
         whole = self._data
         assert whole is not None
         on = self._link_group.on if self._link_group is not None else self._reads_on
-        names: list[str | None] = [*self._page, *self._row, *self._col, *self._wrap,
+        facets = (*self._page, *self._row, *self._col, *self._wrap)
+        names: list[str | None] = [*self._keyed(facets),
                                    *self._link, *on]  # fmt: skip
         for name, order in self._orders.items():
-            names += [name, order.of]
+            names += [*self._keyed((name,)), order.of]
         for layer in self._layers:
             if self._on_page(layer) and layer.mark not in SUMMARIES:
                 names += _layer_columns(layer)
@@ -4830,6 +4909,9 @@ class Trellis:
 
     def _label(self, name: str) -> str:
         """A column's name as shown: its label (``labels=``), else the name."""
+        for source, ranges in self._ranges.items():
+            if name == ranges.name:
+                name = source
         return self.labels.get(name, name)
 
     def _palette(self) -> list[str]:
@@ -4983,7 +5065,7 @@ class Trellis:
                     out[name] = order.levels
                 continue
             having = [t for t in tables if name in t]
-            if having:
+            if having and (name not in self._ranges or name in self._categories):
                 out[name] = tuple(ordered_levels(name, order, having))
         return out
 
@@ -4994,8 +5076,9 @@ class Trellis:
             if order.levels is None or self._checked_orders.get(name) is order:
                 continue
             self._checked_orders[name] = order
-            if name in grid.columns:
-                levels = grid.levels_of(name)
+            (key,) = self._keyed((name,))
+            if key in grid.columns:
+                levels = grid.levels_of(key)
             else:  # (load="pages": the table's levels from a query, its rows not read)
                 having = [t for t in tables if name in t and t.named_kind(name) == "category"]
                 levels = list(dict.fromkeys(
@@ -5097,6 +5180,7 @@ class Trellis:
         """The spec and buffers (``turning``: a page turned, ``load="pages"``: the layers'
         geometry only, which ``_detail`` sends; the spec's layers are left out)."""
         self._page_tables = {}
+        self._split()
         self._want_columns()
         paged = self._load == "pages"
         if paged:
@@ -5107,12 +5191,14 @@ class Trellis:
         if self._data is not None:
             tables.insert(0, self._data)
         # load="pages": the panels from the facet columns' combinations in the database
-        grid = build_grid([self._facets(), *own] if paged else tables, row=self._row,
-                          col=self._col, wrap=self._wrap, cols=self._cols,
-                          orders=self._orders, keep_empty=self._keep_empty,
-                          page=self._page, margins=self._margins,
+        grid = build_grid([self._facets(), *own] if paged else tables, row=self._keyed(self._row),
+                          col=self._keyed(self._col), wrap=self._keyed(self._wrap),
+                          cols=self._cols, orders=self._facet_orders(), keep_empty=self._keep_empty,
+                          page=self._keyed(self._page), margins=self._margins,
                           direction=self._direction, places=self._places,
                           every=self._every_level)  # fmt: skip
+        if self._ranges and grid.kind == "grid":  # (titled by the columns given)
+            grid.row_title, grid.col_title = " · ".join(self._row), " · ".join(self._col)
         if self._repeat:  # the rows' strips: the columns' labels
             grid.row_labels = [self._label(name) for name in grid.row_labels]
             grid.row_keys = [tuple(self._label(k) for k in keys) for keys in grid.row_keys]
@@ -5122,7 +5208,8 @@ class Trellis:
         paged_keys = len(self._page) if self._row or self._col or self._wrap else 0
         if self.strip_label is not None:
             texts = strip_texts(grid, [self._facets(), *own] if paged else tables,
-                                self.strip_label)  # fmt: skip
+                                self.strip_label,
+                                {n: r.name for n, r in self._ranges.items()})  # fmt: skip
         pages = self._pages(grid)
         self._grid = grid
         window: frozenset[int] | None = None
@@ -5458,6 +5545,9 @@ class Trellis:
             spec["empty"] = NO_ROWS
         elif grid.absent and self.left_out_note:
             spec["levels_absent"] = absent_levels(grid.absent, self._label)
+        split = ranges_note(self._ranges, self._label)
+        if split is not None:
+            spec["ranges"] = split
         repeats = self._find_repeats(colors, grid)
         if repeats is not None:
             spec["colors_repeat"] = repeats
@@ -6324,6 +6414,14 @@ def _strip_text(text: str | None, panel: Panel, paged: int) -> str:
 def _panel_name(panel: dict[str, Any], index: int) -> str:
     """As the browser names it (layout.ts: panelName)."""
     return " · ".join(panel["keys"]) or panel["label"] or f"panel {index + 1}"
+
+
+def _check_cut(table: Table, name: str) -> None:
+    """Raise unless ``cut()``'s column holds numbers."""
+    kind = table.named_kind(name)
+    if kind != "number" and not table.categorical(name):
+        what = "times" if kind == "time" else "categories"
+        raise ValueError(f"cut({name!r}): the column holds {what}; cut() splits numbers")
 
 
 def _names(value: str | Sequence[str] | None) -> tuple[str, ...]:

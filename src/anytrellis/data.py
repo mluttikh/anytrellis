@@ -15,9 +15,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from anytrellis.ranges import Ranges
 
 Kind = Literal["number", "time", "category"]
 
@@ -82,6 +85,7 @@ class Table:
         self._named: dict[str, Column] = {}
         """Boolean columns as categories (``named``)."""
         self._lazy: Any = None
+        self._uncut: Any = None
         """A lazy table's query (narwhals ``LazyFrame``), or None: the rows are in memory."""
         self._wanted: dict[str, None] = {}
         """A lazy table's columns to read, in the order asked for."""
@@ -93,10 +97,12 @@ class Table:
         self._categories: frozenset[str] = frozenset()
         """Number columns read as categories (``Trellis.as_category``)."""
         self._memo: dict[Any, Any] = {}
+        self._cuts: dict[str, Ranges] = {}
+        """Number columns split into ranges, by the name of the column of ranges (``cut``)."""
         import narwhals as nw
 
         if isinstance(frame, nw.LazyFrame):
-            self._lazy = frame
+            self._lazy = self._uncut = frame
             self._schema = dict(frame.collect_schema())
             self._frame: Any = None
             self.names = list(self._schema)
@@ -137,7 +143,39 @@ class Table:
         return self._lazy
 
     def __contains__(self, name: object) -> bool:
-        return name in self.names
+        return name in self.names or name in self._cuts
+
+    def cut(self, ranges: Sequence[Ranges]) -> None:
+        """Have a column of the ranges of each of these number columns that the table has
+        (and of no others). A lazy table's query computes them too. They are not among its
+        ``names``, nor in the rows it gives back (``take``, ``given``)."""
+        cuts = {r.name: r for r in ranges if r.source in self.names}
+        if cuts == self._cuts:
+            return
+        for name in {*cuts, *self._cuts}:
+            self._cache.pop(name, None)
+        self._memo = {}
+        self._cuts = cuts
+        if self._lazy is not None:
+            self._lazy = self._uncut
+            self._schema = {n: self._schema[n] for n in self.names}
+            if cuts:
+                self._lazy = self._uncut.with_columns(*(r.expr(self) for r in cuts.values()))
+                self._schema = dict(self._lazy.collect_schema())
+
+    def given(self, rows: Any) -> Any:
+        """A query of this lazy table's rows with the columns it was given (not ``cut``'s)."""
+        return rows.select(*self.names) if self._cuts else rows
+
+    def numbers(self, name: str) -> np.ndarray:
+        """A number column's values as read, also where it is read as categories."""
+        return self._read_column(name).values
+
+    def _read_column(self, name: str) -> Column:
+        if self._lazy is not None and name not in self._read_names:
+            self._wanted[name] = None
+            self._load()
+        return _read(self._frame, name)
 
     def want(self, *names: str | None) -> None:
         """Columns to read with the others, in one query, when a lazy table is first read
@@ -145,8 +183,9 @@ class Table:
         if self._lazy is None:
             return
         for name in names:
-            if name is not None and name in self.names:
-                self._wanted[name] = None
+            read = self._cuts[name].source if name in self._cuts else name
+            if read is not None and read in self.names:
+                self._wanted[read] = None
 
     def check(self, name: str) -> None:
         """Raise ``NotFoundError`` for a column the table doesn't have; a lazy table's
@@ -166,7 +205,7 @@ class Table:
         """A column's kind, from a lazy table's schema without reading it."""
         if self._lazy is None or name in self._cache:
             return self.column(name).kind
-        if name not in self.names:
+        if name not in self:
             raise NotFoundError(f"column {name!r} not found; available: {self.names}")
         kind = _kind_of(self._schema[name])
         return "category" if kind == "number" and self.categorical(name) else kind
@@ -194,6 +233,9 @@ class Table:
         return name in self.categories
 
     def column(self, name: str) -> Column:
+        if name not in self._cache and name in self._cuts:
+            cut = self._cuts[name]
+            self._cache[name] = cut.column(self._read_column(cut.source))
         if name not in self._cache:
             if name not in self.names:
                 raise NotFoundError(f"column {name!r} not found; available: {self.names}")
@@ -285,6 +327,8 @@ class Table:
         DuckDB enum, a pandas categorical); None: its type declares none."""
         if self.whole is not None:
             return self.whole.declared(name)
+        if name in self._cuts:
+            return self._cuts[name].labels
         if name not in self.names or isinstance(self._frame, Mapping):
             return None
         import narwhals as nw
@@ -354,7 +398,7 @@ class Table:
         import narwhals as nw
 
         if self._lazy is not None:
-            return nw.to_native(self._lazy.collect()[rows])
+            return nw.to_native(self._uncut.collect()[rows])
         return nw.to_native(self._frame[rows])
 
     def raw(self, name: str) -> np.ndarray:

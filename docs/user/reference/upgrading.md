@@ -6,7 +6,19 @@ before and after.
 
 ## From 0.13 to 0.14
 
-Nothing needs changing. Some plots look different:
+**A number facet with many values is split into ranges**, a panel each, where it had a panel
+per value. It happens to columns with more than 12 different values, but not to whole numbers
+with 10 rows or more each (lots, runs, years). For a panel per value:
+
+```python
+# 0.13
+Trellis(df, wrap="depth")
+
+# now: the same
+Trellis(df, wrap="depth").as_category("depth")
+```
+
+Nothing else needs changing. Some plots look different:
 
 - **Missing categories are grey** and last in the legend; they had the palette's next colour.
   `palette={None: "#bd1f01"}` gives them a colour again. In those plots the built-in palettes
