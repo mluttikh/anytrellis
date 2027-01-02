@@ -55,6 +55,8 @@ function stateFor(model: AnyModel): ModelState {
     } else if (msg?.type === "highlight") {
       state.highlight = highlightOf(msg, buffers);
       state.views.forEach((v) => v.setHighlight(state.highlight));
+    } else if (msg?.type === "notice") {
+      state.views.forEach((v) => v.showNotice(String(msg.text)));
     } else if (msg?.type === "zoom") {
       // Trellis.show_view: its zoom
       state.views.forEach((v) => v.setZoom(msg.zoom ?? null));

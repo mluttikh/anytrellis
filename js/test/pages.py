@@ -128,6 +128,9 @@ def main(out: Path) -> None:
     plot.compare("Adelie").save_html(out / "compare-free.html")
     plot = Trellis(penguins, row="sex", col="species", height=420)
     plot.points(x="flipper_length_mm", y="body_mass_g").save_html(out / "compare-grid.html")
+    plot = Trellis(penguins, wrap="species", cols=3, height=240)
+    plot.errorbar(x="sex", y="body_mass_g").compare("Adelie", show="difference")
+    plot.save_html(out / "difference.html")
     cells = pl.DataFrame({"x": [i % 9 for i in range(108)], "y": [i // 9 % 4 for i in range(108)],
                           "site": ["ABC"[i // 36] for i in range(108)],
                           "v": [float(i % 17) for i in range(108)]})  # fmt: skip

@@ -88,7 +88,8 @@ class TrellisWidget(anywidget.AnyWidget):
     #: The opened panel's name (``Trellis.open``, or a double-click in the browser), or None.
     open_panel = traitlets.Unicode(None, allow_none=True).tag(sync=True)
     #: What is drawn faintly in the panels (``Trellis.compare``, or the reader): a panel's
-    #: name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None.
+    #: name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None. With
+    #: ``"show"``, the plot is of the differences (a wrap's panel: ``"panel"``).
     compare_panel = traitlets.Any(None, allow_none=True).tag(sync=True)
     #: The selection's brush (``Trellis.select``, or one drawn in the browser), or None.
     selection = traitlets.Dict(None, allow_none=True).tag(sync=True)
@@ -130,9 +131,8 @@ class TrellisWidget(anywidget.AnyWidget):
         self._plot._sync_code()
 
     def _on_compare(self, change: dict[str, Any]) -> None:
-        self._plot._compare = change["new"]  # chosen in the browser: save_html keeps it
-        self._plot._sync_code()
-        self._plot._send_detail()  # a panel of another page: its data
+        if change["new"] != self._plot._compare:  # chosen in the browser: save_html keeps it
+            self._plot._compare_chosen(change["new"])
 
     def _on_focus(self, change: dict[str, Any]) -> None:
         self._plot._focus = change["new"]  # opened in the browser: save_html keeps it

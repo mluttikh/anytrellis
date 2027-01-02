@@ -35,6 +35,11 @@ All notable changes to anytrellis. The format follows
   behind each panel of the same column, `t.compare(col="Morris")` Morris's behind each of the
   same row, and both together one panel's behind all. A panel's Compare button asks which. The
   header, images and description say in how many panels there is nothing to compare with.
+- **`compare(show="difference")` draws each panel less the one it is compared with**, and
+  `show="percent"` that in percent: for lines, points, bars, heat maps, histograms, error bars
+  and smooths. Error bars and smooths get the interval of the difference. Values without a match
+  are left out and counted in the header, which in a notebook also switches between marks,
+  difference and percent.
 - **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
   for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
   January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,

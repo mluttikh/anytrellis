@@ -66,7 +66,15 @@ from anytrellis.code import (
     written,
 )
 from anytrellis.codec import Buffers, packed, refs_of, slim
-from anytrellis.compared import Reference, how_compared, references
+from anytrellis.compared import (
+    Reference,
+    how_compared,
+    how_shown,
+    reference_name,
+    reference_of,
+    references,
+    shown_as,
+)
 from anytrellis.data import (
     MEASURE,
     MISSING_LABEL,
@@ -87,6 +95,14 @@ from anytrellis.detail import (
     PointDetail,
     Shown,
     shaded,
+)
+from anytrellis.difference import (
+    SHOWS,
+    Difference,
+    NoDifferenceError,
+    Show,
+    refusal,
+    subtract,
 )
 from anytrellis.equal import equal_shape, fit_equal, linked_panels
 from anytrellis.facets import (
@@ -178,7 +194,7 @@ from anytrellis.selection import (
     row_mask,
     value_out,
 )
-from anytrellis.stats import PANEL, Members, Part
+from anytrellis.stats import COUNT, PANEL, Members, Part
 from anytrellis.stats import parts as summary_parts
 from anytrellis.styling import (
     CONTEXT_COLOR,
@@ -645,6 +661,8 @@ class Trellis:
         self._widget: TrellisWidget | None = None
         self._focus: str | None = None
         self._compare: Reference | None = None
+        self._minus: Difference | None = None
+        """What the plot as built subtracts (``compare(show="difference")``), or None."""
         self._view: dict[str, Any] | None = None
         """What the browser last showed: its width and each scale group's range (images)."""
         self._link_group: Link | None = None
@@ -2268,6 +2286,8 @@ class Trellis:
         """How the panels share an axis: as ``axis(share=)`` says, else by all of them (y with
         ``repeat``: by row). Where each panel is a stretch of the axis's own times, each has
         its own, all as long: shared, they would each fill a strip."""
+        if self._minus_axis(axis):  # differences compare on one scale
+            return "all"
         given = self._share[axis]
         if given != "auto":
             return given
@@ -2449,7 +2469,7 @@ class Trellis:
             return given
         if isinstance(given, dict) and name in given:
             return given[name]
-        return self._label(name)
+        return self._shown_label(name)
 
     def _look_settings(self) -> tuple[tuple[tuple[str, dict[str, Any]], ...], ...]:
         """The axis settings that change how an axis reads, by unit (labels and their angle
@@ -2472,6 +2492,10 @@ class Trellis:
                 if any(axis in store for _, store in unit):
                     out.update({name: store[axis] for name, store in unit if axis in store})
                     break
+        if self._minus_axis(axis):  # (ticks for the values, not their differences)
+            out = {k: v for k, v in out.items() if k not in ("ticks", "every", "minor")}
+            if self._minus is not None and self._minus.percent:
+                out.pop("format", None)
         return out
 
     def _tick_spec(self, axis: str, kind: AxisKind, levels: list[str] | None, origin: float,
@@ -2856,8 +2880,9 @@ class Trellis:
             calls.append(call_text("pin", list(paging["pinned"]), {}))
         if self.compared is not None:
             ref = self.compared
-            calls.append(call_text("compare", [], ref) if isinstance(ref, dict)
-                         else call_text("compare", [ref], {}))  # fmt: skip
+            kw = dict(ref) if isinstance(ref, dict) else {"panel": ref}
+            named = [kw.pop("panel")] if "panel" in kw else []
+            calls.append(call_text("compare", named, kw))
         for name, view in self._views.items():  # (what it leaves out: as the plot starts)
             kept = {k: v for k, v in view.items() if v not in (None, False, "", 0, [], {})}
             calls.append(call_text("save_view", [name, kept], {}))
@@ -3129,7 +3154,7 @@ class Trellis:
         rows = self._rows_of_data()
         if rows is not None and self._repeat:  # the data's rows, not the melted ones
             rows //= len(self._repeat)
-        return describe(self._layers, self._label, facets, rows, axes[0], axes[1],
+        return describe(self._layers, self._shown_label, facets, rows, axes[0], axes[1],
                         sentence(self._left_out, self._label, self._counted_as()))  # fmt: skip
 
     def _facet_names(self, given: str | Cut | Period | Sequence[str | Cut | Period] | None,
@@ -3373,7 +3398,8 @@ class Trellis:
             raise ValueError(f"no panel {name!r}; the panels are {shown}")
         return name
 
-    def compare(self, *panel: Any, row: Any = None, col: Any = None) -> Self:
+    def compare(self, *panel: Any, row: Any = None, col: Any = None,
+                show: Show = "marks") -> Self:  # fmt: skip
         """Draw the marks of a reference faintly in the other panels (as a panel's Compare
         button, or ``c`` with it under the pointer, does): a panel of a wrap by its name, or
         in a grid a row or a column by its level. ``compare()`` (or Esc) stops it.
@@ -3389,15 +3415,36 @@ class Trellis:
         A row or column of several facets takes a level of each: ``row=("1931", "north")``.
         With ``page=``, each page's panels are compared with those of the same page.
 
+        ``show="difference"`` draws each panel less the reference instead: every value less
+        the one at the same place, in the same colour and group, and ``"percent"`` that in
+        percent of it.
+
+        ```python
+        t.compare(row="1931", show="difference")   # each year less 1931, at each site
+        ```
+
+        It works for lines, points, bars, heat maps (a colour from blue to red), histograms,
+        error bars and smooths, the last two with the interval of the difference, which takes
+        the panels' rows to be independent. Nothing is filled in between values: one without
+        a counterpart is not drawn, and the plot says how many. Other layers are not shown.
+        The values' axis starts from the differences, shared by every panel: its limits,
+        ticks and ``share=`` are for the values.
+
         ``facet="exclude"`` on a layer draws all the other panels' rows so, from code.
         """
+        if show not in SHOWS:
+            raise ValueError(f"compare(): show is one of {SHOWS}, got {show!r}")
         if row is None and col is None:
             if panel and len(self.panels()) > 1 and self._grid.kind == "grid":
                 raise ValueError(
                     "compare(): a grid's panels are compared with a row or a column: "
                     + " or ".join(f"{k}={v[0]!r}" for k, v in self._grid_levels().items())
                 )
-            self._set_compare(self._panel_named(panel, "compare") if panel else None)
+            if not panel and show != "marks":
+                raise ValueError(f"compare(show={show!r}): give what to subtract, a panel's "
+                                 "name or a grid's row= or col=")  # fmt: skip
+            named = self._panel_named(panel, "compare") if panel else None
+            self._set_compare(None if named is None else shown_as(named, show))
             return self
         if panel:
             raise ValueError("compare(): give a panel's name (a wrap's), or row= and col=")
@@ -3421,7 +3468,7 @@ class Trellis:
             ref[side] = name
         if len(self.panels()) < 2:
             raise ValueError("this plot has one panel: there is nothing to compare")
-        self._set_compare(ref)
+        self._set_compare(shown_as(ref, show))
         return self
 
     def _grid_levels(self) -> dict[str, list[str]]:
@@ -3435,16 +3482,95 @@ class Trellis:
     @property
     def compared(self) -> Reference | None:
         """What the panels are compared with (``compare``, here or in the browser): a panel's
-        name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None."""
+        name, or in a grid ``{"row": level}``, ``{"col": level}`` or both; or None. As a
+        difference, a dict with ``"show"`` too, and a wrap's panel as ``"panel"``."""
         ref = self._compare if self._widget is None else self._widget.compare_panel
         return dict(ref) if isinstance(ref, dict) else ref
 
     def _set_compare(self, ref: Reference | None) -> None:
+        was = self.compared
         self._compare = ref
         if self._widget is not None:
             self._widget.compare_panel = ref
-        self._sync_code()
-        self._send_detail()  # a panel of another page: its data
+        if how_shown(was) == how_shown(ref) == "marks":
+            self._sync_code()
+            self._send_detail()  # a panel of another page: its data
+            return
+        try:  # other values: the plot is another one
+            self._changed()
+            self._scene()
+        except ValueError:
+            self._compare = was
+            if self._widget is not None:
+                self._widget.compare_panel = was
+            self._changed()
+            raise
+
+    def _compare_chosen(self, ref: Reference | None) -> None:
+        """Compare as the reader chose in the browser; where there is no difference to show,
+        the marks, and the plot says why."""
+        try:
+            self._widget_compare(ref)
+        except ValueError as err:
+            assert self._widget is not None
+            assert ref is not None
+            self._widget_compare(shown_as(ref, "marks"))
+            self._widget.send({"type": "notice", "text": str(err)})
+
+    def _widget_compare(self, ref: Reference | None) -> None:
+        was, self._compare = self._compare, ref
+        assert self._widget is not None
+        self._widget.compare_panel = ref
+        if how_shown(was) == how_shown(ref) == "marks":
+            self._sync_code()
+            self._send_detail()
+        else:
+            self._changed()
+
+    _subtracts = True
+    """Whether its panels hold the same quantities, to subtract (``pairs()``: not)."""
+
+    def _can_subtract(self) -> bool:
+        """Whether the panels may have differences, as far as the layers say."""
+        layers = [lr for lr in self._layers if lr.mark != "rule"]
+        return self._subtracts and any(refusal(lr, self._on_page(lr)) is None for lr in layers)
+
+    def _difference_of(self, grid: Grid) -> Difference | None:
+        """What to subtract, as ``compare(show=)`` says, or None."""
+        ref = self.compared
+        how = how_shown(ref)
+        if ref is None or how == "marks":
+            return None
+        refs = references(grid, ref)
+        if refs is None:  # (a panel the plot no longer has)
+            return None
+        if not self._subtracts:
+            raise ValueError("compare(show=...): each panel holds other columns, which don't "
+                             "subtract; use show='marks'")  # fmt: skip
+        if any(self._margins):
+            raise ValueError("compare(show=...): an (all) panel holds the others' rows, so it is "
+                             "no independent group to subtract; leave margins= out")  # fmt: skip
+        if isinstance(ref, str) or "panel" in ref:
+            name = reference_name(grid, ref)
+        else:
+            name = " · ".join(ref[k] for k in ("row", "col") if k in ref)
+        return Difference(np.array(refs, dtype=np.int64), how == "percent", name,
+                          reference_of(grid, ref), tuple(grid.columns))  # fmt: skip
+
+    def _minus_names(self) -> set[str]:
+        """The columns drawn as differences."""
+        return set() if self._minus is None else self._minus.names
+
+    def _minus_axis(self, axis: str) -> bool:
+        """Whether an axis (or ``"color"``) is of differences."""
+        return self._minus is not None and self._minus.axis == axis
+
+    def _shown_label(self, name: str) -> str:
+        """A column's name in the plot: ``"yield minus 1931"`` where its differences are."""
+        said = self._label(name)
+        if self._minus is not None and name in self._minus.names:
+            return self._minus.label(said)
+        return said
 
     def pin(self, *panels: str) -> Self:
         """Keep panels first on every page of a paged wrap, whatever the sort and the
@@ -4233,6 +4359,8 @@ class Trellis:
     def _source_mask(self, user: Layer) -> np.ndarray:
         """The rows of a layer's data its brush selects."""
         entries = [i for i, d in enumerate(self._drawn) if d.user is user]
+        if not entries:  # a layer without a difference (compare(show=)): not drawn
+            return np.zeros(self._table(user).n, dtype=bool)
         if self._drawn[entries[0]].part is None:
             lay, table, geom = self._geometry[entries[0]]
             assert geom is not None
@@ -5102,11 +5230,47 @@ class Trellis:
             raise ValueError("fit_y=True fits y alone, which aspect='equal' doesn't let it: "
                              "give one of them")  # fmt: skip
 
+    def _subtractable(self, minus: Difference | None) -> list[Layer]:
+        """The layers to draw: of a difference, those that have one."""
+        if minus is None:
+            return self._layers
+        out = []
+        for layer in self._layers:
+            why = refusal(layer, self._on_page(layer)) if layer.mark != "rule" else None
+            if why is None:
+                out.append(layer)
+            else:
+                minus.left.append((layer.name, why))
+        return out
+
+    def _with_zero(self, drawn: list[_Drawn], minus: Difference) -> list[_Drawn]:
+        """The layers of a difference, with a line at 0 under them, and without the lines
+        drawn at values; an error when none has a difference."""
+        if minus.axis is None:
+            why = "; ".join(f"{name}: {reason}" for name, reason in minus.left)
+            raise ValueError("compare(show=...): no layer of this plot has a difference"
+                             + (f" ({why})" if why else ""))  # fmt: skip
+        if self._scales.get(minus.axis, "linear") != "linear":
+            raise ValueError(f"compare(show=...): {minus.axis} is on a {self._scales[minus.axis]} "
+                             "axis, where a difference has no place; use a linear one")  # fmt: skip
+        if minus.axis == "color":
+            return drawn
+        out = []
+        for d in drawn:
+            if d.layer.mark == "rule" and d.layer.axis == minus.axis:
+                minus.left.append((d.layer.name, "it marks a value"))
+            else:
+                out.append(d)
+        zero = Layer("rule", "zero (difference)", axis=cast("Any", minus.axis), values=[0.0],
+                     color="#6b7480", width=1.0)  # fmt: skip
+        return [_Drawn(zero, zero, Table({}), None), *out]
+
     def _page_summary(self, layer: Layer, grid: Grid, scales: dict[str, str]) -> list[Part]:
         """``load="pages"``: a summary layer's parts, every panel's: from the database, or
         (a summary it doesn't compute) from every row of the columns it draws, read once."""
+        minus = self._minus
         key = (tuple(p.keys for p in grid.panels), tuple(sorted(scales.items())),
-               layer.stat_args.get("shape"))  # fmt: skip
+               layer.stat_args.get("shape"), id(minus))  # fmt: skip
         made = self._queried.get(id(layer))
         if made is not None and made[0] == key:
             return made[1]
@@ -5114,13 +5278,14 @@ class Trellis:
         assert whole is not None
         _check_log(layer, scales)
         whole = _split_along(layer, whole)
-        found = queried_parts(layer, whole, grid, _input_scales(layer, scales, whole))
+        found = queried_parts(_less(layer, minus), whole, grid, _input_scales(layer, scales, whole))
         if found is None:
             names = tuple(n for n in dict.fromkeys([*grid.columns, *_layer_columns(layer)])
                           if n is not None and n in whole)  # fmt: skip
             rows = whole.memo(("rows", names), lambda: self._query_rows(grid, None, names))
             table = _split_along(layer, _scaled(layer, rows, scales))
-            found = summary_parts(layer, table, grid.assign(table), len(grid.panels))
+            found = summary_parts(_less(layer, minus), table, grid.assign(table),
+                                  len(grid.panels))  # fmt: skip
         self._queried[id(layer)] = (key, found)
         return found
 
@@ -5297,6 +5462,7 @@ class Trellis:
         """The spec and buffers (``turning``: a page turned, ``load="pages"``: the layers'
         geometry only, which ``_detail`` sends; the spec's layers are left out)."""
         self._page_tables = {}
+        self._minus = None
         self._split()
         self._want_columns()
         paged = self._load == "pages"
@@ -5330,6 +5496,7 @@ class Trellis:
                                 {n: r.name for n, r in self._ranges.items()})  # fmt: skip
         pages = self._pages(grid)
         self._grid = grid
+        self._minus = minus = self._difference_of(grid)
         window: frozenset[int] | None = None
         if paged:  # the rows of the panels around the page shown
             if pages is not None:
@@ -5349,7 +5516,7 @@ class Trellis:
         drawn: list[_Drawn] = []
         scales = {axis: s for axis, s in self._scales.items() if s in TRANSFORMS}
         shape = None if self._aspect_given == "bank" else self._aspect_given
-        for layer in self._layers:
+        for layer in self._subtractable(minus):
             if layer.mark == "hexbin":  # hexagons regular in panels of the plot's shape
                 layer.stat_args["shape"] = shape
             if layer.mark == "rule":
@@ -5361,20 +5528,33 @@ class Trellis:
                 made = self._page_summary(layer, grid, scales)
             else:
                 table = _scaled(layer, self._table(layer), scales)
+                if layer.mark not in SUMMARIES and minus is not None:
+                    try:
+                        less = subtract(layer, table, grid.assign(table), minus, self._label)
+                    except NoDifferenceError as err:
+                        minus.left.append((layer.name, str(err)))
+                        continue
+                    drawn.append(_Drawn(layer, *less, None))
+                    continue
                 if layer.mark not in SUMMARIES:
                     drawn.append(_Drawn(layer, layer, table, None))
                     continue
                 table = _split_along(layer, table)
                 made = summary_parts(
-                    layer,
+                    _less(layer, minus),
                     table,
                     grid.assign(table),
                     npanels,
                     grid.also_of(table, margins=layer.mark != "horizon"),
                 )
+            if minus is not None and not _summary_less(minus, layer, made):
+                continue
             for part in made:
                 part.layer.stat = layer.mark
                 drawn.append(_Drawn(layer, part.layer, part.table, part))
+        if minus is not None:
+            drawn = self._with_zero(drawn, minus)
+            scales = {axis: s for axis, s in scales.items() if axis != minus.axis}
         self._drawn = drawn
         table_of = {id(d.layer): d.table for d in drawn}.__getitem__
         shown = [d.layer for d in drawn if d.layer.mark != "rule"]
@@ -5408,15 +5588,21 @@ class Trellis:
                 raise ValueError(f"{lr.name}: jitter spreads points across a category's band; "
                                  "neither axis holds categories (as_category() makes a "
                                  "number column one)")  # fmt: skip
+        numbers, joined = self._number_scale, self._joined_colors
+        if minus is not None and minus.axis == "color":  # (its own either side of 0)
+            numbers = NumberScale(
+                numbers.colormap if numbers.scale == "diverging" or numbers.midpoint is not None
+                else None, "binned" if numbers.scale == "binned" else "diverging", 0.0,
+                numbers.bins)  # fmt: skip
+            joined = {n: j for n, j in joined.items() if n not in minus.names}
         colors = _ColorScales(shown, lambda lr: table_of(id(lr)), self._palette(), given,
-                              self._named_colors, self._number_scale,
-                              self._joined_colors)  # fmt: skip
+                              self._named_colors, numbers, joined)  # fmt: skip
         colors.channels = Channels(shown, lambda lr: table_of(id(lr)), given, reorder)
         for scale in (colors.channels.shapes, colors.channels.dashes):  # as its colours
             scale.update({n: colors.levels[n] for n in colors.joined
                           if n in scale and n in colors.levels})  # fmt: skip
         extents = {"x": Extent.empty(npanels), "y": Extent.empty(npanels)}
-        plain = [lr for lr in marks if lr.mark not in SUMMARIES]
+        plain = [d.layer for d in drawn if d.part is None and d.layer.mark != "rule"]
         bars_step = step_of([axis_values(table_of(id(lr)).column(lr.x), x_levels)  # ty: ignore[invalid-argument-type]
                              for lr in plain if lr.mark == "bars"])  # fmt: skip
         steps = {
@@ -5507,7 +5693,9 @@ class Trellis:
                 cells = _cells_layer(layer, none)
                 with_cells.append(_Drawn(d.user, cells, none, None, cells=True))
                 built.append((cells, none, _no_geometry()))
-        if window is not None:  # each panel's range of all its rows, not only those read
+        if (
+            window is not None and minus is None
+        ):  # each panel's range of all its rows, not only those read
             self._page_extents(grid, extents, scales)
         drawn = with_cells
         self._drawn = drawn
@@ -5531,22 +5719,27 @@ class Trellis:
             axis: found for axis, kind in (("x", x_kind), ("y", y_kind))
             if kind == "time" and (found := self._period_of(shown, axis)) is not None}  # fmt: skip
         share = {axis: self._shared_as(axis) for axis in ("x", "y")}
+        # (an axis of differences: none of what was given for the values)
+        limits, min_span, midpoints = (
+            {axis: v for axis, v in store.items() if not self._minus_axis(axis)}
+            for store in (self._limits, self._min_span, self._midpoint)
+        )
         xg = group_ids(grid, share["x"])
         yg = group_ids(grid, share["y"])
         spans = {axis: _span(extents[axis], scales.get(axis)) for axis in ("x", "y")}
         horizons = bool(shown) and all(lr.stat == "horizon" for lr in shown)
         room = self._end_room(shown, table_of, colors, grid.cols) \
-            if x_kind != "band" and "x" not in self._limits else 0.0  # fmt: skip
+            if x_kind != "band" and "x" not in limits else 0.0  # fmt: skip
 
-        least = {axis: min_span_units(axis, self._min_span[axis], kind)
+        least = {axis: min_span_units(axis, min_span[axis], kind)
                  for axis, kind in (("x", x_kind), ("y", y_kind))
-                 if axis in self._min_span}  # fmt: skip
+                 if axis in min_span}  # fmt: skip
 
         middle: dict[str, float] = {}
         for axis, kind in (("x", x_kind), ("y", y_kind)):
-            if axis in self._midpoint:
-                check_midpoint_kind(axis, self._midpoint[axis], kind)
-                middle[axis] = _scalar(self._midpoint[axis], kind, None)
+            if axis in midpoints:
+                check_midpoint_kind(axis, midpoints[axis], kind)
+                middle[axis] = _scalar(midpoints[axis], kind, None)
         if horizons and "y" in middle:
             raise ValueError("axis('y', midpoint=...): a horizon plot's y is the height in a "
                              "band, from 0; horizon(origin=) is the value its bands "
@@ -5567,7 +5760,7 @@ class Trellis:
             if axis == "x" and room:
                 low = room if "x" in middle else 0.0  # the middle stays in the middle
                 out = [(lo - low * (hi - lo), hi + room * (hi - lo)) for lo, hi in out]
-            return _limited(out, self._limits.get(axis), kind, levels, axis, least.get(axis),
+            return _limited(out, limits.get(axis), kind, levels, axis, least.get(axis),
                             middle.get(axis))  # fmt: skip
 
         xd = ranges("x", xg, share["x"] == "sliced")
@@ -5579,9 +5772,11 @@ class Trellis:
             "x": Range(x_kind, tuple(x_levels or ()), *ranges("x", [0] * npan, False)[0]),
             "y": Range(y_kind, tuple(y_levels or ()), *ranges("y", [0] * npan, False)[0]),
         } if npan else {}  # fmt: skip
-        if "x" in self._joined:
+        if minus is not None:  # (differences share no range with a figure's values)
+            self._own.pop(minus.axis or "", None)
+        if self._is_joined("x"):
             xd, xg = [self._joined["x"]] * npan, [0] * npan
-        if "y" in self._joined:
+        if self._is_joined("y"):
             yd, yg = [self._joined["y"]] * npan, [0] * npan
         x_origin = _origin(xd, x_kind)
         y_origin = _origin(yd, y_kind)
@@ -5593,14 +5788,18 @@ class Trellis:
             if all(k is None for k in keys):
                 raise ValueError(f"link={list(self._link)}: no layer's data has these columns")
             self._keys = {id(lr): k for (lr, _), k in zip(mark_entries, keys, strict=True)}
-        first = shown[0] if shown else None
+        first = next((lr for lr in shown if lr.mark != "rule"), None)
         given = self._titles
         x_title = given["x"] if given["x"] is not None \
-            else self._label(first.x or "" if first else "")  # fmt: skip
+            else self._shown_label(first.x or "" if first else "")  # fmt: skip
         if given["x"] is None and x_kind == "time" and self.theme.base != "classic":
             x_title = ""  # dates say what they are
         y_title = given["y"] if given["y"] is not None \
-            else "" if self._repeat else self._label(first.y or "" if first else "")  # fmt: skip
+            else "" if self._repeat or first is None \
+            else self._shown_label(first.y or "")  # fmt: skip
+        if minus is not None:  # a title given is the values'
+            x_title = minus.label(x_title) if given["x"] and minus.axis == "x" else x_title
+            y_title = minus.label(y_title) if given["y"] and minus.axis == "y" else y_title
         x_title = x_title if self._shown["x"] else ""
         y_title = y_title if self._shown["y"] else ""
         x_format = self._axis_format("x", x_kind) or self._share_format("x")
@@ -5649,6 +5848,12 @@ class Trellis:
                 **self._tick_spec("y", y_kind, y_levels, y_origin, y_format),
             },
             "layers": [],
+            **({"subtracts": True} if self._can_subtract() else {}),
+            **(
+                {}
+                if minus is None
+                else {"difference": {"text": minus.note(int((minus.refs < 0).sum()))}}
+            ),
             # each with its column's name (select(color=...)) and its title as shown
             "legends": self._legends(colors),
             "height": self.height,
@@ -5825,9 +6030,9 @@ class Trellis:
             buffers.add(geom.rows.astype(np.uint32), "uint32") if family else None
         )
         # its tooltip columns: in the spec (saved pages show them), unless too many
-        spec_layer.update(_inline_tips(layer, table, geom, buffers, self._label))
+        spec_layer.update(_inline_tips(layer, table, geom, buffers, self._shown_label))
         if "tips" not in spec_layer and spec_layer["color"].get("values"):
-            spec_layer["color"]["tip"] = _color_tip(layer, table, self._label)
+            spec_layer["color"]["tip"] = _color_tip(layer, table, self._shown_label)
         spec_layer["end_labels"] = self._end_labels(layer, table, geom, buffers)
         spec_layer["line_labels"] = _line_labels(layer, table, geom, buffers)
         return spec_layer
@@ -5835,13 +6040,17 @@ class Trellis:
     def _shared(self, axis: str) -> Share:
         """How the axis is shared among the panels: as ``axis(share=)`` says, or one range for
         all when a figure shares it."""
-        return "all" if axis in self._joined else self._shared_as(axis)
+        return "all" if self._is_joined(axis) else self._shared_as(axis)
+
+    def _is_joined(self, axis: str) -> bool:
+        """Whether a figure gives the axis its range (not one of differences)."""
+        return axis in self._joined and not self._minus_axis(axis)
 
     def _joined_spec(self, axis: str) -> dict[str, str]:
         """``joined``: the name of the range a figure gives the axis, by which its plots
         zoom together (figurezoom.ts); none when it has its own."""
         key = self._join_keys.get(axis)
-        return {"joined": key} if key is not None and axis in self._joined else {}
+        return {"joined": key} if key is not None and self._is_joined(axis) else {}
 
     def _end_room(self, shown: list[Layer], table_of: Callable[[int], Table],
                   colors: _ColorScales, cols: int) -> float:  # fmt: skip
@@ -5860,7 +6069,7 @@ class Trellis:
                 names = {" · ".join(_text(v) for v in row)
                          for row in zip(*(table.raw(g) for g in groups), strict=True)}  # fmt: skip
             else:
-                names = [self._label(lr.y or "")]
+                names = [self._shown_label(lr.y or "")]
             longest = max(longest, max((len(n) for n in names), default=0))
         if not longest:
             return 0.0
@@ -5884,7 +6093,7 @@ class Trellis:
                     "legend": colors.order.index(name)}  # fmt: skip
         groups = [g for g in layer.group if g in table]
         if not groups:
-            return {"names": [self._label(layer.y or "")],
+            return {"names": [self._shown_label(layer.y or "")],
                     "series": buffers.add(np.zeros(geom.count, np.uint16), "uint16"),
                     "legend": None}  # fmt: skip
         raw = [table.raw(g) for g in groups]
@@ -6193,7 +6402,7 @@ class Trellis:
             return []
         row = int(geom.rows[instance])
         formats = _tip_formats(layer, table)
-        return [[self._label(name), _tip_text(table.raw(name)[row], formats.get(name))]
+        return [[self._shown_label(name), _tip_text(table.raw(name)[row], formats.get(name))]
                 for name in names]  # fmt: skip
 
 
@@ -6477,6 +6686,31 @@ def _direction_given(direction: str) -> str:
     """A fill direction as ``Trellis(direction=...)`` is best written: ``"h"``, ``"v"``, or
     its two letters."""
     return {v: k for k, v in DIRECTION_NAMES.items()}.get(direction, direction)
+
+
+def _less(layer: Layer, minus: Difference | None) -> Layer:
+    """A summary layer that takes differences (``stats.py``: ``minus``)."""
+    return layer if minus is None else \
+        replace(layer, stat_args={**layer.stat_args, "minus": minus})  # fmt: skip
+
+
+def _summary_less(minus: Difference, layer: Layer, made: list[Part]) -> bool:
+    """Note what a summary's differences are of; False: another axis than the others'."""
+    drawn = made[-1].layer
+    table = made[-1].table
+    assert drawn.x is not None
+    assert drawn.y is not None
+    along = layer.mark != "smooth" and layer.mark != "hist" and \
+        table.kind(drawn.y) == "category" and table.kind(drawn.x) != "category"  # fmt: skip
+    axis = "x" if along else "y"
+    if layer.mark == "barstat" and layer.stat_args["stat"] == "count":
+        axis = "x" if drawn.x == COUNT else "y"
+    if minus.axis not in (None, axis):
+        minus.left.append((layer.name, "its values are on another axis"))
+        return False
+    minus.axis = axis
+    minus.names.add(drawn.x if axis == "x" else drawn.y)
+    return True
 
 
 def _plain_indices(drawn: list[_Drawn]) -> dict[int, int]:

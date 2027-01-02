@@ -3227,6 +3227,8 @@ def compared_with(plot: Trellis) -> str | None:
     if ref is None:
         return None
     spec, buffers = plot._shown_scene()
+    if spec.get("difference"):
+        return spec["difference"]["text"]
     refs = references(plot._grid, ref)
     names = [panel_name(spec, i) for i in range(len(spec["panels"]))]
     if refs is None:
@@ -3508,7 +3510,7 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
         svg.text(width / 2, lay.height * 0.4, said, th["muted"],
                  size=size, anchor="middle", baseline="top")  # fmt: skip
 
-    refs = references(plot._grid, plot.compared)
+    refs = None if spec.get("difference") else references(plot._grid, plot.compared)
     if refs is not None:  # the marks of the panel each is compared with, grey (view.ts)
         for layer in marks:
             if layer.spec.get("context") or layer.spec.get("compared") == "covered":

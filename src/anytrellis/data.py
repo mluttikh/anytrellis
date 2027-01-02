@@ -98,6 +98,8 @@ class Table:
         self._categories: frozenset[str] = frozenset()
         """Number columns read as categories (``Trellis.as_category``)."""
         self._memo: dict[Any, Any] = {}
+        self._replaced: dict[str, Column] = {}
+        """Columns computed for a plot (``replaced``), not among the rows it gives back."""
         self._cuts: dict[str, Ranges | Periods] = {}
         """Number columns split into ranges, by the name of the column of ranges (``cut``)."""
         import narwhals as nw
@@ -144,7 +146,7 @@ class Table:
         return self._lazy
 
     def __contains__(self, name: object) -> bool:
-        return name in self.names or name in self._cuts
+        return name in self.names or name in self._cuts or name in self._replaced
 
     def cut(self, ranges: Sequence[Ranges | Periods]) -> None:
         """Have a column of the ranges (or periods) of each of these columns that the table has
@@ -236,6 +238,18 @@ class Table:
     def categorical(self, name: str) -> bool:
         """Whether number column ``name`` is read as categories."""
         return name in self.categories
+
+    def replaced(self, columns: Mapping[str, Column]) -> Table:
+        """This table with number columns computed from its rows, new or in place of its own
+        (a difference from another panel). Its rows (``take``) are as they were."""
+        import copy
+
+        out = copy.copy(self)
+        out._replaced = {**self._replaced, **columns}
+        out._cache = {**self._cache, **columns}
+        out._named = {k: c for k, c in self._named.items() if k not in columns}
+        out._memo = {}
+        return out
 
     def column(self, name: str) -> Column:
         if name not in self._cache and name in self._cuts:
@@ -408,6 +422,8 @@ class Table:
 
     def raw(self, name: str) -> np.ndarray:
         """A column's values as they are (for tooltips)."""
+        if name in self._replaced:
+            return self._replaced[name].values
         if isinstance(self._frame, Mapping):
             return np.asarray(self._frame[name]).ravel()
         if self._lazy is not None and name not in self._read_names:

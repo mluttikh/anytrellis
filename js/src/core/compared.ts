@@ -87,14 +87,29 @@ export function outlineSet(scene: Scene, layer: LayerData, p: number, alongY: bo
 export const OUTLINE_KIND = KIND_CAPSULE;
 
 /** What the panels are compared with: a panel's name, or in a grid a row, a column or both
- * (Python: Trellis.compare). */
-export type Reference = string | { row?: string; col?: string };
+ * (Python: Trellis.compare). With `show`, Python draws the differences from it instead of its
+ * marks in grey (a wrap's panel: `panel`). */
+export type Show = "marks" | "difference" | "percent";
+export type Reference = string | { panel?: string; row?: string; col?: string; show?: Show };
+
+export function howShown(ref: Reference | null): Show {
+  return (ref !== null && typeof ref === "object" && ref.show) || "marks";
+}
+
+/** The same reference, shown another way (compared.py: shown_as). */
+export function shownAs(ref: Reference, show: Show): Reference {
+  if (typeof ref === "string") return show === "marks" ? ref : { panel: ref, show };
+  const { show: _, ...where } = ref;
+  if (show !== "marks") return { ...where, show };
+  return where.panel ?? where;
+}
 
 /** The panel each panel is compared with (compared.py: references): itself where it is that
  * one, -1 where there is none. Null: nothing to compare with, or not in this plot. */
 export function references(spec: TrellisSpec, ref: Reference | null): number[] | null {
   const { grid, panels } = spec;
   if (ref === null || panels.length < 2) return null;
+  if (typeof ref === "object" && ref.panel !== undefined) ref = ref.panel;
   if (typeof ref === "string") {
     const at = grid.kind === "grid" ? -1 : panels.findIndex((_, i) => panelName(spec, i) === ref);
     return at < 0 ? null : panels.map(() => at);
@@ -112,7 +127,8 @@ export function references(spec: TrellisSpec, ref: Reference | null): number[] |
 /** The reference in words: "1931 in each column". */
 export function referenceName(spec: TrellisSpec, ref: Reference): string {
   if (typeof ref === "string") return ref;
-  const { row, col } = ref;
+  const { panel, row, col } = ref;
+  if (panel !== undefined) return panel;
   if (row !== undefined && col !== undefined) return `${row} · ${col}`;
   if (row !== undefined) return spec.grid.col_labels.length > 1 ? `${row} in each column` : row;
   return spec.grid.row_labels.length > 1 ? `${col} in each row` : `${col}`;
@@ -132,7 +148,7 @@ export function choices(spec: TrellisSpec, index: number): Reference[] {
 
 export function sameReference(a: Reference | null, b: Reference | null): boolean {
   if (a === null || b === null || typeof a === "string" || typeof b === "string") return a === b;
-  return a.row === b.row && a.col === b.col;
+  return a.panel === b.panel && a.row === b.row && a.col === b.col && howShown(a) === howShown(b);
 }
 
 const panelsSaid = (n: number): string => `${n} ${n === 1 ? "panel" : "panels"}`;
