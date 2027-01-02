@@ -5,6 +5,7 @@ also as points' shapes and lines' dashes."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import duckdb
 import numpy as np
@@ -52,6 +53,24 @@ def test_descriptions_of_other_plots(make: Callable[[], Trellis], says: list[str
     text = make().description
     for part in says:
         assert part in text, text
+
+
+@pytest.mark.parametrize(
+    ("share", "own"),
+    [(True, ""), (False, "panel"), ("sliced", "panel"), ("row", "row"), ("col", "column")],
+)
+def test_ranges_of_their_own_are_said(share: Any, own: str) -> None:
+    t = Trellis(load("cars"), row="cylinders", col="origin").points(x="weight", y="mpg")
+    text = t.axis("y", share=share).description
+    said = f" (each {own} has its own range)" if own else ""
+    assert f"mpg from 9 to 46.6{said}; weight from 1613 to 5140." in text
+
+
+def test_one_panel_has_no_range_of_its_own() -> None:
+    t = Trellis(load("cars")).points(x="weight", y="mpg").axis("y", share=False)
+    assert "its own" not in t.description
+    one_row = Trellis(load("cars"), col="origin").points(x="weight", y="mpg")
+    assert "its own" not in one_row.axis("y", share="row").description
 
 
 def test_alt_replaces_it_and_saved_images_carry_it() -> None:

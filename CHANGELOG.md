@@ -45,6 +45,9 @@ All notable changes to anytrellis. The format follows
 
 - **`load="pages"` with a single page of panels** failed in `stats()`, in the table view and
   when saved as a page: "the database could not compute the panels' statistics".
+- **The description says when panels have their own ranges**: with `axis("y", share=False)` it
+  gave one range, as if the panels shared it. Now "y from 0.01 to 100 (each panel has its own
+  range)"; also for a row's, a column's or a page's.
 - **A DuckDB enum's levels keep their declared order** in panels, colours and on axes; they were
   in alphabetical order.
 - **Plots of a table without rows failed** for `ecdf()`, and for a category colour with

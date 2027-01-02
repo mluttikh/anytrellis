@@ -7,7 +7,7 @@ the only thing telling its series apart. anytrellis does five things about that.
 
 Every plot gets a sentence saying what it shows, made from what Python knows: its marks
 and what they plot, its panels, what its colours stand for, its rows and the ranges of
-its axes.
+its axes, and whether each panel has its own.
 
 ```python exec="on" source="above" session="a11y" result="text"
 from anytrellis import Trellis
