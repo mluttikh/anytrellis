@@ -44,7 +44,13 @@ from anytrellis.equal import Ranges, fit_equal, linked_panels
 from anytrellis.facets import place
 from anytrellis.formats import axis_format, number_format
 from anytrellis.pages import page_list, pins_of
-from anytrellis.selection import boxes_meet_polygon, ends_before, in_polygon, legend_range
+from anytrellis.selection import (
+    boxes_meet_polygon,
+    brush_parts,
+    ends_before,
+    in_polygon,
+    legend_range,
+)
 from anytrellis.styling import rgba
 from anytrellis.theme import CONTEXTS, NARROW, PRESETS
 from anytrellis.transforms import TRANSFORMS, forward, inverse
@@ -1620,6 +1626,14 @@ def _scene(spec: dict[str, Any], buffers: Buffers,
 
 def select(marks: list[_Marks], brush: dict[str, Any],
            legends: Sequence[dict[str, Any]]) -> list[np.ndarray | None]:  # fmt: skip
+    """Per mark layer, the instances in every brush combined in this one (None: a context
+    layer), as the browser selects them."""
+    each = [_select_one(marks, part, legends) for part in brush_parts(brush)]
+    return [None if m[0] is None else np.logical_and.reduce(m) for m in zip(*each, strict=True)]
+
+
+def _select_one(marks: list[_Marks], brush: dict[str, Any],
+                legends: Sequence[dict[str, Any]]) -> list[np.ndarray | None]:  # fmt: skip
     """Per mark layer, the instances a brush selects (None: a context layer), grown by link
     keys and by a summary's parts, as the browser selects them: in the brush (and its lasso),
     or within ``near`` of a point clicked."""
@@ -3552,7 +3566,8 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
         _draw_marks(svg, layer, coords, colors, views, base_x, base_y)
     _draw_outlines(svg, spec, marks, views, base_x, base_y, refs, th["text"])
 
-    rects = [b for v in views if (b := _brush_rect(brush, v)) is not None]
+    parts = brush_parts(brush) if brush else []
+    rects = [b for v in views for part in parts if (b := _brush_rect(part, v)) is not None]
     _draw_front(svg, spec, lay, views, th, texts, rects, marks)
     if inset_legend:
         _draw_legend(svg, placed, 0, th)

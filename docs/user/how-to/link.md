@@ -71,6 +71,11 @@ Whoever reads the plot can switch: the header of a plot with a selection has a "
 button, or "Don't combine". In Python, `narrowed.combine = None` does the same, and keeps the
 selection made last.
 
+The panels of *one* plot combine in the same way, with
+[`Trellis(link=, combine="all")`](../tutorials/select.md#3-follow-things-across-panels). Linked to
+other plots, what is in all its panels' selections is the plot's selection; the "Combine" button
+of such a plot then switches both.
+
 Combining answers a question you have: which rows fit this description? To look around, a new
 selection that replaces the last is handier, so that is the default.
 

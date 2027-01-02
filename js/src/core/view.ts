@@ -49,7 +49,7 @@ import { Pager } from "./pager";
 import { pageLabels, pageList, panelOrder, pinsOf } from "./pages";
 import { createRenderer } from "./renderers/select";
 import type { Draw, InstanceSet, Renderer } from "./renderers/renderer";
-import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inBoth, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "./selection";
+import { type Brush, type Highlight, type LegendChoice, type Selection, brushPanel, brushParts, filled, highlighted, inBoth, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend, withLegend, withPart } from "./selection";
 import { CANVAS_MOST, fitDpr, KIND_RECT } from "./renderers/renderer";
 
 export type { Highlight } from "./selection";
@@ -85,6 +85,8 @@ export interface ViewOptions {
   onClear?: () => void;
   /** The reader chose whether the link's selections are combined. */
   onCombine?: (combine: "all" | null) => void;
+  /** The same of the plot's own panels (Trellis(link=)): the reader switched. */
+  onCombinePanels?: (combine: "all" | null) => void;
   /** Save an exported image where Python runs (a notebook's folder); resolves with its
    * path. Absent (a saved page): the Export menu only copies and downloads. */
   onSaveFile?: (name: string, data: Blob) => Promise<string>;
@@ -336,6 +338,8 @@ export class TrellisView {
   /** Layers drawn in more detail than the spec's (Python, for the view shown), by index. */
   private readonly detail = new Map<number, MarkLayerSpec>();
   private detailQueue: Promise<void> = Promise.resolve();
+  /** The spec last given, loaded (or failed). */
+  private specLoaded: Promise<void> = Promise.resolve();
   private lay: Layout | null = null;
   /** The panels moving to their places (motion.ts): where each started, and when. */
   private motion: { from: Map<number, Rect>; start: number } | null = null;
@@ -363,6 +367,8 @@ export class TrellisView {
   private highlight: Highlight | null = null;
   /** Its link, for the header (null: not linked). */
   private link: LinkState | null = null;
+  /** "all": a brush in each panel, and what is in all of them selected (Trellis(combine=)). */
+  private combine: "all" | null = null;
   /** What its own brush selects, whatever linked plots do (null: no brush). */
   private own: Selection | null = null;
   /** The legends drawn (legendbox.ts). */
@@ -396,6 +402,8 @@ export class TrellisView {
   private hoverKey = "";
   /** The brush as a move started. */
   private dragBrush: Brush | null = null;
+  /** Of it, the one being moved. */
+  private dragPart: Brush | null = null;
   private needSelect = false;
   /** The values written on each panel's lines: what they were placed for (the lines and the
    * text, the view), and the view last seen and since when. */
@@ -658,7 +666,13 @@ export class TrellisView {
   }
 
   /** Show a spec: wait for its buffers, then draw it. */
-  async setSpec(spec: TrellisSpec): Promise<void> {
+  setSpec(spec: TrellisSpec): Promise<void> {
+    const loading = this.loadSpec(spec);
+    this.specLoaded = loading.catch(() => {});
+    return loading;
+  }
+
+  private async loadSpec(spec: TrellisSpec): Promise<void> {
     const version = ++this.specVersion;
     if (!spec || !spec.panels) return;
     this.reportedView = ""; // a new spec: report the view again
@@ -716,7 +730,8 @@ export class TrellisView {
    * order sent, each once its buffers are here. One whose buffers Python no longer has was
    * replaced by a later message. */
   setDetail(layers: DetailLayer[]): Promise<void> {
-    this.detailQueue = this.detailQueue.then(() => this.applyDetail(layers)).catch((err) => console.warn("[anytrellis] detail:", err));
+    // (a spec still loading, or the renderer starting: its layers are wanted after)
+    this.detailQueue = this.detailQueue.then(() => this.specLoaded).then(() => this.applyDetail(layers)).catch((err) => console.warn("[anytrellis] detail:", err));
     return this.detailQueue;
   }
 
@@ -1346,6 +1361,33 @@ export class TrellisView {
     if (!same) this.setBrush(brush, false);
   }
 
+  /** Whether selections in several panels are combined, from Python (Trellis.combine). */
+  setCombine(combine: "all" | null): void {
+    this.combine = combine;
+    this.request(); // (the header's switch)
+  }
+
+  /** The header's switch: selections combined, or from now on the last alone. */
+  private switchCombine(combine: "all" | null): void {
+    if (this.spec?.link_noun) {
+      this.setCombine(combine);
+      this.opts.onCombinePanels?.(combine);
+      if (!combine && this.brush?.and) this.setBrush(brushParts(this.brush).at(-1)!, true);
+    }
+    if (this.link) this.opts.onCombine?.(combine);
+  }
+
+  /** How many selections it has of its own (one per panel, combined). */
+  selections(): number {
+    return brushParts(this.brush).length;
+  }
+
+  /** `base` with a selection made in `panel`: beside the other panels', combined, or in
+   * their place. */
+  private placed(next: Brush | null, panel: number | null, base: Brush | null): Brush | null {
+    return this.combine && this.spec?.link_noun ? withPart(base, next, panel) : next;
+  }
+
   /** The marks its own selection selects, per spec layer (null: a layer with none drawn),
    * or null: nothing of its own selected (a saved page's link reads them). */
   ownSelection(): (Uint8Array | null)[] | null {
@@ -1418,10 +1460,9 @@ export class TrellisView {
     });
   }
 
-  /** The brush where it shows in view `v` (px, in the panel), or null. */
-  private brushRect(v: PanelView): Rect | null {
-    const b = this.brush;
-    if (!b || (!b.x && !b.y) || b.lasso || b.at?.length || (b.panel !== null && b.panel !== undefined && b.panel !== v.panel)) return null;
+  /** A brush where it shows in view `v` (px, in the panel), or null. */
+  private brushRect(b: Brush, v: PanelView): Rect | null {
+    if ( (!b.x && !b.y) || b.lasso || b.at?.length || (b.panel !== null && b.panel !== undefined && b.panel !== v.panel)) return null;
     const r = v.rect;
     let x0 = r.x;
     let x1 = r.x + r.w;
@@ -1442,13 +1483,17 @@ export class TrellisView {
     return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
   }
 
-  /** Whether (x, y) (px) is in the brush where it shows in view `v`: its box, its lasso. */
-  private inBrush(v: PanelView, x: number, y: number): boolean {
-    const b = this.brush;
-    if (b?.lasso && (b.panel === null || b.panel === undefined || b.panel === v.panel)) {
+  /** The brush (x, y) (px) is in, where it shows in view `v`, or null. */
+  private brushAt(v: PanelView, x: number, y: number): Brush | null {
+    return brushParts(this.brush).filter((b) => this.inBrush(b, v, x, y)).at(-1) ?? null;
+  }
+
+  /** Whether (x, y) (px) is in a brush where it shows in view `v`: its box, its lasso. */
+  private inBrush(b: Brush, v: PanelView, x: number, y: number): boolean {
+    if (b.lasso && (b.panel === null || b.panel === undefined || b.panel === v.panel)) {
       return inPolygon((x - v.map.ox) / v.map.sx, (y - v.map.oy) / v.map.sy, b.lasso);
     }
-    const br = this.brushRect(v);
+    const br = this.brushRect(b, v);
     return !!br && x >= br.x && x <= br.x + br.w && y >= br.y && y <= br.y + br.h;
   }
 
@@ -1483,7 +1528,8 @@ export class TrellisView {
     const hit = v && scene ? pick(scene, v.panel, v.map, x, y, HOVER_RADIUS, this.skipped()) : null;
     if (!hit || !v) {
       if (add) return;
-      if (this.brush) this.setBrush(null, true);
+      // combined: this panel's alone goes
+      if (this.brush) this.setBrush(this.placed(null, v?.panel ?? null, this.brush), true);
       else if (this.highlight && !this.link?.combine) this.opts.onClear?.(); // (the other plot's)
       return;
     }
@@ -1496,10 +1542,12 @@ export class TrellisView {
     }
     // half a pixel either way: that mark (and any drawn on it)
     const near: [number, number] = [0.5 / Math.abs(v.map.sx), 0.5 / Math.abs(v.map.sy)];
-    const before = add && this.brush?.at ? this.brush.at : [];
+    const mine = this.combine ? brushParts(this.brush).find((b) => brushPanel(b) === v.panel) : this.brush;
+    const before = add && mine?.at ? mine.at : [];
     const same = (p: [number, number, number | null]): boolean => p[2] === v.panel && Math.abs(p[0] - ux) <= near[0] && Math.abs(p[1] - uy) <= near[1];
     const at = before.some(same) ? before.filter((p) => !same(p)) : [...before, [ux, uy, v.panel] as [number, number, number | null]];
-    this.setBrush(at.length ? { x: null, y: null, panel: null, legend: this.brush?.legend ?? null, at, near } : null, true);
+    const clicked = at.length ? { x: null, y: null, panel: null, legend: this.brush?.legend ?? null, at, near } : null;
+    this.setBrush(this.placed(clicked, v.panel, this.brush), true);
   }
 
   /** A brush from a drag in views[d.view], shaped as a zoom box would be. */
@@ -2044,10 +2092,12 @@ export class TrellisView {
     this.front_.ends = this.endsOf(views, front);
     const ringed = this.focused === null ? views.find((v) => v.panel === this.ring) : undefined;
     this.front_.ring = ringed ? ringed.rect : null;
-    this.front_.brushes = this.brush ? (views.map((v) => this.brushRect(v)).filter(Boolean) as Rect[]) : [];
-    const lasso = this.brush?.lasso;
-    const own = (v: PanelView): boolean => this.brush?.panel === null || this.brush?.panel === undefined || this.brush.panel === v.panel;
-    this.front_.lassos = lasso ? views.filter(own).map((v) => ({ clip: v.rect, points: lasso.map(([a, b]): [number, number] => [v.map.ox + a * v.map.sx, v.map.oy + b * v.map.sy]) })) : [];
+    const brushes = brushParts(this.brush);
+    this.front_.brushes = views.flatMap((v) => brushes.map((b) => this.brushRect(b, v)).filter((r) => r !== null));
+    this.front_.lassos = brushes.flatMap(({ lasso, panel }) => {
+      const own = lasso ? views.filter((v) => panel === null || panel === undefined || panel === v.panel) : [];
+      return own.map((v) => ({ clip: v.rect, points: lasso!.map(([a, b]): [number, number] => [v.map.ox + a * v.map.sx, v.map.oy + b * v.map.sy]) }));
+    });
     drawFront(front, this.spec, lay, views, this.panelTheme(), this.front_);
     this.updateChips();
     this.updateViewName();
@@ -2097,20 +2147,28 @@ export class TrellisView {
     const sel = this.selection;
     const link = this.link;
     const clearAll = this.opts.onClear;
-    const both = link && link.selections > 1;
-    // (a narrow header has no room for the switch: Clear stays)
-    const combine = this.opts.onCombine;
+    const both = link?.count !== undefined; // selections in several plots
+    const own = this.selections();
+    // the switch: of the plot's panels, of the linked plots, or of both. (A narrow header has
+    // no room for it: Clear stays)
+    const among = [this.brush && this.spec?.link_noun ? "panel" : "", link && this.opts.onCombine ? "linked plot" : ""].filter(Boolean);
+    const combined = !!this.combine || !!link?.combine;
     const wide = this.root.clientWidth >= SWITCH_WIDTH;
     const more: [string, () => void, string?][] =
-      !link || !combine || !wide
+      !among.length || !wide
         ? []
-        : link.combine
-          ? [["Don't combine", () => combine(null), "A new selection replaces those of the linked plots"]]
-          : [["Combine", () => combine("all"), "Keep this selection when selecting in a linked plot, to find what is in both"]];
+        : combined
+          ? [["Don't combine", () => this.switchCombine(null), `A new selection replaces those of the other ${among.join("s and ")}s`]]
+          : [["Combine", () => this.switchCombine("all"), `Keep this selection when selecting in another ${among.join(" or ")}, to find what is in both`]];
     if (sel && this.brush) {
-      const text = both ? combinedText(link) : `${sel.selected.toLocaleString()} of ${sel.total.toLocaleString()} marks selected`;
-      if (wide && link?.others && link.combine && clearAll) more.push(["Clear all", () => clearAll(), "No selection in any linked plot"]);
-      chips.push(["select", text, "Clear", () => this.setBrush(null, true), more]);
+      const text = both
+        ? combinedText(link)
+        : own > 1
+          ? combinedText({ selections: own, count: this.own?.keys, noun: this.spec?.link_noun ?? "rows" })
+          : `${sel.selected.toLocaleString()} of ${sel.total.toLocaleString()} marks selected`;
+      const everywhere = wide && link?.others && link.combine && clearAll;
+      if (everywhere) more.push(["Clear all", () => clearAll(), "No selection in any linked plot"]);
+      chips.push(["select", text, own > 1 && !everywhere ? "Clear all" : "Clear", () => this.setBrush(null, true), more]);
     } else if (sel && this.highlight && clearAll) {
       chips.push(["select", both ? combinedText(link) : "Selected in a linked plot", link?.combine ? "Clear all" : "Clear", () => clearAll(), more]);
     }
@@ -2804,7 +2862,8 @@ export class TrellisView {
         else if (this.mode === "zoom") kind = e.shiftKey ? "pan" : "box";
         else if (e.shiftKey) kind = "box";
         else if (this.mode === "select" || this.mode === "lasso") {
-          kind = this.inBrush(v, x, y) ? "move" : this.mode === "lasso" ? "lasso" : "brush";
+          this.dragPart = this.brushAt(v, x, y);
+          kind = this.dragPart ? "move" : this.mode === "lasso" ? "lasso" : "brush";
           this.dragBrush = this.brush;
         } else kind = "pan";
         this.drag = { kind, view: vi, x, y, xr: [...v.x], yr: [...v.y], moved: false, focused, path: kind === "lasso" ? [[x, y]] : undefined };
@@ -2849,7 +2908,7 @@ export class TrellisView {
           }
           if (d.kind === "brush") {
             this.front_.hovers = [];
-            this.setBrush(this.brushOf(d, x, y), false);
+            this.setBrush(this.placed(this.brushOf(d, x, y), v.panel, this.dragBrush), false);
             this.opts.onBrushing?.(this.brush);
             return;
           }
@@ -2857,17 +2916,18 @@ export class TrellisView {
             const last = d.path[d.path.length - 1];
             if (Math.hypot(x - last[0], y - last[1]) >= 2) d.path.push([x, y]);
             this.front_.hovers = [];
-            this.setBrush(this.lassoOf(d), false);
+            this.setBrush(this.placed(this.lassoOf(d), v.panel, this.dragBrush), false);
             this.opts.onBrushing?.(this.brush);
             return;
           }
-          if (d.kind === "move" && this.dragBrush) {
-            const b = this.dragBrush;
+          if (d.kind === "move" && this.dragPart) {
+            const b = this.dragPart;
             const mx = (x - d.x) / v.map.sx;
             const my = (y - d.y) / v.map.sy;
             this.front_.hovers = [];
             const lasso = b.lasso ? b.lasso.map(([a, c]): [number, number] => [a + mx, c + my]) : null;
-            this.setBrush({ x: b.x ? [b.x[0] + mx, b.x[1] + mx] : null, y: b.y ? [b.y[0] + my, b.y[1] + my] : null, panel: b.panel ?? null, legend: b.legend ?? null, lasso }, false);
+            const moved = { x: b.x ? ([b.x[0] + mx, b.x[1] + mx] as Range) : null, y: b.y ? ([b.y[0] + my, b.y[1] + my] as Range) : null, panel: b.panel ?? null, legend: b.legend ?? null, lasso };
+            this.setBrush(this.placed(moved, b.panel ?? null, this.dragBrush), false);
             this.opts.onBrushing?.(this.brush);
             return;
           }
@@ -3161,7 +3221,10 @@ export class TrellisView {
           return true;
         }
         if (this.brush) {
-          this.setBrush(null, true);
+          // combined: the panel's the pointer is on, or else the last made
+          const parts = brushParts(this.brush);
+          const own = parts.find((b) => brushPanel(b) === this.pointerPanel) ?? parts.at(-1)!;
+          this.setBrush(parts.length > 1 ? withPart(this.brush, null, brushPanel(own)) : null, true);
           return true;
         }
         if (this.highlight && !this.link?.combine && this.focused === null && this.opts.onClear) {
@@ -3796,7 +3859,7 @@ export class TrellisView {
         preview: (choice) => this.previewLegend(choice),
         range: (index, range) => {
           const b = this.brush;
-          this.setBrush({ x: b?.x ?? null, y: b?.y ?? null, panel: b?.panel ?? null, legend: range ? { index, levels: [], range } : null }, true);
+          this.setBrush(withLegend(b, range ? { index, levels: [], range } : null), true);
         },
       },
       this.legendPosition() !== "none",
@@ -3827,7 +3890,7 @@ export class TrellisView {
       choose: (legend) => {
         const b = this.brush;
         if (!legend && !b?.legend) return;
-        this.setBrush({ x: b?.x ?? null, y: b?.y ?? null, panel: b?.panel ?? null, legend }, true);
+        this.setBrush(withLegend(b, legend ?? null), true);
       },
       isolate: (choice) => this.isolate(choice),
       preview: (choice) => this.previewLegend(choice),
@@ -3840,7 +3903,7 @@ export class TrellisView {
     const b = this.brush;
     const current = b?.legend && !b.legend.range ? b.legend : null;
     const legend = toggleLegend(current, index, level, add);
-    this.setBrush({ x: b?.x ?? null, y: b?.y ?? null, panel: b?.panel ?? null, legend }, true);
+    this.setBrush(withLegend(b, legend ?? null), true);
   }
 
   /** A click on a stepped scale's bin: select its range of values (again: none; with
@@ -3852,7 +3915,7 @@ export class TrellisView {
     const have = b?.legend?.index === index ? (b.legend.range ?? null) : null;
     const range = toggleBin(have, lg, bin, add);
     const legend = range ? { index, levels: [], range } : null;
-    this.setBrush({ x: b?.x ?? null, y: b?.y ?? null, panel: b?.panel ?? null, legend }, true);
+    this.setBrush(withLegend(b, legend), true);
   }
 
   /** Hovering a legend entry: its marks stand out in every panel, the others fade, until

@@ -1120,7 +1120,7 @@ def test_log_axis_sends_log10_values_and_leaves_out_non_positive():
     assert t._tooltip(0, 1) == [["name", "b"]]
     t.select(y=(50, 200))  # values, not logs
     assert list(t.selected()["name"]) == ["b"]
-    lo, hi = t.selection["y"]  # ty: ignore[not-subscriptable]
+    lo, hi = t.selection["y"]
     assert np.isclose(lo, 50)
     assert np.isclose(hi, 200)
 
@@ -1177,7 +1177,7 @@ def test_sqrt_and_symlog_axes_send_their_units():
     assert np.allclose(c[:, 1], [0.0, 2.0, 4.0])
     t.select(x=(-200, 5), y=(1, 20))  # values, not units
     assert list(t.selected()["name"]) == ["b"]
-    lo, hi = t.selection["x"]  # ty: ignore[not-subscriptable]
+    lo, hi = t.selection["x"]
     assert np.isclose(lo, -200)
     assert np.isclose(hi, 5)
     r = (

@@ -49,6 +49,11 @@ All notable changes to anytrellis. The format follows
   it is the keys in all of them. The header says how many there are, and its Combine button (or
   `link.combine = "all"`) switches, in saved pages too. By default a new selection still replaces
   the last.
+- **Selections in several panels can be combined**: with `Trellis(link="country", combine="all")`
+  each panel keeps its own, and the countries in all of them stand out: many children in 1955
+  *and* few in 2005. Brushes, lassos and clicks combine, in saved pages, images and `selected()`
+  (`load="pages"` too), and in `pairs(combine="all")`. The header counts them and has the switch.
+  `selection` is then a list, one per panel; without `combine=` nothing changes.
 - **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
   for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
   January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,
@@ -83,6 +88,12 @@ All notable changes to anytrellis. The format follows
 
 ### Fixed
 
+- A legend entry clicked after drawing a lasso or clicking marks kept the lasso's bounding box, or
+  nothing, in place of it: the lasso or the marks now stay, narrowed to the colour.
+- In a wrap shown a page at a time, `select(panel=...)` of a page not read yet highlighted nothing
+  until a page was turned.
+- In a notebook, a page turned or a selection made right after showing a plot could miss the
+  data of its panels, when the browser was still starting.
 - **`load="pages"` with a single page of panels** failed in `stats()`, in the table view and
   when saved as a page: "the database could not compute the panels' statistics".
 - **The description says when panels have their own ranges**: with `axis("y", share=False)` it

@@ -22,6 +22,47 @@ from anytrellis.layers import Geometry
 from anytrellis.transforms import TRANSFORMS, inverse
 
 Brush = dict[str, Any]
+"""What is selected, as the browser has it (selection.ts): ``x``, ``y``, ``panel``, and where
+it has them ``legend``, ``lasso``, ``at`` and ``near``. ``and``: the brushes of other panels, the
+one made first at the front, when they are combined (``Trellis(combine="all")``): what is selected
+is in all of them. The legend's colours narrow each."""
+
+
+def _located(brush: Brush) -> bool:
+    """Whether a brush selects somewhere: a range, a lasso or marks clicked (not colours only)."""
+    return bool(brush.get("x") or brush.get("y") or brush.get("at"))
+
+
+def brush_parts(brush: Brush) -> list[Brush]:
+    """The brushes combined in one (the one made last at the end), or itself alone; each with
+    the legend's colours chosen."""
+    last = {k: v for k, v in brush.items() if k != "and"}
+    parts = [p for p in (*(brush.get("and") or ()), last) if _located(p)]
+    return [{**p, "legend": brush.get("legend")} for p in parts] or [last]
+
+
+def brush_panel(brush: Brush) -> int | None:
+    """The panel a brush was made in (marks clicked: theirs), or None: every panel."""
+    if brush.get("at"):
+        panels = {c[2] for c in brush["at"]}
+        return None if len(panels) > 1 or None in panels else int(next(iter(panels)))
+    return None if brush.get("panel") is None else int(brush["panel"])
+
+
+def with_part(brush: Brush | None, part: Brush | None, panel: int | None) -> Brush | None:
+    """``brush`` with ``part`` in place of what it selects in ``panel`` (None: nothing there
+    now); the other panels' stay (selection.ts: withPart)."""
+    kept = [{k: v for k, v in p.items() if k != "legend"}
+            for p in (brush_parts(brush) if brush else [])
+            if _located(p) and brush_panel(p) != panel]  # fmt: skip
+    legend = (part or brush or {}).get("legend")
+    if part is None or not _located(part):
+        if not kept:
+            return {"x": None, "y": None, "panel": None, "legend": legend} if legend else None
+        part = {**kept.pop(), "legend": legend}
+    return {**part, "and": kept} if kept else part
+
+
 """``{"x": [lo, hi] or None, "y": [lo, hi] or None, "panel": index or None}``, the ranges
 in axis units relative to the axis origins (as the spec's coordinates are); no panel:
 every panel. A lasso adds ``"lasso": [[x, y], ...]``, its corners (the ranges: their

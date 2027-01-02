@@ -45,6 +45,7 @@ satisfy this description?", and those that don't suit looking for what is unusua
 
 ## Known limits
 
-- Within one plot (`Trellis(link=)`) a brush in another panel still replaces the first.
+- Within one plot (`Trellis(link=)`) a brush in another panel replaces the first, unless its own
+  `combine="all"` is set (0069).
 - A line's piece belongs to the rows at both ends. In the plot that was brushed it can stand out
   when one end is in its own brush and the other end in the other plots' selections.

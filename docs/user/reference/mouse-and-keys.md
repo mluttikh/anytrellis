@@ -20,7 +20,7 @@ shortcuts don't also act on them.
 | Drag | inside the brush or the lasso | move it |
 | Click | a mark, select or lasso on | select that mark (and with `link=`, its key in every panel) |
 | Shift, Cmd or Ctrl+click | a mark, select or lasso on | add it to the marks clicked, or take it away |
-| Click | no mark, select or lasso on | clear the selection |
+| Click | no mark, select or lasso on | clear the selection (with `combine="all"`: this panel's) |
 | Hover | a mark | its values, a crosshair in every panel that shares x, and the pointer's x and y on the axes |
 | Hover | lines coloured by category | every series at the nearest x, top to bottom |
 | Click | a panel, with a tooltip shown | pin the tooltip: it stays, to compare with the next one and to copy from |
@@ -94,7 +94,7 @@ its text. A click away from the marks, ++esc++ or its
 | ++y++ | fit y to the data in view, and keep fitting it as x changes; again to stop |
 | ++s++ | drag draws a selection brush, and back |
 | ++l++ | drag draws a lasso, and back |
-| ++esc++ | unpin the tooltip; with none, show every legend entry again; then let go of the mark the arrow keys reached, or their ring; then stop comparing; then clear the selection; then back to all panels |
+| ++esc++ | unpin the tooltip; with none, show every legend entry again; then let go of the mark the arrow keys reached, or their ring; then stop comparing; then clear the selection (with several combined: the one in the panel the pointer is on, or else the last made); then back to all panels |
 | ++left++ ++right++ ++up++ ++down++ | move a ring from panel to panel (its name is said); in a panel opened, or a plot of one panel, step through its marks: ++left++ ++right++ along x, ++up++ ++down++ to the nearest mark above or below. Each shows its tooltip, said to a screen reader |
 | ++home++ ++end++ | in a panel opened (or a plot of one): its first or last mark |
 | ++t++ | the plot as a table: each panel's statistics, and the rows when 500 or fewer |
@@ -138,6 +138,7 @@ toolbar, each with its way back:
 | Zoomed in x (y, x and y) | Reset: the zoom the plot started with |
 | 267 of 693 marks selected | Clear: no selection |
 | Selected in a linked plot | Clear: that plot's selection |
+| 16 values of country in both selections (`combine="all"`: two panels) | Clear all: every panel's selection |
 | 59 rows in both selections (linked plots, combined) | Clear: this plot's selection; Clear all: every plot's |
 | 2 filters: 12 of 40 panels | Clear: the paged wrap's filters and name search |
 | Compared with Japan, in grey | Clear: compare with none |
