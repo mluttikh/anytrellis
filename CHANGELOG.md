@@ -40,6 +40,10 @@ All notable changes to anytrellis. The format follows
   and smooths. Error bars and smooths get the interval of the difference. Values without a match
   are left out and counted in the header, which in a notebook also switches between marks,
   difference and percent.
+- **Panels sort by how much they differ**: while a paged wrap shows `compare(show="difference")`
+  or `"percent"`, `t.sort_panels("difference", descending=True)` puts the panels least like the
+  reference first. `"mean difference"` tells the higher ones from the lower. Both are in the page
+  bar's sort and filters, in `t.stats()` and in the table view.
 - **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
   for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
   January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,

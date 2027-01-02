@@ -287,3 +287,110 @@ def test_the_browser_is_told_when_there_is_none() -> None:
     assert t.compared == "A"
     (told,) = [m for m in sent if m["type"] == "notice"]
     assert "several rows at one place" in told["text"]
+
+
+# ---- sorted by the differences ---------------------------------------------------------------
+
+
+def shifted(shifts: dict[str, list[float]]) -> pl.DataFrame:
+    """A line for each name: 10, 20, 30 and its shifts."""
+    rows = [(g, t, 10.0 * (t + 1) + s) for g, v in shifts.items() for t, s in enumerate(v)]
+    return pl.DataFrame(rows, schema=["g", "t", "y"], orient="row")
+
+
+SHIFTS = {"ref": [0.0, 0, 0], "up": [1.0, 1, 1], "both": [6.0, -6, 0], "down": [-3.0, -3, -3]}
+
+
+def sortable(show: Any = "difference") -> Trellis:
+    t = Trellis(shifted(SHIFTS), wrap="g", cols=2, rows=2).line(x="t", y="y")
+    return t.compare("ref", show=show)
+
+
+def test_panels_sort_by_the_size_of_their_differences_or_by_their_mean() -> None:
+    t = sortable().sort_panels("difference", descending=True)
+    assert t.shown_panels() == ["both", "down", "up", "ref"]  # both's cancel out, but differ
+    t.sort_panels("mean difference")
+    assert t.shown_panels() == ["down", "both", "ref", "up"]  # (a tie: as given)
+    stats = t.stats()
+    at = [stats["panel"].index(n) for n in ("ref", "up", "both", "down")]
+    assert [stats["difference"][i] for i in at] == [0, 1, 4, 3]
+    assert [stats["mean difference"][i] for i in at] == [0, 1, 0, -3]
+    spec = t._scene()[0]["pages"]["stats"][-2]
+    assert (spec["name"], spec["label"]) == ("difference", "difference from ref")
+    t.compare("up", show="difference").sort_panels("difference")
+    assert t.shown_panels()[0] == "up"
+
+
+def test_in_percent_and_kept_in_code_and_views() -> None:
+    t = sortable("percent").sort_panels("difference", descending=True)
+    assert t.stats()["difference"][t.panels().index("up")] == pytest.approx((10 + 5 + 10 / 3) / 3)
+    assert t._stats[-2].text[t.panels().index("up")] == "6.111%"
+    code = t.code()
+    assert code.index(".compare(") < code.index(".sort_panels(")  # it runs as written
+    t.filter_panels(difference=(1, None)).save_view("most").compare().show_view("most")
+    assert t.paging["sort"] == "difference"
+    assert t.paging["where"] == {"difference": [1, None]}
+    assert "ref" not in t.shown_panels()
+
+
+def test_the_sort_goes_with_the_differences() -> None:
+    t = sortable().sort_panels("difference").filter_panels(difference=(2, None), rows=(1, None))
+    w = t.widget
+    w.compare_panel = {"panel": "ref", "show": "percent"}  # another unit: not its range
+    assert w.paging["sort"] == "difference"
+    assert w.paging["where"] == {"rows": [1, None]}
+    w.compare_panel = "ref"
+    assert w.paging["sort"] is None
+    assert "sort_panels" not in t.code()
+    t.sort_panels("rows").compare("ref", show="difference").compare()
+    assert t.paging["sort"] == "rows"
+    with pytest.raises(ValueError, match="first give what to subtract"):
+        t.sort_panels("difference")
+    given = pl.DataFrame({"g": list(SHIFTS), "difference": [4.0, 3, 2, 1]})
+    own = sortable().panel_stats(given).sort_panels("difference")  # the user's, of that name
+    assert own.shown_panels() == ["down", "both", "up", "ref"]
+    assert own.compare().paging["sort"] == "difference"
+
+
+def test_sorted_by_summaries_and_from_the_database() -> None:
+    import duckdb
+
+    data = groups()
+    rel = duckdb.from_arrow(data.to_arrow())
+    for add in (lambda t: t.errorbar(x="k", y="y"), lambda t: t.hist(x="x", bins=6),
+                lambda t: t.smooth(x="x", y="y", method="linear"),
+                lambda t: t.bars(x="y", y="k", stat="mean")):  # fmt: skip
+        made = [add(Trellis(d, wrap="g", rows=1, cols=2, load=load)).compare("A", show="difference")
+                for d, load in ((data, "all"), (rel, "pages"))]  # fmt: skip
+        here, there = (t.sort_panels("difference", descending=True) for t in made)
+        assert here.stats()["difference"][0] == 0
+        assert here.stats()["difference"][1] > 0
+        for name in ("difference", "mean difference"):
+            assert here.stats()[name] == pytest.approx(there.stats()[name], nan_ok=True)
+        assert here.shown_panels() == there.shown_panels()
+    eb = Trellis(data, wrap="g", rows=1, cols=2).errorbar(x="k", y="y")
+    eb.compare("A", show="difference")
+    means = data.group_by("g", "k").agg(pl.col("y").mean())
+    gap = [abs(means.filter(g="B", k=k)["y"][0] - means.filter(g="A", k=k)["y"][0]) for k in "uv"]
+    assert eb.stats()["difference"][1] == pytest.approx(sum(gap) / 2)
+
+
+def test_a_page_turned_keeps_what_the_database_computed(monkeypatch: pytest.MonkeyPatch) -> None:
+    import duckdb
+
+    import anytrellis.plot as plot
+
+    asked: list[Any] = []
+    real = plot.queried_parts
+    monkeypatch.setattr(plot, "queried_parts", lambda *a: asked.append(a) or real(*a))
+    rel = duckdb.from_arrow(groups().to_arrow())
+    t = Trellis(rel, wrap="g", rows=1, cols=1, load="pages").points(x="k", y="y")
+    t.errorbar(x="k", y="y").compare("A", show="difference")
+    _ = t.widget
+    said, n = t.description, len(asked)
+    t.show_page(3)
+    assert len(asked) == n
+    t._build()
+    assert len(asked) == n
+    assert t._minus is not None
+    assert t._minus.note(0) in said
