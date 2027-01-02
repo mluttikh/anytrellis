@@ -18,7 +18,15 @@ Trellis(df, wrap="depth")
 Trellis(df, wrap="depth").as_category("depth")
 ```
 
-Nothing else needs changing. Some plots look different:
+**A time facet with more than 12 different times is split into periods** (months, say), where it
+had a panel per time. For another step, such as a panel per day:
+
+```python
+Trellis(df, wrap=period("date", "day")).axis("x", share=True)
+```
+
+`share=True` matters with the same times along x: panels that are stretches of them no longer
+share that axis. Nothing else needs changing. Some plots look different:
 
 - **Missing categories are grey** and last in the legend; they had the palette's next colour.
   `palette={None: "#bd1f01"}` gives them a colour again. In those plots the built-in palettes

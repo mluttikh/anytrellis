@@ -212,7 +212,7 @@ def test_repeat_stacks_a_row_of_panels_per_column() -> None:
     spec, _ = t._scene()
     assert spec["grid"]["rows"] == 2
     assert spec["grid"]["row_labels"] == ["wind", "High (°C)"]  # as given, by their labels
-    assert t._share["y"] == "row"
+    assert t._shared_as("y") == "row"
     assert spec["y"]["title"] == ""
     wind, high = spec["panels"]
     assert wind["y"][1] < high["y"][1]  # each its own scale

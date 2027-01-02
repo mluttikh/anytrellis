@@ -25,6 +25,7 @@ import numpy as np
 
 from anytrellis.data import column_values, is_column, is_table
 from anytrellis.names import check_call, check_names
+from anytrellis.periods import Period
 from anytrellis.ranges import RANGES, Cut
 from anytrellis.theme import Theme
 
@@ -286,6 +287,8 @@ def literal(value: Any) -> str:
         return "{" + ", ".join(f"{literal(k)}: {literal(v)}" for k, v in value.items()) + "}"
     if isinstance(value, Theme):
         return _theme(value)
+    if isinstance(value, Period):
+        return call_text("period", [value.column, *([value.step] if value.step else [])], {})
     if isinstance(value, Cut):
         if value.width is not None:
             return call_text("cut", [value.column], {"width": value.width})

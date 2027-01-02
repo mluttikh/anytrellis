@@ -111,6 +111,10 @@ def main(out: Path) -> None:
     Trellis({"x": list(range(40)), "y": list(range(40)), "z": [i / 7 for i in range(40)]},
             title="Ranges", wrap="z", height=300).points(x="x", y="y").save_html(
         out / "ranges.html")  # fmt: skip
+    # a time facet split into months, each with its own stretch of x (tooltip.mjs)
+    days = pl.datetime_range(pl.datetime(2026, 1, 1), pl.datetime(2026, 12, 31), "1d", eager=True)
+    Trellis({"t": days, "y": [i % 30 for i in range(365)]}, title="Periods", wrap="t", cols=4,
+            height=420).line(x="t", y="y").save_html(out / "time-facets.html")  # fmt: skip
     # a heat map of more tiles than the spec has tooltips for (tooltip.mjs): a value of the
     # page's, and the step of a scale clicked in the legend
     n = 160

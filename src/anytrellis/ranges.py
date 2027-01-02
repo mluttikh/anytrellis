@@ -99,6 +99,24 @@ def cut(column: str, into: int | Sequence[float] | None = None, *,
     return Cut(column, tuple(int(v) if v.is_integer() else v for v in at))
 
 
+def labelled(name: str, labels: tuple[str, ...], read: Column,
+             codes: np.ndarray | None) -> Column:  # fmt: skip
+    """A category column of ``labels``, those with rows its levels: each row's by its place
+    among them (``codes``; one past the last: missing), or as the text read."""
+    levels = (*labels, MISSING_LABEL)
+    if codes is None:
+        texts = np.asarray(read.values, dtype=object)
+        more = tuple(v for v in read.levels if v not in levels)
+        used = set(read.levels)
+        keep = (*(v for v in labels if v in used), *more,
+                *((MISSING_LABEL,) if MISSING_LABEL in used else ()))  # fmt: skip
+        return Column(name, "category", texts, keep)
+    here = np.unique(codes)
+    kept = tuple(levels[i] for i in here)
+    return Column(name, "category", np.array(levels, dtype=object)[codes], kept,
+                  np.searchsorted(here, codes).astype(np.int64))  # fmt: skip
+
+
 @dataclass(frozen=True)
 class Ranges:
     """A number column's ranges, found in the data."""
@@ -132,23 +150,14 @@ class Ranges:
     def column(self, read: Column) -> Column:
         """The range of each row, from the numbers as read (text, in a table with a row per
         range: as it is)."""
-        levels = (*self.labels, MISSING_LABEL)
         if read.kind == "category":
-            texts = np.asarray(read.values, dtype=object)
-            more = tuple(v for v in read.levels if v not in levels)
-            used = set(read.levels)
-            keep = (*(v for v in self.labels if v in used), *more,
-                    *((MISSING_LABEL,) if MISSING_LABEL in used else ()))  # fmt: skip
-            return Column(self.name, "category", texts, keep)
+            return labelled(self.name, self.labels, read, None)
         v = read.values
         starts = np.asarray(self.breaks, dtype=float)
         starts = np.where(self._after, np.nextafter(starts, np.inf), starts)
         codes = np.searchsorted(starts, v, side="right")
         codes = np.where(np.isnan(v), len(self.labels), codes).astype(np.int64)
-        here = np.unique(codes)
-        kept = tuple(levels[i] for i in here)
-        return Column(self.name, "category", np.array(levels, dtype=object)[codes], kept,
-                      np.searchsorted(here, codes).astype(np.int64))  # fmt: skip
+        return labelled(self.name, self.labels, read, codes)
 
     def expr(self, table: Table) -> Any:
         """The range of each row, for a lazy table's query (none: a row without a number)."""

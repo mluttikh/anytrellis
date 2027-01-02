@@ -10,6 +10,7 @@ explain how to use them; this section says what is there.
 | [link and Link](link.md) | One selection across separate plots |
 | [concat and Concat](concat.md) | Different plots in one figure: `a \| b`, `a / b` |
 | [cut](cut.md) | A number column as facets: the ranges, a panel each |
+| [period](period.md) | A time column as facets: the months, weeks or hours, a panel each |
 | [Shortcuts and df.plot](shortcuts.md) | `at.line(df, ...)` and the others, pandas' `df.plot`, `df.trellis` |
 | [Theme and set_theme](theme.md) | How a plot looks: the named themes and their settings |
 | [save_bundle](bundle.md) | The code that draws plots embedded in a page of your own |

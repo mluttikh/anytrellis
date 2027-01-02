@@ -16,6 +16,8 @@ independent with `resolve_scale`:
 | `.facet(row="country")` | `Trellis(df, row="country")` |
 | `.facet(column="island")` | `Trellis(df, col="island")` |
 | `.facet(facet="year", columns=3)` | `Trellis(df, wrap="year", cols=3)` |
+| `.facet(facet="yearmonth(time):O")` | `Trellis(df, wrap=period("time", "month"))` |
+| `.facet(facet="month(time):O")` | `Trellis(df, wrap=period("time", "month of year"))` |
 | `.resolve_scale(y="independent")` | `.axis("y", share=False)` |
 | `mark_point()`, `mark_line()`, `mark_bar()` | `.points()`, `.line()`, `.bars()` |
 | `mark_area()`, `mark_rect()`, `mark_text()`, `mark_rule()` | `.area()`, `.rect()`, `.text()`, `.rule()` |
