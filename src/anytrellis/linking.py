@@ -1,4 +1,4 @@
-"""Linked plots: a selection made in one plot shows in the others (crossfiltering).
+"""Linked plots: a selection made in one plot shows in the others.
 
 ```python
 import anytrellis as at
@@ -8,12 +8,15 @@ counts = at.Trellis(cars).hist(x="horsepower")
 at.link(scatter, counts)       # brush cars in the scatter: their share of each bin fills
 ```
 
-The plots of a link share one selection. A brush drawn in one plot (or ``select()``) selects
+A brush drawn in one plot (or ``select()``) selects
 rows of its data; the other plots highlight the same rows: the rows of the same table (the
 same object passed as data), or with ``on=`` the rows sharing those columns' values, from
 any table. Points, lines and boxes of those rows light up, the rest fade; a histogram's bars
 fill to the share of their count that is selected. A brush in another plot of the link takes
-over: the first plot's brush goes, and it shows the new selection in turn.
+over: the first plot's brush goes, and it shows the new selection in turn. With
+``combine="all"`` each plot keeps its own, and the rows in all of them are highlighted: each
+plot is sent what the *others* select (``_show_in``) and narrows that by its own brush itself,
+so the plot brushed doesn't wait for Python.
 
 A plot reading pages (``load="pages"``) links with ``on=``: its selection is a query, read
 as the keys chosen; another's selection lights up the rows of its pages read, and its
@@ -31,7 +34,7 @@ import html
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 
@@ -47,11 +50,15 @@ Masks = dict[int, "np.ndarray | dict[int, np.ndarray] | None"]
 None (its data is not linked: drawn as it is); a summary from the database (``load="pages"``):
 per part (``id``), how many rows each of its rows stands for are highlighted."""
 
+Chosen = list[tuple["Table", "np.ndarray"]]
+"""The rows a plot's selection picks: of each table, a mask."""
+
 
 class Link:
-    """Plots sharing one selection: made by ``link()``."""
+    """Plots linked by ``link()``: a selection in one shows in all."""
 
-    def __init__(self, plots: Sequence[Trellis], on: str | Sequence[str] | None) -> None:
+    def __init__(self, plots: Sequence[Trellis], on: str | Sequence[str] | None,
+                 combine: Literal["all"] | None = None) -> None:  # fmt: skip
         from anytrellis.plot import Trellis
 
         plots = list(plots)
@@ -71,79 +78,149 @@ class Link:
                 "a plot reading pages (load='pages') links by the values of columns: give "
                 "on= (its rows are in the database: not the same rows as another's)"
             )
-        self._chosen: list[tuple[Table, np.ndarray]] = []
-        """The source's selected rows: of its tables, and its queries' keys, read."""
-        self.source: Trellis | None = None
-        """The plot whose brush makes the selection, or None: nothing selected."""
+        self._combine = _combine(combine)
+        self._chosen: dict[int, Chosen] = {}
+        """Per plot (its place) with a selection of its own, the one made last at the end: the
+        rows it selects, of its tables, and its queries' keys, read."""
+        self._inside: int | None = None
+        """Of several selections, how many rows or keys are in all (``_count``)."""
         self._busy = False
-        self._keys: tuple[tuple[int, ...], list[Table], list[np.ndarray | None]] | None = None
+        self._keys: dict[tuple[int, ...], tuple[list[Table], list[np.ndarray | None]]] = {}
         for p in plots:
             p._link_group = self
-            p._live(True)
             p._read_link_columns()
-        for p in plots:  # a plot with a selection already: the first one leads
-            if p._current_selection() is not None:
-                self.changed(p)
-                break
+        # selections made already: all of them, or the first plot's
+        made = [p for p in plots if p._current_selection() is not None]
+        for p in made if self._combine else made[:1]:
+            self._changed(p)
+        self._tell()
+
+    @property
+    def combine(self) -> Literal["all"] | None:
+        """What selections in several plots do: ``"all"`` (the rows in all of them) or None (a
+        new one replaces the last). Set it to switch, as the button in the plots' headers does;
+        from ``"all"`` to None, the selection made last stays."""
+        return self._combine
+
+    @combine.setter
+    def combine(self, value: Literal["all"] | None) -> None:
+        self._combine = _combine(value)
+        if self._combine is None and len(self._chosen) > 1:
+            self._keep_only(list(self._chosen)[-1])
+            self._relay()
+        else:
+            self._tell()
 
     def unlink(self) -> None:
         """Each plot on its own again (a plot's own brush stays; highlights go)."""
+        self._chosen = {}
         for p in self.plots:
             p._link_group = None
-            p._live(False)
-            p._linked_keys = None
+            p._show_linked()
             p._linked_counts = {}
-            p._set_highlight(None)
-        self.source = None
-
-    def changed(self, plot: Trellis) -> None:
-        """``plot``'s own selection changed (a brush in the browser, or ``select()``)."""
-        if self._busy:
-            return
-        if plot._current_selection() is None:
-            if plot is self.source:
-                self.clear()
-            return
-        self.source = plot
-        self._busy = True
-        try:  # one brush in a link: the others' go
-            for p in self.plots:
-                if p is not plot and p._current_selection() is not None:
-                    p._set_selection(None)
-        finally:
-            self._busy = False
-        self.relay()
+            self._unlight(p)
 
     def clear(self) -> None:
         """Nothing selected, in any plot of the link."""
-        source, self.source = self.source, None
-        if source is not None and source._current_selection() is not None:
-            self._busy = True
-            try:
-                source._set_selection(None)
-            finally:
-                self._busy = False
-        for p in self.plots:
-            p._linked_keys = None
-            p._set_highlight(None)
+        self._keep_only(None)
+        self._relay()
 
-    def relay(self) -> None:
-        """Show the source's selection in the other plots."""
-        source = self.source
-        if source is None:
+    def _keep_only(self, place: int | None) -> None:
+        """The other plots' selections go (None: every plot's)."""
+        self._chosen = {k: v for k, v in self._chosen.items() if k == place}
+        self._busy = True
+        try:
+            for i, p in enumerate(self.plots):
+                if i != place and p._current_selection() is not None:
+                    p._set_selection(None)
+        finally:
+            self._busy = False
+
+    def _changed(self, plot: Trellis) -> None:
+        """``plot``'s own selection changed (a brush in the browser, or ``select()``)."""
+        if self._busy:
             return
-        self._chosen = source._selected_masks() + self._queried(source)
-        for p in self.plots:
-            if p is source:
-                p._linked_keys = None
-                p._set_highlight(None)
-            else:
-                p._set_highlight(self._masks_for(p, self._chosen))
+        place = self._place(plot)
+        had = self._chosen.pop(place, None)
+        if plot._current_selection() is None:
+            if had is None:
+                return
+        else:
+            self._chosen[place] = self._rows_of(plot)  # the last now
+            if self._combine is None:
+                self._keep_only(place)
+        self._relay(moved=plot)
 
-    def refresh(self, plot: Trellis) -> None:
-        """Show the selection in ``plot`` again: it reads other rows (``load="pages"``)."""
-        if self.source is not None and plot is not self.source:
-            plot._set_highlight(self._masks_for(plot, self._chosen))
+    def _redrawn(self) -> None:
+        """A plot of the link changed (a layer added, another column): the rows its selection
+        picks, or the marks showing another's, may be others."""
+        if self._chosen:
+            self._chosen = {i: self._rows_of(self.plots[i]) for i in self._chosen}
+            self._relay()
+
+    def _relay(self, moved: Trellis | None = None) -> None:
+        """Show in each plot what the others select: in all of them, and narrowed by its own
+        brush where it has one. ``moved``: the plot whose selection changed, if only that: what
+        the others select is as it was."""
+        for p in self.plots:
+            if p is not moved or self._combine is None:
+                self._show_in(p)
+        self._tell()
+
+    def _show_in(self, plot: Trellis) -> None:
+        """Highlight in ``plot`` what the other plots select (again: it reads other rows,
+        ``load="pages"``)."""
+        place = self._place(plot)
+        others = [chosen for i, chosen in self._chosen.items() if i != place]
+        if others:
+            plot._set_highlight(self._masks_for(plot, others))
+        else:
+            self._unlight(plot)
+
+    @staticmethod
+    def _unlight(plot: Trellis) -> None:
+        plot._linked_keys = None
+        plot._set_highlight(None)
+
+    def _place(self, plot: Trellis) -> int:
+        return next(i for i, p in enumerate(self.plots) if p is plot)
+
+    def _tell(self) -> None:
+        """Each plot's header says what it is now."""
+        self._inside = self._count() if len(self._chosen) > 1 else None
+        for p in self.plots:
+            p._show_linked()
+
+    def _state(self, plot: Trellis) -> dict[str, Any]:
+        """What ``plot``'s header says of the link: whether selections are combined, how many
+        there are, how many of them are other plots', and, of several, what is in all."""
+        n = len(self._chosen)
+        state: dict[str, Any] = {"combine": self._combine, "selections": n, "noun": self._noun,
+                                 "others": n - (self._place(plot) in self._chosen)}  # fmt: skip
+        if self._inside is not None:
+            state["count"] = self._inside
+        return state
+
+    @property
+    def _noun(self) -> str:
+        """What a selection of the link is counted in: rows, or values of the ``on`` columns."""
+        return f"values of {' and '.join(self.on)}" if self.on else "rows"
+
+    def _count(self) -> int:
+        """How many rows, or with ``on=`` how many different keys, are in all selections."""
+        groups = list(self._chosen.values())
+        if self.on:
+            picked, _ = self._picked(groups, [])
+            return 0 if picked is None else int(picked.sum())
+        total = 0
+        for native in {id(t.native): t.native for g in groups for t, _ in g}.values():
+            mask = _in_all(groups, native)
+            total += 0 if mask is None else int(mask.sum())
+        return total
+
+    def _rows_of(self, plot: Trellis) -> Chosen:
+        """The rows ``plot``'s own selection picks."""
+        return plot._selected_masks() + self._queried(plot)
 
     def _queried(self, source: Trellis) -> list[tuple[Table, np.ndarray]]:
         """The keys of the rows a plot reading pages selects, read (distinct)."""
@@ -162,47 +239,71 @@ class Link:
             out.append((keys, np.ones(keys.n, dtype=bool)))
         return out
 
-    def _masks_for(self, plot: Trellis, chosen: list[tuple[Table, np.ndarray]]) -> Masks:
-        """The rows of ``plot``'s layers' data that the source's ``chosen`` rows select."""
+    def _picked(self, groups: list[Chosen], tables: list[Table]
+                ) -> tuple[np.ndarray | None, list[np.ndarray | None]]:  # fmt: skip
+        """``on=``: which keys every selection of ``groups`` has (None: none of their data has
+        the columns), by the integers standing for them in ``tables``, given too."""
+        keys = self._link_keys([t for g in groups for t, _ in g] + tables)
+        size = max((int(k.max(initial=-1)) for k in keys if k is not None), default=-1) + 1
+        every: np.ndarray | None = None
+        at = 0
+        for group in groups:
+            picked = None
+            for (_, mask), k in zip(group, keys[at : at + len(group)], strict=True):
+                if k is not None:
+                    picked = np.zeros(size, dtype=bool) if picked is None else picked
+                    picked[k[mask]] = True
+            at += len(group)
+            if picked is not None:
+                every = picked if every is None else every & picked
+        return every, keys[at:]
+
+    def _masks_for(self, plot: Trellis, groups: list[Chosen]) -> Masks:
+        """The rows of ``plot``'s layers' data that every selection of ``groups`` picks."""
         layers = plot._mark_layers()
-        out: Masks = {}
         if not self.on:  # the same rows of the same table
-            for layer in layers:
-                native = plot._table(layer).native
-                masks = [m for t, m in chosen if t.native is native]
-                out[id(layer)] = np.logical_or.reduce(masks) if masks else None
-            return out
+            return {id(lr): _in_all(groups, plot._table(lr).native) for lr in layers}
         from anytrellis.layers import SUMMARIES
 
+        out: Masks = {}
         # a summary from the database (load="pages"): the rows of the keys chosen, counted
         counted = [lr for lr in layers if plot._on_page(lr) and lr.mark in SUMMARIES]
         layers = [lr for lr in layers if lr not in counted]
         if any(plot._on_page(lr) for lr in plot._mark_layers()):
             plot._scene()  # (the rows of the pages around the one shown, read)
-            values = _chosen_keys(chosen, self.on)
+            values = self._values(groups)
             plot._linked_keys = (self.on, values)
             for layer in counted:
                 out[id(layer)] = plot._linked_summary(layer, self.on, values)
-        tables = [t for t, _ in chosen] + [plot._table(lr) for lr in layers]
-        keys = self._link_keys(tables)
-        known = [k for k in keys if k is not None]
-        if not known:
-            return {**out, **{id(lr): None for lr in layers}}
-        picked = np.zeros(max(int(k.max(initial=-1)) for k in known) + 1, dtype=bool)
-        for (_, mask), k in zip(chosen, keys[: len(chosen)], strict=True):
-            if k is not None:
-                picked[k[mask]] = True
-        for layer, k in zip(layers, keys[len(chosen) :], strict=True):
-            out[id(layer)] = None if k is None else picked[k]
+        picked, keys = self._picked(groups, [plot._table(lr) for lr in layers])
+        for layer, k in zip(layers, keys, strict=True):
+            out[id(layer)] = None if k is None or picked is None else picked[k]
         return out
+
+    def _values(self, groups: list[Chosen]) -> list[tuple[Any, ...]]:
+        """The keys every selection of ``groups`` has, as values of the ``on`` columns."""
+        first = next((g for g in groups
+                      if any(all(n in t for n in self.on) for t, _ in g)), None)  # fmt: skip
+        if first is None:
+            return []
+        if len(groups) > 1:
+            picked, keys = self._picked(groups, [t for t, _ in first])
+            first = [(t, m if k is None or picked is None else m & picked[k])
+                     for (t, m), k in zip(first, keys, strict=True)]  # fmt: skip
+        return _chosen_keys(first, self.on)
 
     def _link_keys(self, tables: list[Table]) -> list[np.ndarray | None]:
         """``link_keys`` of these tables (the same integer for the same values), kept while
-        the tables are the same: a brush dragged asks for them many times a second."""
+        the tables are the same: a brush dragged asks for them many times a second, for each
+        plot of the link."""
         ids = tuple(id(t) for t in tables)
-        if self._keys is None or self._keys[0] != ids:
-            self._keys = (ids, list(tables), link_keys(tables, self.on))
-        return self._keys[2]
+        kept = self._keys.pop(ids, None)
+        if kept is None:
+            kept = (list(tables), link_keys(tables, self.on))
+        self._keys[ids] = kept  # (the last asked for at the end)
+        while len(self._keys) > 2 * len(self.plots) + 2:
+            del self._keys[next(iter(self._keys))]
+        return kept[1]
 
     def embed_html(self, *, cols: int = 1) -> str:
         """The linked plots as an HTML ``<div>`` to put in a page of your own, on one line,
@@ -246,7 +347,28 @@ class Link:
 
     def __repr__(self) -> str:
         on = f", on={list(self.on)}" if self.on else ""
-        return f"Link({len(self.plots)} plots{on})"
+        combine = f", combine={self._combine!r}" if self._combine else ""
+        return f"Link({len(self.plots)} plots{on}{combine})"
+
+
+def _combine(value: Any) -> Literal["all"] | None:
+    if value is not None and value != "all":
+        raise ValueError(
+            'combine= is "all" (the rows in every plot\'s selection) or None (a new selection '
+            f"replaces the last), got {value!r}"
+        )
+    return value
+
+
+def _in_all(groups: list[Chosen], native: Any) -> np.ndarray | None:
+    """The rows of a table that every selection drawn from it picks (None: none is)."""
+    every: np.ndarray | None = None
+    for group in groups:
+        masks = [m for t, m in group if t.native is native]
+        if masks:
+            picked = np.logical_or.reduce(masks)
+            every = picked if every is None else every & picked
+    return every
 
 
 def saved_links(link: Link) -> list[dict[str, Any]]:
@@ -300,7 +422,8 @@ def saved_links(link: Link) -> list[dict[str, Any]]:
                 members = k[e.members.rows[place]]
                 layers.append({"starts": _keys(bounds), "members": _keys(members),
                                "share": bool(share)})  # fmt: skip
-        out.append({"group": group, "size": size, "layers": layers})
+        out.append({"group": group, "size": size, "layers": layers, "combine": link.combine,
+                    "noun": link._noun})  # fmt: skip
     return out
 
 
@@ -321,12 +444,14 @@ def _chosen_keys(chosen: list[tuple[Table, np.ndarray]],
     return list(out)
 
 
-def link(*plots: Trellis, on: str | Sequence[str] | None = None) -> Link:
+def link(*plots: Trellis, on: str | Sequence[str] | None = None,
+         combine: Literal["all"] | None = None) -> Link:  # fmt: skip
     """Link plots: a selection made in one shows in all of them.
 
     ```python
     at.link(scatter, counts)                 # the same table: the same rows
     at.link(by_year, by_country, on="iso")   # any tables: rows with the same "iso"
+    at.link(scatter, counts, combine="all")  # select in both: the rows in both selections
     ```
 
     Args:
@@ -334,11 +459,15 @@ def link(*plots: Trellis, on: str | Sequence[str] | None = None) -> Link:
         on: Column(s) whose values identify a thing across the plots' tables: selecting
             rows selects every row sharing their values. Default: the plots draw the same
             table (the same object), and a selection is its rows.
+        combine: What a selection does while another plot has one. None: it replaces that.
+            ``"all"``: each plot keeps its own, and the rows in all of them are highlighted
+            (with ``on=``, those whose key is in all of them). The reader can switch in the
+            header of a plot with a selection, and ``Link.combine`` in Python.
 
     Returns:
         The link: ``unlink()`` it to set the plots apart again.
     """
-    return Link(plots, on)
+    return Link(plots, on, combine)
 
 
 def highlight_message(

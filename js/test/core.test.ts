@@ -6,10 +6,10 @@ import { LOOKS, lookOf } from "../src/core/look";
 import { pageLabels, pageList, panelOrder } from "../src/core/pages";
 import { type Scene, bufferIds, buildScene, hitPoint, pick, yExtent } from "../src/core/scene";
 import { BufferStore, embeddedSource, unpack } from "../src/core/transport";
-import { LinkGroup, chosenKeys, linkHighlight, readLink } from "../src/core/savedlink";
+import { LinkGroup, type LinkState, chosenKeys, combinedText, linkHighlight, readLink } from "../src/core/savedlink";
 import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
-import { FADED, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "../src/core/selection";
+import { FADED, type Highlight, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "../src/core/selection";
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
 import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners, swarm } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
@@ -1270,6 +1270,7 @@ describe("saved links", async () => {
       ownSelection() { return this.own; },
       setSelection() { log.push(`${name} cleared`); this.own = null; },
       setHighlight(h: unknown) { log.push(`${name} ${h ? "lit" : "plain"}`); },
+      setLinked() {},
     });
     const g = new LinkGroup(20);
     const a = view("a", [new Uint8Array([1, 0, 0]), null]);
@@ -1277,13 +1278,51 @@ describe("saved links", async () => {
     g.add(a, points);
     g.add(b, hist);
     g.changed(a);
-    expect(log).toEqual(["a plain", "b cleared", "b lit"]);
+    expect(log).toEqual(["a plain", "b plain", "b cleared", "a plain", "b lit"]);
     const c = view("c", null);
     g.add(c, points);
     expect(log.at(-1)).toBe("c lit");
     log.length = 0;
     g.clear();
-    expect(log).toEqual(["a cleared", "a plain", "b plain", "c plain"]);
+    expect(log).toEqual(["a cleared", "b cleared", "c cleared", "a plain", "b plain", "c plain"]);
+  });
+  it("combines: each plot is lit by what the others select, and says what is in all", () => {
+    const view = (own: number[] | null, layers: number) => ({
+      own: own && [new Uint8Array(own), ...Array(layers - 1).fill(null)],
+      lit: null as Highlight | null,
+      link: null as LinkState | null,
+      ownSelection() { return this.own; },
+      setSelection() { this.own = null; },
+      setHighlight(h: Highlight | null) { this.lit = h; },
+      setLinked(s: LinkState | null) { this.link = s; },
+    });
+    const g = new LinkGroup(20, "all", "rows");
+    const a = view([1, 1, 0], 2); // keys 10, 11
+    const b = view(null, 1);
+    const c = view(null, 2);
+    g.add(a, points);
+    g.add(b, hist);
+    g.add(c, points);
+    g.changed(a);
+    expect([a.link!.selections, a.link!.others, b.link!.others, a.link!.count]).toEqual([1, 0, 1, undefined]);
+    b.own = [new Uint8Array([0, 1])]; // the bar of keys 12, 13: none of a's
+    g.changed(b);
+    const mask = (v: typeof a) => [...(v.lit!.layers[0] as { mask: Uint8Array }).mask];
+    expect(a.own).not.toBeNull();
+    expect(mask(a)).toEqual([0, 0, 1]); // what b selects: a's own brush narrows it
+    expect(mask(c)).toEqual([0, 0, 0]);
+    expect(combinedText(c.link!)).toBe("0 rows in both selections");
+    a.own = [new Uint8Array([0, 1, 1]), null];
+    g.changed(a);
+    expect(mask(c)).toEqual([0, 0, 1]);
+    expect(combinedText(c.link!)).toBe("1 row in both selections");
+    g.setCombine(null); // the newest stays
+    expect([a.own !== null, b.own, a.lit, c.link!.selections]).toEqual([true, null, null, 1]);
+  });
+  it("counts in words", () => {
+    const link: LinkState = { combine: "all", selections: 3, others: 2, count: 1200, noun: "values of country" };
+    expect(combinedText(link)).toBe(`${(1200).toLocaleString()} values of country in all 3 selections`);
+    expect(combinedText({ ...link, count: 1 })).toBe("1 value of country in all 3 selections");
   });
 });
 

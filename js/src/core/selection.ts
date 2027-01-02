@@ -355,6 +355,22 @@ export function highlighted(scene: Scene | null, h: Highlight): { selection: Sel
   return any ? { selection: { masks, selected, total }, fractions } : null;
 }
 
+/** The marks in two selections of the same scene (a layer without one: the other's). */
+export function inBoth(a: Selection, b: Selection): Selection {
+  let selected = 0;
+  let total = 0;
+  const masks = a.masks.map((m, i) => {
+    const other = b.masks[i];
+    const mask = m && other ? m.map((v, k) => v & other[k]) : (m ?? other);
+    if (mask) {
+      total += mask.length;
+      for (let k = 0; k < mask.length; k++) selected += mask[k];
+    }
+    return mask;
+  });
+  return { masks, selected, total };
+}
+
 /** Bars filled to a share of their height: each from its base (y0) up. */
 export function filled(coords: Float32Array, fraction: Float32Array): Float32Array {
   const out = new Float32Array(coords);

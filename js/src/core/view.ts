@@ -49,11 +49,12 @@ import { Pager } from "./pager";
 import { pageLabels, pageList, panelOrder, pinsOf } from "./pages";
 import { createRenderer } from "./renderers/select";
 import type { Draw, InstanceSet, Renderer } from "./renderers/renderer";
-import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "./selection";
+import { type Brush, type Highlight, type LegendChoice, type Selection, filled, highlighted, inBoth, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "./selection";
 import { CANVAS_MOST, fitDpr, KIND_RECT } from "./renderers/renderer";
 
 export type { Highlight } from "./selection";
 import { type Hit, type HitPoint, type LayerData, type PanelMap, type Scene, barsAlongY, buildScene, bufferIds, hitPoint, inkLines, layerMap, panelMap, pick, xUnits, yExtent, yUnits } from "./scene";
+import { type LinkState, combinedText } from "./savedlink";
 import { formatHeight, formatValue } from "./ticks";
 import { type Stop, nextStop, stopsOf } from "./stops";
 import { type DataSource, type LegendSpec, type MarkLayerSpec, type Paging, type RendererPreference, type SavedView, type TableView, type TrellisSpec, type Zoom, isMark } from "./types";
@@ -80,8 +81,10 @@ export interface ViewOptions {
   onSelect?: (brush: Brush | null) => void;
   /** The brush as it is dragged (many times a second). */
   onBrushing?: (brush: Brush | null) => void;
-  /** The reader cleared a highlight (a click or Escape with no brush of their own). */
+  /** The reader cleared the link's selections, in every plot. */
   onClear?: () => void;
+  /** The reader chose whether the link's selections are combined. */
+  onCombine?: (combine: "all" | null) => void;
   /** Save an exported image where Python runs (a notebook's folder); resolves with its
    * path. Absent (a saved page): the Export menu only copies and downloads. */
   onSaveFile?: (name: string, data: Blob) => Promise<string>;
@@ -358,6 +361,10 @@ export class TrellisView {
   private selectionSets: ({ dim: InstanceSet; hi: InstanceSet } | null)[] = [];
   /** A linked plot's selection, shown when there is no brush here. */
   private highlight: Highlight | null = null;
+  /** Its link, for the header (null: not linked). */
+  private link: LinkState | null = null;
+  /** What its own brush selects, whatever linked plots do (null: no brush). */
+  private own: Selection | null = null;
   /** The legends drawn (legendbox.ts). */
   private readonly legendBox: LegendBox;
   /** The legend entry hovered: its marks stand out (not a selection). */
@@ -1343,17 +1350,25 @@ export class TrellisView {
    * or null: nothing of its own selected (a saved page's link reads them). */
   ownSelection(): (Uint8Array | null)[] | null {
     this.settleSelection();
-    if (!this.brush || !this.selection || !this.scene || !this.spec) return null;
+    if (!this.brush || !this.own || !this.scene || !this.spec) return null;
     const out: (Uint8Array | null)[] = this.spec.layers.map(() => null);
     this.scene.layers.forEach((layer, i) => {
-      out[layer.index] = this.selection!.masks[i];
+      out[layer.index] = this.own!.masks[i];
     });
     return out;
   }
 
-  /** What a linked plot's selection highlights here, or none. */
+  /** What the other plots of its link select here, or none. */
   setHighlight(highlight: Highlight | null): void {
     this.highlight = highlight;
+    this.needSelect = true;
+    this.request();
+  }
+
+  /** What its link does with several selections, for the header (null: not linked). */
+  setLinked(link: LinkState | null): void {
+    if (JSON.stringify(link) === JSON.stringify(this.link)) return;
+    this.link = link;
     this.needSelect = true;
     this.request();
   }
@@ -1372,7 +1387,10 @@ export class TrellisView {
   private computeSelection(): void {
     const scene = this.scene;
     const b = this.brush;
-    const shared = !b && this.highlight ? highlighted(scene, this.highlight) : null;
+    // the other plots' selections: with a brush here, only if the link combines them (if not,
+    // it takes their place, which Python is yet to say)
+    const shared = this.highlight && (!b || this.link?.combine) ? highlighted(scene, this.highlight) : null;
+    this.own = scene && b ? select(scene, b) : null;
     if (!scene || (!b && !shared && !this.preview)) {
       this.selection = null;
       this.selectionSets = []; // drawn as they are again, not faded
@@ -1380,7 +1398,7 @@ export class TrellisView {
     }
     // what is selected (counted in the header), and what is drawn so: with a legend entry
     // hovered, its marks (in the range brushed)
-    this.selection = b ? select(scene, b) : (shared?.selection ?? null);
+    this.selection = this.own && shared ? inBoth(this.own, shared.selection) : (this.own ?? shared?.selection ?? null);
     const shown = this.preview ? select(scene, b ? { ...b, legend: this.preview } : { x: null, y: null, panel: null, legend: this.preview }) : this.selection!;
     const old = this.selectionSets;
     this.selectionSets = scene.layers.map((layer, i) => {
@@ -1465,8 +1483,8 @@ export class TrellisView {
     const hit = v && scene ? pick(scene, v.panel, v.map, x, y, HOVER_RADIUS, this.skipped()) : null;
     if (!hit || !v) {
       if (add) return;
-      if (this.brush) this.setBrush(null, true); // (a linked plot's too)
-      else if (this.highlight) this.opts.onClear?.();
+      if (this.brush) this.setBrush(null, true);
+      else if (this.highlight && !this.link?.combine) this.opts.onClear?.(); // (the other plot's)
       return;
     }
     // a bar, a tile or a band: where it was clicked; a point or a line: its point there
@@ -2073,15 +2091,28 @@ export class TrellisView {
   /** The chips for the plot's state now; rebuilt only when what they say changes. */
   private updateChips(): void {
     // kind, text, action ("": none) and what it does, and other actions before it
-    const chips: [string, string, string, () => void, [string, () => void][]?][] = [];
+    const chips: [string, string, string, () => void, [string, () => void, string?][]?][] = [];
     const zoomed = this.zoomedAxes();
     if (zoomed) chips.push(["zoom", `Zoomed in ${zoomed}`, "Reset", () => this.resetZoom()]);
     const sel = this.selection;
+    const link = this.link;
+    const clearAll = this.opts.onClear;
+    const both = link && link.selections > 1;
+    // (a narrow header has no room for the switch: Clear stays)
+    const combine = this.opts.onCombine;
+    const wide = this.root.clientWidth >= SWITCH_WIDTH;
+    const more: [string, () => void, string?][] =
+      !link || !combine || !wide
+        ? []
+        : link.combine
+          ? [["Don't combine", () => combine(null), "A new selection replaces those of the linked plots"]]
+          : [["Combine", () => combine("all"), "Keep this selection when selecting in a linked plot, to find what is in both"]];
     if (sel && this.brush) {
-      chips.push(["select", `${sel.selected.toLocaleString()} of ${sel.total.toLocaleString()} marks selected`, "Clear", () => this.setBrush(null, true)]);
-    } else if (sel && this.highlight && this.opts.onClear) {
-      const clear = this.opts.onClear;
-      chips.push(["select", "Selected in a linked plot", "Clear", () => clear()]);
+      const text = both ? combinedText(link) : `${sel.selected.toLocaleString()} of ${sel.total.toLocaleString()} marks selected`;
+      if (wide && link?.others && link.combine && clearAll) more.push(["Clear all", () => clearAll(), "No selection in any linked plot"]);
+      chips.push(["select", text, "Clear", () => this.setBrush(null, true), more]);
+    } else if (sel && this.highlight && clearAll) {
+      chips.push(["select", both ? combinedText(link) : "Selected in a linked plot", link?.combine ? "Clear all" : "Clear", () => clearAll(), more]);
     }
     const filters = this.filterCount();
     if (filters && this.order && this.spec) {
@@ -2123,11 +2154,12 @@ export class TrellisView {
       ...chips.map(([kind, text, action, undo, others = []]) => {
         const chip = el("span", "atr-chip");
         chip.dataset.chip = kind;
-        chip.title = told.get(kind) ?? (kind === "compare" ? text : "");
+        chip.title = told.get(kind) ?? (kind === "compare" || kind === "select" ? text : "");
         chip.append(el("span", "", text));
-        for (const [name, run] of [...others, ...(action ? [[action, undo] as [string, () => void]] : [])]) {
+        for (const [name, run, why] of [...others, ...(action ? [[action, undo] as [string, () => void, string?]] : [])]) {
           const b = el("button", "atr-link", name);
           b.type = "button";
+          if (why) b.title = why;
           b.setAttribute("aria-label", `${name}: ${text}`);
           b.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -3132,7 +3164,7 @@ export class TrellisView {
           this.setBrush(null, true);
           return true;
         }
-        if (this.highlight && this.focused === null && this.opts.onClear) {
+        if (this.highlight && !this.link?.combine && this.focused === null && this.opts.onClear) {
           this.opts.onClear();
           return true;
         }

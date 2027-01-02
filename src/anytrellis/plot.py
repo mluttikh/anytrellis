@@ -4213,29 +4213,42 @@ class Trellis:
     def selected(self, layer: str | int | None = None) -> Any:
         """The selected rows of a layer's data (default: the first layer), as the same kind
         of table (Polars, pandas, PyArrow, ...); none selected: no rows. In a linked plot
-        (``anytrellis.link``) without a brush of its own: the rows another plot selects."""
+        (``anytrellis.link``) without a brush of its own: the rows another plot selects; with
+        ``link(combine="all")``, the rows in every plot's selection."""
         self._scene()
         user = self._user_layer(layer)
-        if self._on_page(user) and self._current_selection() is None and self._linked_keys:
-            import narwhals as nw  # another plot of the link selects: the rows of its keys
-
-            assert self._data is not None
-            on, keys = self._linked_keys
-            return nw.to_native(
-                self._data.given(self._data.lazy.filter(combos(self._data, on, keys)))
-            )
-        if self._on_page(user) and user.mark in SUMMARIES:
-            return self._summary_query(user)
         if self._on_page(user):
-            return self._selected_query(user)
-        table = self._table(user)
-        if self._current_selection() is None and self._highlight is not None:
-            mask = self._highlight.get(id(user))
-            if not isinstance(mask, np.ndarray):
-                mask = np.zeros(table.n, dtype=bool)
-        else:
+            return self._selected_rows_query(user)
+        return self._table(user).take(np.flatnonzero(self._selected_mask(user)))
+
+    def _selected_mask(self, user: Layer) -> np.ndarray:
+        """The rows of a layer's data selected: by its brush, and in the link's other plots."""
+        own = self._current_selection() is not None
+        linked = None if self._highlight is None else self._highlight.get(id(user))
+        if not isinstance(linked, np.ndarray):  # (its data isn't linked)
+            linked = None
+        if own:
             mask = self._source_mask(user)
-        return table.take(np.flatnonzero(mask))
+            return mask if linked is None else mask & linked
+        return np.zeros(self._table(user).n, dtype=bool) if linked is None else linked
+
+    def _selected_rows_query(self, user: Layer) -> Any:
+        """``load="pages"``: the rows selected, by its brush and in the link's other plots, as
+        a query of the database: not yet read."""
+        import narwhals as nw
+
+        own = self._current_selection() is not None
+        if self._linked_keys is None:
+            return self._own_query(user)
+        assert self._data is not None
+        on, keys = self._linked_keys  # the keys the others select
+        rows = nw.from_native(self._own_query(user)).lazy() if own else self._data.lazy
+        picked = rows.filter(combos(self._data, on, keys))
+        return nw.to_native(picked if own else self._data.given(picked))
+
+    def _own_query(self, user: Layer) -> Any:
+        """``load="pages"``: the rows the plot's own brush selects, as a query."""
+        return self._summary_query(user) if user.mark in SUMMARIES else self._selected_query(user)
 
     def _selected_query(self, user: Layer) -> Any:
         """``load="pages"``: the rows of the plot's data the brush selects, in every panel
@@ -4447,7 +4460,7 @@ class Trellis:
         query, per layer drawing it."""
         self._scene()
         assert self._data is not None or not any(map(self._on_page, self._layers))
-        return [(self._data, self.selected(lr.name)) for lr in self._mark_layers()
+        return [(self._data, self._own_query(lr)) for lr in self._mark_layers()
                 if self._on_page(lr) and self._data is not None]  # fmt: skip
 
     def _linked_summary(self, layer: Layer, on: tuple[str, ...],
@@ -4678,11 +4691,10 @@ class Trellis:
     def _selection_changed(self) -> None:
         """The brush changed (here or in the browser): a link shows it in its other plots."""
         if self._link_group is not None:
-            self._link_group.changed(self)
+            self._link_group._changed(self)
 
     def _clear_link(self) -> None:
-        """A click in the browser with nothing of its own selected: the link's selection
-        goes."""
+        """The browser clears the link: every plot's selection goes."""
         if self._link_group is not None:
             self._link_group.clear()
 
@@ -4720,10 +4732,18 @@ class Trellis:
                     entry["of"] = of
         self._widget.send(message, buffers=buffers)
 
-    def _live(self, on: bool) -> None:
-        """Send the brush while it is dragged (a linked plot), not only on release."""
+    def _combine_link(self, combine: Any) -> None:
+        """The header's button: the link's selections combined, or the newest alone."""
+        if self._link_group is not None:
+            self._link_group.combine = combine
+
+    def _linked_state(self) -> dict[str, Any] | None:
+        """What the header says of the link (``Link._state``), or None: not linked."""
+        return None if self._link_group is None else self._link_group._state(self)
+
+    def _show_linked(self) -> None:
         if self._widget is not None:
-            self._widget._live = on
+            self._widget._linked = self._linked_state()  # ty: ignore[invalid-assignment]
 
     # ---- showing ------------------------------------------------------------------------
 
@@ -4739,7 +4759,7 @@ class Trellis:
                      "compare_panel": self._compare, "_code": self.code(),
                      "selection": self._selection, "paging": dict(self._paging),
                      "views": copy.deepcopy(self._views),
-                     "_live": self._link_group is not None}  # fmt: skip
+                     "_linked": self._linked_state()}  # fmt: skip
             self._widget = TrellisWidget(self, state)
         return self._widget
 
@@ -5020,8 +5040,8 @@ class Trellis:
             self._sync_code()
             for shared in set(self._sharing.values()):  # its range may have changed
                 shared.apply()
-        if self._link_group is not None and self._link_group.source is not None:
-            self._link_group.relay()  # the selected rows, or the marks showing them, changed
+        if self._link_group is not None:
+            self._link_group._redrawn()
         return self
 
     def _table(self, layer: Layer) -> Table:
@@ -6295,7 +6315,7 @@ class Trellis:
         if message is not None and self._highlight is not None:  # for the layers sent now
             group = self._link_group
             if self._page_tables and group is not None:
-                group.refresh(self)  # (the rows read are others: their highlight too)
+                group._show_in(self)  # (the rows read are others: their highlight too)
             else:
                 self._send_highlight()
 

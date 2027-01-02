@@ -101,6 +101,24 @@ def brushed(plot: at.Trellis, on: tuple[str, ...], panel: str, x: str, xr: tuple
     return out
 
 
+def test_combined_a_page_finds_what_python_does() -> None:
+    """``LinkGroup``: the keys in all the other plots' selections, in each plot."""
+    cars = load("cars").drop_nulls(["mpg", "horsepower"])
+    a = at.Trellis(cars).points(x="weight", y="mpg")
+    b = at.Trellis(cars).points(x="horsepower", y="mpg")
+    c = at.Trellis(cars, wrap="origin").hist(x="acceleration")
+    link = at.link(a, b, c, combine="all")
+    a.select(x=(3000, 4000))
+    b.select(x=(80, 120))
+    payloads = saved_links(link)
+    assert {(p["combine"], p["noun"]) for p in payloads} == {("all", "rows")}
+    chosen = [chosen_keys(payloads[i]["layers"], marks_selected(p), payloads[i]["size"])
+              for i, p in enumerate((a, b))]  # fmt: skip
+    for i, (plot, keys) in enumerate(((a, chosen[1]), (b, chosen[0]), (c, chosen[0] & chosen[1]))):
+        same(link_highlight(payloads[i]["layers"], keys), sent(plot))
+    assert (chosen[0] & chosen[1]).sum() == c.selected().height == link._count() == 59
+
+
 def layer_sizes(page: str) -> list[list[tuple[int, int]]]:
     """Per plot of a saved page, per linked layer: its marks, and the marks its keys are
     for (a plain mark's keys, a summary's starts)."""

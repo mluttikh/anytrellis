@@ -240,11 +240,13 @@ cell gives its rows. A point is selected inside the brush, a line or area segmen
 either end inside, a bar or rect overlapping it, a box when its body or lines are met;
 grey context is never selected.
 
-**Linked plots.** `link(a, b, ...)` gives plots one selection (crossfiltering): brush in
+**Linked plots.** `link(a, b, ...)` links plots: brush in
 one and the others show the same rows, following the brush as it moves. Points and lines of
 those rows stay bright and the rest fade, a histogram's bars fill to the share of their
 count that is selected, and a box lights up when any of its rows is. A brush in another plot
-of the link replaces the first; a click or Esc in any of them clears it.
+of the link replaces the first; a click or Esc in any of them clears it. With
+`combine="all"` each plot keeps its own, and the rows in all of them stand out
+(crossfiltering); a button in the header switches.
 
 ```python
 from anytrellis import link
@@ -367,7 +369,7 @@ Notebooks in [`examples/jupyter`](https://github.com/mluttikh/anytrellis/tree/ma
 | `04_seaborn_style` | `relplot` (scatter and line, `col_wrap`), `FacetGrid` histograms, `catplot(kind="bar")` |
 | `05_vega_lite_style` | `row` / `column` / `facet` channels, `resolve_scale`, a trellis of grouped bars |
 | `06_large_data` | a million points, a year of hourly readings, a hundred panels |
-| `07_linked_plots` | crossfiltering a scatter, histograms and boxes; plots linked by a key column |
+| `07_linked_plots` | a selection shared by a scatter, histograms and boxes; plots linked by a key column |
 
 Their data comes with the package: `from anytrellis.datasets import load; load("barley")`
 (anscombe, barley, cars, gapminder, penguins, seattle_weather; from the UCI Machine
