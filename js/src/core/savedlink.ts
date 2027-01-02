@@ -105,16 +105,16 @@ export interface LinkState {
   /** "all": each plot keeps its selection, and what is in all of them is highlighted; null: a
    * new selection replaces the last. */
   combine: "all" | null;
-  /** The plots with a selection, and those of them other than this one. */
+  /** The selections made, and those of them in other plots than this one. */
   selections: number;
   others: number;
-  /** Of several selections: how many are in all, of what ("rows", "values of country"). */
+  /** Of selections in several plots: how many are in all, of what ("rows", "values of country"). */
   count?: number;
   noun: string;
 }
 
 /** What is in several selections, in words: "59 rows in both selections". */
-export function combinedText(link: LinkState): string {
+export function combinedText(link: Pick<LinkState, "selections" | "count" | "noun">): string {
   const n = link.count ?? 0;
   const noun = n === 1 ? link.noun.replace(/^(row|value)s/, "$1") : link.noun;
   return `${n.toLocaleString()} ${noun} in ${link.selections === 2 ? "both" : `all ${link.selections}`} selections`;
@@ -123,6 +123,8 @@ export function combinedText(link: LinkState): string {
 export interface LinkedView {
   /** Its own selection's marks per spec layer, or null: nothing of its own selected. */
   ownSelection(): (Uint8Array | null)[] | null;
+  /** How many selections it has (one per panel, when it combines them). */
+  selections(): number;
   setSelection(brush: null): void;
   setHighlight(h: Highlight | null): void;
   setLinked(state: LinkState | null): void;
@@ -212,8 +214,9 @@ export class LinkGroup {
   }
 
   private tell(): void {
-    const selections = this.chosen.size;
-    const count = selections > 1 ? this.inAll(null)!.reduce((a, b) => a + b, 0) : undefined;
-    for (const view of this.members.keys()) view.setLinked({ combine: this.combine, selections, others: selections - (this.chosen.has(view) ? 1 : 0), count, noun: this.noun });
+    const made = new Map([...this.chosen.keys()].map((view) => [view, view.selections()]));
+    const selections = [...made.values()].reduce((a, b) => a + b, 0);
+    const count = made.size > 1 ? this.inAll(null)!.reduce((a, b) => a + b, 0) : undefined;
+    for (const view of this.members.keys()) view.setLinked({ combine: this.combine, selections, others: selections - (made.get(view) ?? 0), count, noun: this.noun });
   }
 }

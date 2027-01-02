@@ -353,6 +353,9 @@ export interface TrellisSpec {
   difference?: { text: string };
   /** The panels may be subtracted (the switch in the header, with Python to do it). */
   subtracts?: boolean;
+  /** Trellis(link=): what follows a selection through the panels, in words ("values of
+   * country"). Absent: selections in several panels can't be combined. */
+  link_noun?: string;
   /** The plot's description for screen readers (Python's, or alt=): the figure's label. */
   description?: string;
   /** The settings panel's sections (null: no panel, controls=False). Each setting is the

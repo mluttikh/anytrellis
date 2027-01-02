@@ -276,7 +276,9 @@ t.select(x=(1, 3), panel="1955")  # as a brush in the browser; select() clears i
 t.select(color=["Europe & Central Asia"])  # as clicking the legend
 t.select(lasso=[(1, 50), (3, 50), (2, 70)])  # inside a lasso, its corners
 t.select(at=[(1.9, 80.1)], panel="2005")  # the mark there, as clicking it
-t.selection  # what is selected
+t.combine = "all"  # with link=: a selection per panel, the countries in all; also Trellis(combine="all")
+t.select(x=(5, 9), panel="2005")  # one more; select(panel="2005") clears it
+t.selection  # what is selected (combined: a list, one per panel)
 t.selected()  # the selected rows, as the same kind of table
 
 t.panels()  # the panels' names

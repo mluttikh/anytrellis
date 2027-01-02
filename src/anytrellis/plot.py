@@ -153,7 +153,7 @@ from anytrellis.layers import (
 )
 from anytrellis.left_out import NO_ROWS, LeftOut, absent_levels, counts, left_out, sentence
 from anytrellis.left_out import spec as left_out_spec
-from anytrellis.linking import Link, Masks, highlight_message
+from anytrellis.linking import Link, Masks, combine_of, highlight_message, values_of
 from anytrellis.pages import (
     AUTO_PANELS,
     PAGE_COLS,
@@ -188,6 +188,8 @@ from anytrellis.ranges import Cut, Ranges, find_ranges, ranges_note
 from anytrellis.scales import PAD, AxisKind, Extent, Range, Share, domains, group_ids, share_mode
 from anytrellis.selection import (
     Brush,
+    brush_panel,
+    brush_parts,
     ends_before,
     grow,
     in_polygon,
@@ -197,6 +199,7 @@ from anytrellis.selection import (
     range_out,
     row_mask,
     value_out,
+    with_part,
 )
 from anytrellis.stats import COUNT, PANEL, Members, Part
 from anytrellis.stats import parts as summary_parts
@@ -360,6 +363,10 @@ class Trellis:
             selection grows to every row sharing them, in all panels and layers that have
             the columns. Select a few countries in 1955 and see them in every year.
             (Separate plots sharing a selection: ``anytrellis.link``.)
+        combine: With ``link``, what a selection does while another panel has one. None: it
+            replaces that. ``"all"``: each panel keeps its own, and what is in all of them is
+            selected: the countries here in 1955 *and* there in 2005. The reader can switch in
+            the plot's header.
         load: How a lazy table's rows are read: ``"all"`` (every row, once) or ``"pages"``
             (a paged wrap: only the rows of the panels of the page shown and the pages either
             side of it, read again as the reader turns the pages; the panels' statistics,
@@ -447,6 +454,7 @@ class Trellis:
         panel_buttons: bool = True,
         left_out_note: bool = True,
         link: str | Sequence[str] | None = None,
+        combine: Literal["all"] | None = None,
         load: str = "all",
         theme: str | Theme | None = None,
         renderer: str = "auto",
@@ -656,6 +664,7 @@ class Trellis:
         self.panel_buttons = bool(panel_buttons)
         self.left_out_note = bool(left_out_note)
         self._link = _names(link)
+        self._combine = self._combined_by(combine)
         self._selection: Brush | None = None
         self._axes: dict[str, tuple[AxisKind, list[str] | None, float]] = {}
         self._keys: dict[int, np.ndarray | None] = {}
@@ -2825,7 +2834,7 @@ class Trellis:
 
             now = {"height": self._height, "panel_height": self._panel_height,
                    "title": self._title, "subtitle": self._subtitle,
-                   "caption": self._caption}  # fmt: skip
+                   "caption": self._caption, "combine": self._combine}  # fmt: skip
             return call_text("pairs", given.args, _given_only(pairs, {**given.kwargs, **now}))
         kwargs = _given_only(Trellis.__init__, given.kwargs)
         settings = (
@@ -2838,6 +2847,7 @@ class Trellis:
             ("direction", _direction_given(self._direction), "h"),
             ("space", self._space, "fixed"),
             ("aspect", self._aspect_given, None),
+            ("combine", self._combine, None),
         )
         for name, value, default in settings:
             if value == default:
@@ -4109,6 +4119,10 @@ class Trellis:
         high)``, as dragging on its legend does; an end None: no end). ``select()`` clears the
         selection.
 
+        With ``combine="all"``, a selection in a panel (or in all of them) joins those in
+        others, and what is in all is selected; ``select(panel=...)`` alone clears that
+        panel's, and ``color`` narrows them all.
+
         ```python
         t.select(x=("2026-03-05", "2026-03-08"))   # a time axis: dates, datetimes
         t.select(x=(2, 4), y=(60, 80))             # numbers
@@ -4126,18 +4140,18 @@ class Trellis:
             raise ValueError("select(lasso=...): not with x=, y= or at=")
         if at is not None and (x is not None or y is not None):
             raise ValueError("select(at=...): not with x= or y=")
+        index = None
+        if panel is not None:
+            keys = panel if isinstance(panel, tuple) else (panel,)
+            name = " · ".join(str(k) for k in keys)
+            names = self.panels()
+            if name not in names:
+                raise ValueError(f"no panel {name!r}; the panels are {names[:8]}")
+            index = names.index(name)
         if any(v is not None for v in (x, y, lasso, at, color)):
             brush = {"x": self._range_in("x", x), "y": self._range_in("y", y), "panel": None}
             if color is not None:
                 brush["legend"] = self._legend_in(color)
-            index = None
-            if panel is not None:
-                keys = panel if isinstance(panel, tuple) else (panel,)
-                name = " · ".join(str(k) for k in keys)
-                names = self.panels()
-                if name not in names:
-                    raise ValueError(f"no panel {name!r}; the panels are {names[:8]}")
-                index = names.index(name)
             if lasso is not None:
                 corners = [self._corner(c, "lasso") for c in lasso]
                 if len(corners) < 3:
@@ -4153,8 +4167,51 @@ class Trellis:
                 brush["near"] = self._near()
             else:
                 brush["panel"] = index
+        if self._combine is not None and (brush is not None or panel is not None):
+            brush = self._joined_brush(brush, index)
         self._set_selection(brush)
         return self
+
+    def _joined_brush(self, brush: Brush | None, panel: int | None) -> Brush | None:
+        """``combine="all"``: the selection with this brush in its panel (None: none there)."""
+        now = self._current_selection()
+        if brush is None:
+            return with_part(now, None, panel)
+        if not (brush.get("x") or brush.get("y") or brush.get("at")):  # colours: of them all
+            return brush if now is None else {**now, "legend": brush["legend"]}
+        if now is not None and "legend" not in brush:
+            brush = {**brush, "legend": now.get("legend")}
+        return with_part(now, brush, panel)
+
+    def _combined_by(self, value: Any) -> Literal["all"] | None:
+        value = combine_of(value, "panel")
+        if value is not None and not self._link:
+            raise ValueError(
+                'combine="all" needs link=: the column(s) that say what is the same thing in '
+                "two panels (a row is in one panel only)"
+            )
+        return value
+
+    @property
+    def combine(self) -> Literal["all"] | None:
+        """With ``link=``, what selections in several panels do: ``"all"`` (what is in all of
+        them) or None (a new one replaces the last). Set it to switch, as the button in the
+        header does; from ``"all"`` to None, the selection made last stays."""
+        return self._combine
+
+    @combine.setter
+    def combine(self, value: Literal["all"] | None) -> None:
+        self._combine = self._combined_by(value)
+        if self._widget is not None:
+            self._widget.combine = self._combine
+        self._combine_changed()
+
+    def _combine_changed(self) -> None:
+        """The switch turned (here or in the browser)."""
+        brush = self._current_selection()
+        if self._combine is None and brush is not None and brush.get("and"):
+            self._set_selection(brush_parts(brush)[-1])
+        self._sync_code()
 
     def _corner(self, point: Any, what: str) -> tuple[float, float]:
         """A point ``(x, y)`` from Python in axis units relative to the origins (a category
@@ -4180,18 +4237,25 @@ class Trellis:
         return out
 
     @property
-    def selection(self) -> dict[str, Any] | None:
+    def selection(self) -> Any:
         """The selection (made here or in the browser): ``{"x": ..., "y": ..., "color": ...,
         "panel": ...}``, each axis a ``(low, high)`` range (times as ``datetime64``; a
         category axis: the categories in it) or None for any, the colours chosen in the
         legend (a list of categories; a number colour: a ``(low, high)`` range, an end
         infinite when it takes in all beyond ``colormap(limits=)``) or None for
         any, and the panel it was drawn in (a linked plot) or None for all; None when
-        nothing is selected."""
+        nothing is selected. With ``combine="all"``: a list of them, one per panel selected
+        in, the one made last at the end."""
         brush = self._current_selection()
         if brush is None:
             return None
         self._scene()
+        if self._combine is not None:
+            return [self._selection_out(part) for part in brush_parts(brush)]
+        return self._selection_out(brush)
+
+    def _selection_out(self, brush: Brush) -> dict[str, Any]:
+        """A brush as ``selection`` says it: in the data's values."""
         out = {axis: range_out(brush.get(axis), *self._axes[axis]) for axis in ("x", "y")}
         legend = self._legend_out(brush)
         out["color"] = None if legend is None else legend[1]
@@ -4257,15 +4321,34 @@ class Trellis:
 
         whole = self._data
         assert whole is not None
+        brush = self._current_selection()
+        parts = [None] if brush is None else brush_parts(brush)
+        wheres = [self._brush_expr(user, part) for part in parts]
+        if not self._link or brush is None:
+            return nw.to_native(whole.given(whole.lazy.filter(wheres[0])))
+        # link=: the rows sharing a key with those selected, here or in a layer's own data
+        rows = []
+        for part, where in zip(parts, wheres, strict=True):
+            own = self._own_keys(part)
+            rows.append(whole.lazy.filter(where | combos(whole, self._link, own) if own
+                                          else where))  # fmt: skip
+        return nw.to_native(whole.given(linked(whole, rows, self._link)))
+
+    def _brush_expr(self, user: Layer, brush: Brush | None) -> Any:
+        """``load="pages"``: the rows of the plot's data whose marks meet one brush, as a
+        query's condition (without ``link=``'s)."""
+        import narwhals as nw
+
+        whole = self._data
+        assert whole is not None
         pin = pinned(user)  # a rug: its values' axis alone
         # the ends of each row's mark: a segment's two, else one (a rug's: of one axis)
         ends = [(None if pin == "x" else user.x, None if pin == "y" else user.y)]
         if user.mark == "segment":
             ends.append((user.x2 or user.x, user.y2 or user.y))
         named = [n for end in ends for n in end if n is not None]
-        brush = self._current_selection()
         if brush is None or (pin and brush.get("at")):  # (a rug is not clicked)
-            return nw.to_native(whole.given(whole.lazy.filter(never(named[0]))))
+            return never(named[0])
         where = drawn(whole, named[0])
         for end in ends:
             for axis, name in zip(("x", "y"), end, strict=True):
@@ -4337,13 +4420,7 @@ class Trellis:
                                        open_hi=self._legend_short(brush))  # fmt: skip
             else:
                 where = where & among_labels(whole, name, chosen)
-        if not self._link:
-            return nw.to_native(whole.given(whole.lazy.filter(where)))
-        # link=: the rows sharing a key with those selected, here or in a layer's own data
-        own = self._own_keys()
-        if own:
-            where = where | combos(whole, self._link, own)
-        return nw.to_native(whole.given(linked(whole, whole.lazy.filter(where), self._link)))
+        return where
 
     def _lasso_expr(self, xn: str, yn: str, poly: np.ndarray, xr: tuple[float, float] | None,
                     yr: tuple[float, float] | None) -> Any:  # fmt: skip
@@ -4389,8 +4466,8 @@ class Trellis:
             return out
         return in_polygon_expr(bx, by, poly)
 
-    def _own_keys(self) -> list[tuple[Any, ...]]:
-        """``load="pages"``, ``link=``: the keys of the rows the brush selects in the layers
+    def _own_keys(self, brush: Brush | None) -> list[tuple[Any, ...]]:
+        """``load="pages"``, ``link=``: the keys of the rows a brush selects in the layers
         with data of their own (in memory)."""
         out: dict[tuple[Any, ...], None] = {}
         for d, (lay, table, geom) in zip(self._drawn, self._geometry, strict=True):
@@ -4398,7 +4475,7 @@ class Trellis:
                 continue
             if not all(name in table for name in self._link):
                 continue
-            hit = np.flatnonzero(self._row_mask(lay, table, geom))
+            hit = np.flatnonzero(self._row_mask(lay, table, geom, brush))
             if len(hit):
                 values = [np.asarray(table.values(name), dtype=object)[hit] for name in self._link]
                 out.update(dict.fromkeys(zip(*values, strict=True)))
@@ -4530,10 +4607,16 @@ class Trellis:
             spec, _ = self._scene()
             self._widget._spec = spec
 
-    def _row_mask(self, layer: Layer, table: Table, geom: Geometry) -> np.ndarray:
-        brush = self._current_selection()
+    def _row_mask(self, layer: Layer, table: Table, geom: Geometry,
+                  brush: Brush | None = None) -> np.ndarray:  # fmt: skip
+        """The rows of a drawn layer's table that ``brush`` selects (default: the plot's):
+        with ``link=``, every row sharing a key with them. Several combined: those in all."""
+        brush = brush or self._current_selection()
         if brush is None:
             return np.zeros(table.n, dtype=bool)
+        if brush.get("and"):
+            return np.logical_and.reduce([self._row_mask(layer, table, geom, part)
+                                          for part in brush_parts(brush)])  # fmt: skip
         x = self._absolute("x", brush.get("x"))
         y = self._absolute("y", brush.get("y"))
         panel = None if brush.get("panel") is None else int(brush["panel"])
@@ -4688,8 +4771,16 @@ class Trellis:
         else:
             self._selection_changed()  # with a widget: when its trait changes
 
+    def _link_noun(self) -> str:
+        """What ``link=`` follows, in words."""
+        return values_of(self._link)
+
     def _selection_changed(self) -> None:
         """The brush changed (here or in the browser): a link shows it in its other plots."""
+        brush = self._current_selection()
+        if self._link and brush is not None and self._window is not None \
+                and not self._brushed_panels(brush) <= set(self._window):  # fmt: skip
+            self._send_detail()  # a panel of another page: its keys select the marks here
         if self._link_group is not None:
             self._link_group._changed(self)
 
@@ -4757,7 +4848,8 @@ class Trellis:
             spec, _ = self._scene()
             state = {"_spec": spec, "renderer": self.renderer, "open_panel": self._focus,
                      "compare_panel": self._compare, "_code": self.code(),
-                     "selection": self._selection, "paging": dict(self._paging),
+                     "selection": self._selection, "combine": self._combine,
+                     "paging": dict(self._paging),
                      "views": copy.deepcopy(self._views),
                      "_linked": self._linked_state()}  # fmt: skip
             self._widget = TrellisWidget(self, state)
@@ -4799,6 +4891,7 @@ class Trellis:
             "compare": self.compared,
             "code": self.code() if self.controls else None,
             "selection": self._current_selection(),
+            "combine": self._combine,
             "paging": self.paging,
             "views": self._views,
             "zoom": self._start_zoom,
@@ -5934,6 +6027,8 @@ class Trellis:
             },
             "layers": [],
             **({"subtracts": True} if self._can_subtract() else {}),
+            # (selections in several panels can be combined: counted in these)
+            **({"link_noun": self._link_noun()} if self._link and npan > 1 else {}),
             **(
                 {}
                 if minus is None
@@ -6076,9 +6171,13 @@ class Trellis:
         if refs is not None:  # its marks, faint in the others
             want |= {refs[p] for p in want if refs[p] >= 0}
         brush = self._current_selection()
-        if self._link and brush is not None and brush.get("panel") is not None:
-            want.add(int(brush["panel"]))  # its keys select the marks of the pages turned to
+        if self._link and brush is not None:  # its keys select the marks of the pages turned to
+            want |= self._brushed_panels(brush)
         return frozenset(want)
+
+    @staticmethod
+    def _brushed_panels(brush: Brush) -> set[int]:
+        return {p for part in brush_parts(brush) if (p := brush_panel(part)) is not None}
 
     def _windowed(self, entry: _Sent) -> _Sent:
         """A layer's entry with only the instances of the window's panels."""

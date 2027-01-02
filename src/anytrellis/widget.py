@@ -12,6 +12,8 @@ buffers, drawn in the browser. This module is the protocol between them.
   faintly, or None.
 * ``selection`` (synced both ways): the brush, ``{"x": [lo, hi] | None, "y": ...}`` in axis
   units relative to the spec's origins, or None (the browser sends it on release).
+  With ``combine="all"``, the brushes of other panels are in its ``and`` (selection.py: Brush).
+* ``combine`` (synced both ways): ``Trellis(combine=)``, ``"all"`` or None.
 * ``_linked`` (synced): what a linked plot's header says of its link (``Link._state``), or
   None; a linked plot sends its brush while it is dragged, about 20 times a second, not only
   on release.
@@ -96,6 +98,8 @@ class TrellisWidget(anywidget.AnyWidget):
     compare_panel = traitlets.Any(None, allow_none=True).tag(sync=True)
     #: The selection's brush (``Trellis.select``, or one drawn in the browser), or None.
     selection = traitlets.Dict(None, allow_none=True).tag(sync=True)
+    #: Selections in several panels combined (``Trellis(link=, combine="all")``), or None.
+    combine = traitlets.Unicode(None, allow_none=True).tag(sync=True)
     #: The page, sort and filters of a paged wrap (``Trellis.show_page``, ``sort_panels``,
     #: ``filter_panels``, or the reader in the browser).
     paging = traitlets.Dict({}).tag(sync=True)
@@ -119,12 +123,18 @@ class TrellisWidget(anywidget.AnyWidget):
         self.observe(self._on_focus, names="open_panel")
         self.observe(self._on_compare, names="compare_panel")
         self.observe(self._on_selection, names="selection")
+        self.observe(self._on_combine, names="combine")
         self.observe(self._on_paging, names="paging")
         self.observe(self._on_views, names="views")
 
     def _on_selection(self, change: dict[str, Any]) -> None:
         self._plot._selection = change["new"]  # drawn in the browser: save_html keeps it
         self._plot._selection_changed()
+
+    def _on_combine(self, change: dict[str, Any]) -> None:
+        if change["new"] != self._plot._combine:  # switched in the browser
+            self._plot._combine = change["new"]
+            self._plot._combine_changed()
 
     def _on_paging(self, change: dict[str, Any]) -> None:
         self._plot._paging = Paging(**change["new"])  # turned in the browser: save_html keeps it

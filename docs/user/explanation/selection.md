@@ -30,6 +30,10 @@ With `link="country"`, a brush first selects the rows it meets in the panel it w
 in, and then every row sharing their country, in all panels and layers that have the
 column. A range in 1955 becomes a set of countries in every year.
 
+With `combine="all"`, each panel's brush becomes such a set, and what is in all of the sets is
+selected. That needs `link=`: a row is in one panel only, so no row is in two panels'
+selections, but a country can be. The legend's colours narrow every set.
+
 ## Selection in Python
 
 The browser sends the brush to Python when you let go of it. Python applies the same

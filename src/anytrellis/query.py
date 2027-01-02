@@ -334,9 +334,10 @@ def _datetime(ms: float, zone: str | None) -> Any:
     return when.replace(tzinfo=ZoneInfo(zone))
 
 
-def linked(table: Table, chosen: Any, names: Sequence[str]) -> Any:
-    """The rows of a lazy table sharing their values of the columns ``names`` with the rows
-    of ``chosen`` (a query of it): a semi join, rows without a value matching each other."""
+def linked(table: Table, chosen: Sequence[Any], names: Sequence[str]) -> Any:
+    """The rows of a lazy table sharing their values of the columns ``names`` with rows of
+    every one of ``chosen`` (queries of it): semi joins, rows without a value matching each
+    other."""
     import narwhals as nw
 
     def keys() -> list[Any]:
@@ -354,8 +355,10 @@ def linked(table: Table, chosen: Any, names: Sequence[str]) -> Any:
         return out
 
     on = [f"{p}{i}" for i in range(len(names)) for p in (LINK_KEY, LINK_MISSING)]
-    picked = chosen.select(*keys()).unique()
-    return table.lazy.with_columns(*keys()).join(picked, on=on, how="semi").drop(*on)
+    rows = table.lazy.with_columns(*keys())
+    for query in chosen:
+        rows = rows.join(query.select(*keys()).unique(), on=on, how="semi")
+    return rows.drop(*on)
 
 
 LINK_KEY = "__anytrellis_key"

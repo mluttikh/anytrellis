@@ -152,6 +152,7 @@ jobs:
             node test/wide.mjs "$pages" "$shots" "$r"
             node test/lasso.mjs "$pages" "$shots" "$r"
             node test/savedlink.mjs "$pages" "$shots" "$r"
+            node test/combine.mjs "$pages" "$shots" "$r"
             node test/views.mjs "$pages" "$shots" "$r"
             node test/keys.mjs "$pages" "$shots" "$r"
             node test/motion.mjs "$pages" "$shots" "$r"

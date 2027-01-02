@@ -58,6 +58,7 @@ def pairs(
     caption: str = "",
     labels: Mapping[str, str] | None = None,
     legend: str = "auto",
+    combine: Literal["all"] | None = None,
     theme: str | Theme | None = None,
     renderer: str = "auto",
 ) -> Pairs:
@@ -96,13 +97,16 @@ def pairs(
             the strips, in the legend and the tooltips. Panels keep the columns' names
             (``open("bill_depth_mm · bill_length_mm")``).
         legend: As for ``Trellis``.
+        combine: What a selection does while another panel has one. None: it replaces that.
+            ``"all"``: each panel keeps its own, and the rows in all of them are selected.
         theme: As for ``Trellis``.
         renderer: As for ``Trellis``.
     """
     return Pairs(data, columns, color=color, diag=diag, corner=corner, bins=bins, size=size,
                  opacity=opacity, tooltip=tooltip, palette=palette, height=height,
                  panel_height=panel_height, title=title, subtitle=subtitle, caption=caption,
-                 labels=labels, legend=legend, theme=theme, renderer=renderer)  # fmt: skip
+                 labels=labels, legend=legend, combine=combine, theme=theme,
+                 renderer=renderer)  # fmt: skip
 
 
 class Pairs(Trellis):
@@ -132,6 +136,7 @@ class Pairs(Trellis):
         caption: str = "",
         labels: Mapping[str, str] | None = None,
         legend: str = "auto",
+        combine: Literal["all"] | None = None,
         theme: str | Theme | None = None,
         renderer: str = "auto",
     ) -> None:
@@ -153,7 +158,7 @@ class Pairs(Trellis):
             None, row=ROW, col=COL, height=height, panel_height=panel_height,
             aspect=None if height or panel_height else 1.0, title=title, subtitle=subtitle,
             caption=caption, labels=labels, palette=palette, legend=legend, link=KEY,
-            theme=theme, renderer=renderer,
+            combine=combine, theme=theme, renderer=renderer,
         )  # fmt: skip
         self.axis("x", share="col", title="").axis("y", share="row", title="")
         self._source = source
@@ -186,6 +191,9 @@ class Pairs(Trellis):
         """The strips name each row's and column's variable by its label."""
         return {**grid, "row_labels": [self._label(n) for n in grid["row_labels"]],
                 "col_labels": [self._label(n) for n in grid["col_labels"]]}  # fmt: skip
+
+    def _link_noun(self) -> str:
+        return "rows"
 
     def _rows_of_data(self) -> int | None:
         return self._source.count()

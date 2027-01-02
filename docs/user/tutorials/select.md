@@ -67,6 +67,24 @@ Here Python made the selection: `select(x=(0, 3), panel="1955")` brushes fertili
 three in the 1955 panel, and `link="country"` grows it to every row of the same countries,
 in all the panels. Draw a brush in another year to follow other countries.
 
+Which countries had many children in 1955 *and* few in 2005? With `combine="all"`, each panel
+keeps its own selection, and the countries in all of them stand out:
+
+```python exec="on" source="above" session="select" html="true"
+both = Trellis(gapminder, wrap="year", cols=4, panel_height=130, link="country", combine="all",
+               title="From more than six children per woman to fewer than three")
+both.points(x="fertility", y="life_expect", color="region", size=5, tooltip=["country"])
+both.select(x=(6, 9), panel="1955")
+both.select(x=(0, 3), panel="2005")
+both
+print(both.embed_html())  # markdown-exec: hide
+```
+
+Brush a third year to narrow them further, or drag a brush to move it. **Esc** clears the
+selection of the panel the pointer is on (or else the last one made), and "Clear all" every one.
+The button beside it, "Don't combine", goes back to one selection at a time; in the plot above
+this one, "Combine" starts keeping them.
+
 ## 4. The selection in Python
 
 `selection` says what is selected, whether you brushed it in the browser or called
@@ -100,13 +118,15 @@ years.select(at=[(1.9, 80.1)], panel="2005")  # the mark there, as a click
 ```
 
 `selection` then has the lasso's corners (`"lasso"`) or the points clicked (`"at"`, each
-with its panel), and the brush's `x` and `y` are the lasso's extent.
+with its panel), and the brush's `x` and `y` are the lasso's extent. With `combine="all"` it is a
+list of these, one for each panel selected in, and `select(panel="1955")` clears that panel's.
 
 ## What you learned
 
 - **s** and a drag brush marks in every panel, **l** draws a lasso, a click picks one
   mark; a legend click picks colours.
-- `link="column"` follows the things that column names across panels.
+- `link="column"` follows the things that column names across panels, and `combine="all"` finds
+  those selected in every panel you brushed.
 - `select()` selects from Python; `selection` and `selected()` read what is selected,
   also when you selected it in the browser.
 

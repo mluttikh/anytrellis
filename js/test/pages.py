@@ -6,6 +6,7 @@ savedlink.mjs, views.mjs, keys.mjs, concat.mjs, wide.mjs)."""
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -73,6 +74,14 @@ def main(out: Path) -> None:
                      title="Fertility and life expectancy, 1955-2005")  # fmt: skip
     linked.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
     linked.save_html(out / "gap-link.html")
+    # a selection kept in each panel (combine.mjs), and how many countries Python finds
+    wide = {"cols": 4, "panel_height": 150, "link": "country", "combine": "all"}
+    kept = Trellis(gapminder, wrap="year", title="High in 1955, low in 2005", **wide)
+    kept.points(x="fertility", y="life_expect", color="region", size=6, tooltip=["country"])
+    kept.select(x=(6, 9), panel="1955").select(x=(0, 3), panel="2005")
+    kept.save_html(out / "gap-combine.html")
+    counts = {"both": kept.selected()["country"].n_unique(), "rows": kept.selected().height}
+    (out / "gap-combine.json").write_text(json.dumps(counts))
     # points with filled marks over and under them (tooltip.mjs, fills)
     quartet = load("anscombe")
     fit = {"x": "x", "y": "y", "method": "linear", "fullrange": True, "color": "#d62728"}
@@ -273,7 +282,6 @@ def main(out: Path) -> None:
 def lassos(out: Path) -> None:
     """A lasso and marks clicked, selected in Python, and the rows Python selects
     (``<name>.selected.json``): the browser selects as many marks (lasso.mjs)."""
-    import json
 
     gapminder = load("gapminder")
     tri = [(2.0, 50.0), (7.0, 50.0), (4.0, 80.0), (2.5, 70.0)]
@@ -295,7 +303,6 @@ def figures(out: Path) -> None:
     three plots whose legends the figure collects (``concat-legend.html``); two plots that
     share their ranges beside one that doesn't (``concat-shared.html``); a grid with an
     empty cell (``concat-blank.html``, ``concat-blank.json``)."""
-    import json
     import re
 
     from anytrellis import concat, link
@@ -359,7 +366,6 @@ def equal_units(out: Path) -> None:
     (``equal.html``), each free (``equal-free.html``), at a height given that widens x
     (``equal-height.html``), and two maps in a figure that zoom together
     (``equal-concat.html``); ``equal.json``: each plot's ranges as Python's image shows them."""
-    import json
 
     from anytrellis import concat
     from anytrellis.figure import _ranges, layout
@@ -396,7 +402,6 @@ def embeds(out: Path) -> None:
     """A site's page (embed.mjs): an empty ``<main>``, the code from ``save_bundle`` beside it
     (``embed/``), and plots to put in it (``embed.json``: one, a figure with one legend, a
     link, and one of a data version the code can't read)."""
-    import json
 
     from anytrellis import concat, link, save_bundle
 
@@ -429,7 +434,6 @@ def _as_before(embed: str) -> str:
     """An embed as 0.12 wrote it: its data not compressed, in a script."""
     import base64
     import html
-    import json
     import re
     import zlib
 
@@ -450,7 +454,6 @@ def keyboard(out: Path) -> None:
     """The arrow keys among marks and the table view (keys.mjs): cars by origin, with the
     table view Python gives and each panel's points with a weight and an mpg
     (``keys.json``); two lines in one panel (``keys-line.html``)."""
-    import json
 
     cars = load("cars")
     t = Trellis(cars, wrap="origin", title="Cars").points(x="weight", y="mpg", tooltip=["name"])
@@ -468,7 +471,6 @@ def views(out: Path) -> None:
     """A paged wrap with views kept in Python (views.mjs): "warm" (sorted, filtered, a page
     on), "zoomed" (the first half of x) and "pinned"; per view, the panels Python shows and
     its zoom (``views.json``)."""
-    import json
 
     t = Trellis(pl.DataFrame(sensors(stations=60, sensors=1, hours=48)), wrap="station",
                 rows=2, cols=4, title="Stations")  # fmt: skip
@@ -516,7 +518,6 @@ def saved_links(out: Path) -> None:
     of horsepower per origin, with a brush made in Python and the shares Python's link fills
     the bars to (``link-saved.json``); and a link on="country" of two plots reading DuckDB
     (``load="pages"``), with the marks the second lights (``link-db.json``)."""
-    import json
 
     import duckdb
     import numpy as np
@@ -584,7 +585,6 @@ def layouts(out: Path) -> None:
     their periods, minor ticks,
     axes on either side, alternating, ticks alone and on every panel (layout.mjs), each with
     figure.py's boxes at the widths the browser may lay it out at (``<name>.boxes.json``)."""
-    import json
 
     from anytrellis.figure import layout
 

@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 
 from anytrellis.codec import packed
-from anytrellis.selection import link_keys
+from anytrellis.selection import brush_parts, link_keys
 
 if TYPE_CHECKING:
     from anytrellis.data import Table
@@ -78,7 +78,7 @@ class Link:
                 "a plot reading pages (load='pages') links by the values of columns: give "
                 "on= (its rows are in the database: not the same rows as another's)"
             )
-        self._combine = _combine(combine)
+        self._combine = combine_of(combine, "plot")
         self._chosen: dict[int, Chosen] = {}
         """Per plot (its place) with a selection of its own, the one made last at the end: the
         rows it selects, of its tables, and its queries' keys, read."""
@@ -104,7 +104,7 @@ class Link:
 
     @combine.setter
     def combine(self, value: Literal["all"] | None) -> None:
-        self._combine = _combine(value)
+        self._combine = combine_of(value, "plot")
         if self._combine is None and len(self._chosen) > 1:
             self._keep_only(list(self._chosen)[-1])
             self._relay()
@@ -193,10 +193,12 @@ class Link:
 
     def _state(self, plot: Trellis) -> dict[str, Any]:
         """What ``plot``'s header says of the link: whether selections are combined, how many
-        there are, how many of them are other plots', and, of several, what is in all."""
-        n = len(self._chosen)
+        there are, how many of them are other plots', and, of several plots', what is in all."""
+        made = {i: len(brush_parts(self.plots[i]._current_selection() or {}))
+                for i in self._chosen}  # fmt: skip
+        n = sum(made.values())
         state: dict[str, Any] = {"combine": self._combine, "selections": n, "noun": self._noun,
-                                 "others": n - (self._place(plot) in self._chosen)}  # fmt: skip
+                                 "others": n - made.get(self._place(plot), 0)}  # fmt: skip
         if self._inside is not None:
             state["count"] = self._inside
         return state
@@ -204,7 +206,7 @@ class Link:
     @property
     def _noun(self) -> str:
         """What a selection of the link is counted in: rows, or values of the ``on`` columns."""
-        return f"values of {' and '.join(self.on)}" if self.on else "rows"
+        return values_of(self.on) if self.on else "rows"
 
     def _count(self) -> int:
         """How many rows, or with ``on=`` how many different keys, are in all selections."""
@@ -351,13 +353,19 @@ class Link:
         return f"Link({len(self.plots)} plots{on}{combine})"
 
 
-def _combine(value: Any) -> Literal["all"] | None:
+def combine_of(value: Any, where: str) -> Literal["all"] | None:
+    """``combine=`` as given, of the selections of each ``where`` (plot, panel)."""
     if value is not None and value != "all":
         raise ValueError(
-            'combine= is "all" (the rows in every plot\'s selection) or None (a new selection '
+            f'combine= is "all" (what is in every {where}\'s selection) or None (a new selection '
             f"replaces the last), got {value!r}"
         )
     return value
+
+
+def values_of(names: Sequence[str]) -> str:
+    """What selections joined by these columns are counted in."""
+    return f"values of {' and '.join(names)}"
 
 
 def _in_all(groups: list[Chosen], native: Any) -> np.ndarray | None:

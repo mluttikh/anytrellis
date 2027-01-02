@@ -22,6 +22,8 @@ interface Payload {
   /** What the panels are compared with (Trellis.compare), or null. */
   compare?: Reference | null;
   selection?: Brush | null;
+  /** Selections in several panels combined (Trellis(combine="all")), or null. */
+  combine?: "all" | null;
   /** The page, sort and filters of a paged wrap. */
   paging?: Paging | null;
   /** The Python that made the plot as saved (Trellis.code), or null: controls=False. */
@@ -124,6 +126,7 @@ async function start(host: HTMLElement): Promise<void> {
     drawn.set(host, gone);
     if (payload.focus) view.setFocusName(payload.focus);
     if (payload.compare) view.setCompare(payload.compare);
+    view.setCombine(payload.combine ?? null);
     if (payload.selection) view.setSelection(payload.selection);
     if (payload.paging) view.setPaging(payload.paging);
     if (payload.views) view.setViews(payload.views);

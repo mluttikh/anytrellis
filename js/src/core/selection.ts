@@ -40,6 +40,10 @@ export interface Brush {
   at?: [number, number, number | null][] | null;
   /** How far from a point clicked a mark may be, on x and on y (axis units). */
   near?: [number, number] | null;
+  /** The brushes of other panels, the one made first at the front, when they are combined
+   * (Trellis(combine="all")): what is selected is in all of them. The legend's colours narrow
+   * each. */
+  and?: Brush[];
 }
 
 /** A range of a number legend's values; an end null: no end (past the scale's limits; JSON
@@ -94,6 +98,46 @@ export function chooses(legend: LegendChoice | null | undefined): boolean {
 /** A brush that selects something: a range, a lasso, marks clicked, or legend entries. */
 export function selects(brush: Brush | null): boolean {
   return !!brush && (!!brush.x || !!brush.y || !!brush.at?.length || chooses(brush.legend));
+}
+
+/** Whether a brush selects somewhere: a range, a lasso or marks clicked (not colours only). */
+function located(brush: Brush): boolean {
+  return !!brush.x || !!brush.y || !!brush.at?.length;
+}
+
+/** The brushes combined in one (the one made last at the end), or itself alone; each with
+ * the legend's colours chosen (selection.py: brush_parts). */
+export function brushParts(brush: Brush | null): Brush[] {
+  if (!brush) return [];
+  const { and, ...last } = brush;
+  if (!and?.length) return [last];
+  return [...and, last].filter(located).map((p) => ({ ...p, legend: brush.legend ?? null }));
+}
+
+/** The panel a brush was made in (marks clicked: theirs), or null: every panel. */
+export function brushPanel(brush: Brush): number | null {
+  if (!brush.at?.length) return brush.panel ?? null;
+  return brush.at.every((p) => p[2] === brush.at![0][2]) ? brush.at[0][2] : null;
+}
+
+/** `brush` with `part` in place of what it selects in `panel` (null: nothing there now); the
+ * other panels' stay (selection.py: with_part). */
+export function withPart(brush: Brush | null, part: Brush | null, panel: number | null): Brush | null {
+  const kept = brushParts(brush)
+    .filter((p) => located(p) && brushPanel(p) !== panel)
+    .map(({ legend: _, ...p }) => p);
+  const legend = (part ?? brush)?.legend ?? null;
+  if (!part || !located(part)) {
+    const last = kept.pop();
+    if (!last) return legend ? { x: null, y: null, panel: null, legend } : null;
+    part = { ...last, legend };
+  }
+  return kept.length ? { ...part, and: kept } : part;
+}
+
+/** `brush` with these legend entries chosen (null: none): where it selects stays. */
+export function withLegend(brush: Brush | null, legend: LegendChoice | null): Brush {
+  return { ...(brush ?? { x: null, y: null, panel: null }), legend };
 }
 
 /** Whether a point is inside a polygon, by the even-odd rule: a ray to the right crosses an
@@ -190,10 +234,26 @@ export interface Selection {
   masks: (Uint8Array | null)[];
   selected: number;
   total: number;
+  /** Of several brushes combined: how many link keys are in all. */
+  keys?: number;
 }
 
-/** The marks a brush selects, grown by link keys. */
+/** The marks a brush selects, grown by link keys; of several combined, those in all. */
 export function select(scene: Scene, brush: Brush): Selection {
+  const parts = brushParts(brush);
+  const all = parts.map((p) => selectOne(scene, p)).reduce(inBoth);
+  if (parts.length > 1) {
+    const keys = new Set<number>();
+    scene.layers.forEach((layer, li) => {
+      const mask = all.masks[li];
+      if (mask && layer.link) for (let i = 0; i < mask.length; i++) if (mask[i]) keys.add(layer.link[i]);
+    });
+    all.keys = keys.size;
+  }
+  return all;
+}
+
+function selectOne(scene: Scene, brush: Brush): Selection {
   const regions = regionsOf(brush);
   const clicked = !!brush.at?.length;
   const legend = chooses(brush.legend) ? brush.legend! : null;

@@ -9,7 +9,7 @@ import { BufferStore, embeddedSource, unpack } from "../src/core/transport";
 import { LinkGroup, type LinkState, chosenKeys, combinedText, linkHighlight, readLink } from "../src/core/savedlink";
 import { markStops, nextStop } from "../src/core/stops";
 import { ease, motionFrom, placeBy, tween } from "../src/core/motion";
-import { FADED, type Highlight, boxMeetsPolygon, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend } from "../src/core/selection";
+import { type Brush, FADED, type Highlight, boxMeetsPolygon, brushPanel, brushParts, filled, highlighted, inPolygon, select, selectionColors, selects, simplify, toggleBin, toggleLegend, withLegend, withPart } from "../src/core/selection";
 import { KIND_CAPSULE, KIND_POINT, KIND_RECT, KIND_TRAP } from "../src/core/renderers/renderer";
 import { ARROW_ANGLE, SHAPES, arrowHeads, arrowLength, dashPieces, shapeCorners, swarm } from "../src/core/channels";
 import { drawMarks } from "../src/core/renderers/canvas2d";
@@ -1267,6 +1267,7 @@ describe("saved links", async () => {
     const log: string[] = [];
     const view = (name: string, own: (Uint8Array | null)[] | null) => ({
       own,
+      selections: () => 1,
       ownSelection() { return this.own; },
       setSelection() { log.push(`${name} cleared`); this.own = null; },
       setHighlight(h: unknown) { log.push(`${name} ${h ? "lit" : "plain"}`); },
@@ -1291,6 +1292,7 @@ describe("saved links", async () => {
       own: own && [new Uint8Array(own), ...Array(layers - 1).fill(null)],
       lit: null as Highlight | null,
       link: null as LinkState | null,
+      selections: () => 1,
       ownSelection() { return this.own; },
       setSelection() { this.own = null; },
       setHighlight(h: Highlight | null) { this.lit = h; },
@@ -1395,5 +1397,32 @@ describe("panels moving to their places", () => {
     const now = { x: 10, y: 50, w: 100, h: 50 };
     expect(placeBy({ x: 0, y: 200, w: 200, h: 24 }, last, now)).toEqual({ x: 10, y: 100, w: 100, h: 24 }); // an x axis
     expect(placeBy({ x: 50, y: 100, w: 100, h: 100 }, last, now)).toEqual({ x: 35, y: 50, w: 50, h: 50 });
+  });
+});
+
+describe("selections combined between panels", () => {
+  const a: Brush = { x: [0, 1], y: null, panel: 1 };
+  const b: Brush = { x: [2, 3], y: null, panel: 2, legend: { index: 0, levels: [1] } };
+  // (as tests/test_combine_panels.py: test_parts)
+  it("keeps a brush per panel, the one made last at the end, the legend's colours for all", () => {
+    const both = withPart(a, b, 2)!;
+    expect(both).toEqual({ ...b, and: [a] });
+    expect(brushParts(both).map((p) => p.panel)).toEqual([1, 2]);
+    expect(brushParts(both).every((p) => p.legend?.levels[0] === 1)).toBe(true);
+    const again = withPart(both, { ...a, x: [5, 6] }, 1)!;
+    expect(brushParts(again).map((p) => [p.panel, p.x])).toEqual([[2, [2, 3]], [1, [5, 6]]]);
+  });
+  it("takes one away, and the colours stay", () => {
+    const both = withPart(a, b, 2);
+    const left = withPart(both, null, 2);
+    expect(left).toEqual({ ...a, legend: b.legend });
+    expect(withPart(left, null, 1)).toEqual({ x: null, y: null, panel: null, legend: b.legend });
+    expect(withPart(a, null, 1)).toBeNull();
+  });
+  it("knows a click's panel, and keeps a lasso when a colour is chosen", () => {
+    expect(brushPanel({ x: null, y: null, panel: null, at: [[0, 0, 4], [1, 1, 4]] })).toBe(4);
+    expect(brushPanel({ x: null, y: null, panel: null, at: [[0, 0, 4], [1, 1, 5]] })).toBeNull();
+    const lasso: [number, number][] = [[0, 0], [1, 0], [0, 1]];
+    expect(withLegend({ x: [0, 1], y: [0, 1], lasso }, { index: 0, levels: [2] }).lasso).toEqual(lasso);
   });
 });
