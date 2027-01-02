@@ -138,6 +138,7 @@ toolbar, each with its way back:
 | Zoomed in x (y, x and y) | Reset: the zoom the plot started with |
 | 267 of 693 marks selected | Clear: no selection |
 | Selected in a linked plot | Clear: that plot's selection |
+| 59 rows in both selections (linked plots, combined) | Clear: this plot's selection; Clear all: every plot's |
 | 2 filters: 12 of 40 panels | Clear: the paged wrap's filters and name search |
 | Compared with Japan, in grey | Clear: compare with none |
 | 2 pinned | Unpin: the pinned panels back in their places |

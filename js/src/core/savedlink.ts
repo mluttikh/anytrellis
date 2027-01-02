@@ -14,6 +14,9 @@ export interface SavedLink {
   /** Keys are below this. */
   size: number;
   layers: (SavedLinkLayer | null)[];
+  /** Selections are combined (LinkState), and what they are counted in; none: written by 0.13. */
+  combine?: "all" | null;
+  noun?: string;
 }
 
 export interface SavedLinkLayer {
@@ -97,35 +100,59 @@ export function linkHighlight(layers: (LinkKeys | null)[], chosen: Uint8Array): 
   };
 }
 
-/** The plots of one link on a page. One plot's selection leads: the others' brushes go, and
- * they highlight its keys; a plot that starts later (near the screen) is highlighted too. */
+/** What a linked plot's header says of its link (linking.py: Link._state). */
+export interface LinkState {
+  /** "all": each plot keeps its selection, and what is in all of them is highlighted; null: a
+   * new selection replaces the last. */
+  combine: "all" | null;
+  /** The plots with a selection, and those of them other than this one. */
+  selections: number;
+  others: number;
+  /** Of several selections: how many are in all, of what ("rows", "values of country"). */
+  count?: number;
+  noun: string;
+}
+
+/** What is in several selections, in words: "59 rows in both selections". */
+export function combinedText(link: LinkState): string {
+  const n = link.count ?? 0;
+  const noun = n === 1 ? link.noun.replace(/^(row|value)s/, "$1") : link.noun;
+  return `${n.toLocaleString()} ${noun} in ${link.selections === 2 ? "both" : `all ${link.selections}`} selections`;
+}
+
 export interface LinkedView {
   /** Its own selection's marks per spec layer, or null: nothing of its own selected. */
   ownSelection(): (Uint8Array | null)[] | null;
   setSelection(brush: null): void;
   setHighlight(h: Highlight | null): void;
+  setLinked(state: LinkState | null): void;
 }
 
+/** The plots of one link on a page, as Python's Link: each highlights what the others select
+ * (the keys in all their selections), narrowed by its own brush. Unless they are combined, a
+ * new selection takes the others away. A plot that starts later (near the screen) is
+ * highlighted too. */
 export class LinkGroup {
   private readonly members = new Map<LinkedView, (LinkKeys | null)[]>();
-  private source: LinkedView | null = null;
-  private chosen: Uint8Array | null = null;
+  /** The keys each plot's own selection chooses, the one made last at the end. */
+  private readonly chosen = new Map<LinkedView, Uint8Array>();
 
-  constructor(private readonly size: number) {}
+  constructor(
+    private readonly size: number,
+    private combine: "all" | null = null,
+    private readonly noun = "rows",
+  ) {}
 
   add(view: LinkedView, layers: (LinkKeys | null)[]): void {
     this.members.set(view, layers);
-    if (this.chosen && view !== this.source) view.setHighlight(linkHighlight(layers, this.chosen));
+    this.show(view);
+    this.tell();
   }
 
   /** A plot taken off the page: what it chose goes with it. Returns whether any is left. */
   remove(view: LinkedView): boolean {
     this.members.delete(view);
-    if (view === this.source) {
-      this.source = null;
-      this.chosen = null;
-      for (const other of this.members.keys()) other.setHighlight(null);
-    }
+    if (this.chosen.delete(view)) this.relay();
     return this.members.size > 0;
   }
 
@@ -134,27 +161,59 @@ export class LinkGroup {
     const layers = this.members.get(view);
     if (!layers) return;
     const masks = view.ownSelection();
-    if (!masks) {
-      if (view === this.source) this.clear();
-      return;
-    }
-    this.source = view;
-    this.chosen = chosenKeys(layers, masks, this.size);
-    for (const [other, its] of this.members) {
-      if (other === view) {
-        other.setHighlight(null);
-        continue;
-      }
-      other.setSelection(null); // one brush in a link
-      other.setHighlight(linkHighlight(its, this.chosen));
-    }
+    const had = this.chosen.delete(view);
+    if (masks) {
+      this.chosen.set(view, chosenKeys(layers, masks, this.size));
+      if (!this.combine) this.keepOnly(view);
+    } else if (!had) return;
+    this.relay();
   }
 
   /** Nothing selected in any plot of the link. */
   clear(): void {
-    this.source?.setSelection(null);
-    this.source = null;
-    this.chosen = null;
-    for (const view of this.members.keys()) view.setHighlight(null);
+    this.keepOnly(null);
+    this.relay();
+  }
+
+  /** Combine the selections, or let the one made last replace the others. */
+  setCombine(combine: "all" | null): void {
+    this.combine = combine;
+    if (!combine && this.chosen.size > 1) this.keepOnly([...this.chosen.keys()].at(-1)!);
+    this.relay();
+  }
+
+  private keepOnly(view: LinkedView | null): void {
+    for (const other of this.members.keys()) {
+      if (other === view) continue;
+      this.chosen.delete(other);
+      other.setSelection(null);
+    }
+  }
+
+  /** The keys in all selections (but `except`'s), or null: there is none. */
+  private inAll(except: LinkedView | null): Uint8Array | null {
+    let all: Uint8Array | null = null;
+    for (const [view, chosen] of this.chosen) {
+      if (view === except) continue;
+      if (!all) all = chosen.slice();
+      else for (let k = 0; k < all.length; k++) all[k] &= chosen[k];
+    }
+    return all;
+  }
+
+  private show(view: LinkedView): void {
+    const others = this.inAll(view);
+    view.setHighlight(others ? linkHighlight(this.members.get(view)!, others) : null);
+  }
+
+  private relay(): void {
+    for (const view of this.members.keys()) this.show(view);
+    this.tell();
+  }
+
+  private tell(): void {
+    const selections = this.chosen.size;
+    const count = selections > 1 ? this.inAll(null)!.reduce((a, b) => a + b, 0) : undefined;
+    for (const view of this.members.keys()) view.setLinked({ combine: this.combine, selections, others: selections - (this.chosen.has(view) ? 1 : 0), count, noun: this.noun });
   }
 }

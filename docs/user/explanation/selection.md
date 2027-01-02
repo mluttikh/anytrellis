@@ -45,6 +45,10 @@ a bit per row for points and lines, and for each histogram bar the share of its 
 that is selected. That is why a histogram's bars fill partly while a scatter's points are
 either bright or faded.
 
+With [`combine="all"`](../how-to/link.md#combine-selections) each plot is sent what the *other*
+plots select, all of them together, and narrows that by its own brush itself. So the plot you
+brush responds at once, and the others a moment later.
+
 A page saved with `Link.save_html` has no Python, so it carries the answer's ingredients
 instead: each mark's keys (the place of its row in the table, or with `on=` a number for
 its key's values), and for a summary's mark the keys of all the rows it stands for. A

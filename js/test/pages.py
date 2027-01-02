@@ -535,6 +535,15 @@ def saved_links(out: Path) -> None:
               for e in message["layers"]]  # fmt: skip
     both.save_html(out / "link-saved.html", cols=2)
     (out / "link-saved.json").write_text(json.dumps(shares))
+    known = cars.drop_nulls(["mpg", "horsepower"])
+    a = Trellis(known, title="Weight", panel_height=200).points(x="weight", y="mpg")
+    b = Trellis(known, title="Horsepower", panel_height=200).hist(x="horsepower", binwidth=10)
+    c = Trellis(known, title="Displacement", panel_height=200).points(x="acceleration",
+                                                                     y="displacement")  # fmt: skip
+    combined = link(a, b, c, combine="all")
+    a.select(x=(3000, 4000))
+    c.select(x=(15, 18))
+    combined.save_html(out / "link-combine.html")
     gapminder = load("gapminder")
     rel = duckdb.from_arrow(gapminder.to_arrow())
     years = Trellis(rel, wrap="year", rows=1, cols=3, load="pages")

@@ -1,9 +1,9 @@
 # Link plots
 
-`link(a, b, ...)` gives separate plots one selection: brush marks in one, and the others
-show the same rows. Points and lines of those rows stay bright while the rest fade, a
+`link(a, b, ...)` links separate plots: brush marks in one, and the others show the same rows. Points and lines of those rows stay bright while the rest fade, a
 histogram's bars fill to the share of their count that is selected, and a box lights up
-when any of its rows is. This is often called crossfiltering.
+when any of its rows is. [Combine their selections](#combine-selections) to find the rows in
+several at once, which is often called crossfiltering.
 
 The plots on this page are linked: brush in one (**s**, then drag) and watch the others.
 In a notebook Python passes the selection from plot to plot; on a page saved with
@@ -42,6 +42,38 @@ print(power.selected().select("name", "horsepower", "weight").head())
 A brush in another plot of the link replaces the first one, and a click or **Esc** in any
 of them clears it. The brush updates the others as it moves.
 
+## Combine selections
+
+With `combine="all"`, each plot keeps its own selection, and every plot shows the rows in all
+of them. Which cars weigh 3000 to 4000 pounds *and* have 80 to 120 horsepower?
+
+```python exec="on" source="above" session="link" html="true"
+weight = Trellis(cars, panel_height=200, title="Weight").points(x="weight", y="mpg", size=5)
+horses = Trellis(cars, panel_height=160, title="Horsepower").hist(x="horsepower", binwidth=10)
+origin = Trellis(cars, panel_height=160, title="Origin").box(x="origin", y="displacement")
+
+narrowed = link(weight, horses, origin, combine="all")
+weight.select(x=(3000, 4000))
+horses.select(x=(85, 115))  # the bars from 80 to 120: a bar met is selected whole
+weight
+print(narrowed.embed_html())  # markdown-exec: hide
+```
+
+```python exec="on" source="above" result="python" session="link"
+print(origin.selected().height, "cars in both")
+```
+
+Each selection stays where it was drawn. Move one, and the result follows; **Esc** or "Clear"
+clears that plot's alone, and "Clear all" every one. The header says how many rows are in all
+selections, also when there are none. In one plot, Shift+click still adds marks.
+
+Whoever reads the plot can switch: the header of a plot with a selection has a "Combine"
+button, or "Don't combine". In Python, `narrowed.combine = None` does the same, and keeps the
+selection made last.
+
+Combining answers a question you have: which rows fit this description? To look around, a new
+selection that replaces the last is handier, so that is the default.
+
 ## Plots of different tables: `on=`
 
 A filtered copy, or a table of other things, is not the same table. Link it by a key
@@ -65,6 +97,23 @@ print(by_country.embed_html())  # markdown-exec: hide
 years.select(x=(7, 9), panel="1955")
 print(sorted(lives.selected()["country"].unique()))
 ```
+
+With `combine="all"` too, what is combined is the *keys*, not the rows: each selection picks
+countries, and the countries in all of them are shown. That is another question, with another
+answer:
+
+```python exec="on" source="above" result="python" session="link"
+many = Trellis(gapminder).points(x="year", y="fertility")
+long = Trellis(gapminder).points(x="year", y="life_expect")
+link(many, long, on="country", combine="all")
+many.select(y=(6, 9))
+long.select(y=(75, 90))
+print(sorted(long.selected()["country"].unique()))  # each in some year
+```
+
+No country had six children per woman and lives of 75 years in the *same* year, but these had
+each in some year. The header counts "values of country". For the same year as well, link by
+both: `on=["country", "year"]`.
 
 `link="country"` on `years` follows the brushed countries through its own panels;
 `on="country"` shows the same countries in `lives`.

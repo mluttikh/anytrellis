@@ -5,6 +5,7 @@
 ::: anytrellis.Link
     options:
       members:
+        - combine
         - unlink
         - clear
         - save_html

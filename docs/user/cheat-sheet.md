@@ -297,7 +297,8 @@ from anytrellis import link
 a = Trellis(cars, wrap="origin").points(x="weight", y="mpg")
 b = Trellis(cars, wrap="origin").hist(x="horsepower")
 both = link(a, b)  # a brush in one selects in both; link(a, b, on="name") by a key
-both.clear()  # clear the selection
+both.combine = "all"  # each keeps its selection: the rows in both; also link(a, b, combine="all")
+both.clear()  # clear the selections
 html = both.to_html()  # one page of both, linked without a kernel
 both.unlink()
 ```

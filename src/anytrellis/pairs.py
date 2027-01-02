@@ -208,12 +208,7 @@ class Pairs(Trellis):
         self._scene()
         points = self._layers[0]
         table = self._table(points)
-        if self._current_selection() is None and self._highlight is not None:
-            mask = self._highlight.get(id(points))
-            if not isinstance(mask, np.ndarray):
-                mask = np.zeros(table.n, dtype=bool)
-        else:
-            mask = self._source_mask(points)
+        mask = self._selected_mask(points)
         rows = np.unique(table.column(KEY).values[mask]).astype(np.int64)
         return self._source.take(rows)
 

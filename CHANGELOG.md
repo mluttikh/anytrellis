@@ -44,6 +44,11 @@ All notable changes to anytrellis. The format follows
   or `"percent"`, `t.sort_panels("difference", descending=True)` puts the panels least like the
   reference first. `"mean difference"` tells the higher ones from the lower. Both are in the page
   bar's sort and filters, in `t.stats()` and in the table view.
+- **Linked plots can combine their selections**: with `link(a, b, combine="all")` each plot keeps
+  its own, and the rows in all of them stand out, in every plot and in `selected()`. With `on=`,
+  it is the keys in all of them. The header says how many there are, and its Combine button (or
+  `link.combine = "all"`) switches, in saved pages too. By default a new selection still replaces
+  the last.
 - **`period()` splits a time column into periods**, a panel each: `wrap=period("time", "month")`
   for January 2026, February 2026 and so on, `wrap=period("time", "month of year")` for every
   January in one. Also seconds to years, several of them (`"6 hours"`), and the hour of the day,

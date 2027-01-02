@@ -3,6 +3,7 @@
 import type { FigurePlace } from "./core/align";
 import type { Reference } from "./core/compared";
 import { FigureLegend } from "./core/figurelegend";
+import type { LinkState } from "./core/savedlink";
 import { bufferIds } from "./core/scene";
 import type { Brush } from "./core/selection";
 import { BufferStore, type PutMessage } from "./core/transport";
@@ -156,12 +157,13 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
     // a linked plot: the others follow the brush as it moves (Python relays it)
     onBrushing: (brush) => {
       const now = performance.now();
-      if (!model.get("_live") || now - lastLive < LIVE_MS) return;
+      if (!model.get("_linked") || now - lastLive < LIVE_MS) return;
       lastLive = now;
       model.set("selection", brush);
       model.save_changes();
     },
     onClear: () => model.send({ type: "clear" }),
+    onCombine: (combine) => model.send({ type: "combine", combine }),
     // the Export menu's "Save ... next to the notebook": Python writes the file
     onSaveFile: async (name, data) => {
       const msg = await ask(model, s, { type: "save", name }, [await data.arrayBuffer()]);
@@ -208,6 +210,8 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
   const onCompare = (): void => view.setCompare((model.get("compare_panel") as Reference | null) ?? null);
   // Trellis.select in Python (or another view)
   const onSelection = (): void => view.setSelection((model.get("selection") as Brush | null) ?? null);
+  // the state of its link, for the header
+  const onLinked = (): void => view.setLinked((model.get("_linked") as LinkState | null) ?? null);
   // its place in a figure (Concat): lined up with the figure's other plots
   const onFigure = (): void => view.setFigure((model.get("_figure") as FigurePlace | null) ?? null);
   // Trellis.show_page, sort_panels, filter_panels in Python (or another view)
@@ -221,6 +225,8 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
   model.on("change:paging", onPaging);
   model.on("change:views", onViews);
   model.on("change:_figure", onFigure);
+  model.on("change:_linked", onLinked);
+  onLinked();
   onFigure();
   onViews();
   onFocus();
@@ -237,6 +243,7 @@ function render({ model, el }: { model: AnyModel; el: HTMLElement }): () => void
     model.off("change:paging", onPaging);
     model.off("change:views", onViews);
     model.off("change:_figure", onFigure);
+    model.off("change:_linked", onLinked);
     s.views.delete(view);
     window.anytrellisViews = window.anytrellisViews?.filter((v) => v !== view);
     view.destroy();

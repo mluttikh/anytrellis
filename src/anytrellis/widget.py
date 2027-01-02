@@ -12,8 +12,11 @@ buffers, drawn in the browser. This module is the protocol between them.
   faintly, or None.
 * ``selection`` (synced both ways): the brush, ``{"x": [lo, hi] | None, "y": ...}`` in axis
   units relative to the spec's origins, or None (the browser sends it on release).
-* ``_live`` (synced): send the brush while it is dragged, about 20 times a second (a
-  linked plot), not only on release.
+* ``_linked`` (synced): what a linked plot's header says of its link (``Link._state``), or
+  None; a linked plot sends its brush while it is dragged, about 20 times a second, not only
+  on release.
+* ``{"type": "combine", "combine": "all" | None}`` (the browser to Python): the link's
+  selections combined, or the newest alone.
 * ``{"type": "highlight", "layers": [...] | None, "selected", "total"}`` (Python to the
   browser, a linked plot): what another plot's selection highlights here. Per spec layer
   ``{"mask": i, "count": n}`` (a bit per instance, in binary buffer ``i``, the first in
@@ -98,8 +101,10 @@ class TrellisWidget(anywidget.AnyWidget):
     paging = traitlets.Dict({}).tag(sync=True)
     #: The views kept (``Trellis.save_view``, or saved by the reader): ``{name: view}``.
     views = traitlets.Dict({}).tag(sync=True)
-    #: Send the brush while it is dragged, not only on release (a linked plot).
-    _live = traitlets.Bool(False).tag(sync=True)
+    #: A linked plot: whether the link's selections are combined, how many there are, how many
+    #: of them other plots', and what is in all (``Link._state``); None: not linked. A linked
+    #: plot sends its brush while it is dragged, not only on release.
+    _linked = traitlets.Dict(None, allow_none=True).tag(sync=True)
     #: ``Trellis.code()``, kept current: the settings panel's "Copy as Python" copies it at
     #: once (a clipboard write must happen in the click).
     _code = traitlets.Unicode("").tag(sync=True)
@@ -175,8 +180,10 @@ class TrellisWidget(anywidget.AnyWidget):
                 self.send({"type": "zoom", "zoom": self._plot._start_zoom})
             self._plot._send_shown()
             self._plot._send_highlight()
-        elif kind == "clear":  # a click in a linked plot with no brush of its own
+        elif kind == "clear":  # nothing selected in any plot of the link
             self._plot._clear_link()
+        elif kind == "combine":  # the header's button
+            self._plot._combine_link(content.get("combine"))
         elif kind == "settings":  # the settings panel: the plot drawn again, or as it was
             answer = {"type": "answer", "request": content.get("request")}
             try:

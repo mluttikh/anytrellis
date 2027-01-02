@@ -64,12 +64,11 @@ def test_brush_in_a_summary_selects_its_rows_in_the_others() -> None:
 def test_one_brush_per_link() -> None:
     a = Trellis(CARS).points(x="weight", y="mpg")
     b = Trellis(CARS).points(x="hp", y="mpg")
-    link = at.link(a, b)
+    at.link(a, b)
     a.select(x=(0.5, 2.5))
     b.select(x=(140, 170))
     assert a.selection is None
     assert b.selection is not None
-    assert link.source is b
     assert ids(a.selected()) == ["c6", "c7", "c8", "c9"]
 
 
@@ -133,7 +132,7 @@ def test_a_view_asks_for_the_highlight_and_a_click_clears(monkeypatch: pytest.Mo
     at.link(a, b)
     a.select(x=(0.5, 2.5))
     w = b.widget  # made after the selection: the browser asks for it
-    assert w._live
+    assert w._linked == {"combine": None, "selections": 1, "others": 1, "noun": "rows"}
     sent = Sent()
     monkeypatch.setattr(w, "send", sent)
     w._on_msg(w, {"type": "ready"}, [])

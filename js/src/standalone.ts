@@ -93,7 +93,7 @@ async function start(host: HTMLElement): Promise<void> {
     let group: LinkGroup | undefined;
     if (link) {
       group = groups.get(link.group);
-      if (!group) groups.set(link.group, (group = new LinkGroup(link.size)));
+      if (!group) groups.set(link.group, (group = new LinkGroup(link.size, link.combine ?? null, link.noun)));
     }
     // a link's other plots follow a brush as it moves: once a frame
     let pending = false;
@@ -113,6 +113,7 @@ async function start(host: HTMLElement): Promise<void> {
       onSelect: group ? changed : undefined,
       onBrushing: group ? changed : undefined,
       onClear: group ? () => group!.clear() : undefined,
+      onCombine: group ? (combine) => group!.setCombine(combine) : undefined,
     });
     (window.anytrellisViews ??= []).push(view);
     const gone = (): void => {

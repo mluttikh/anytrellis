@@ -3528,8 +3528,11 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
     fractions: list[np.ndarray | None] = [None] * len(marks)
     if brush:
         masks = select(marks, brush, spec["legends"])
-    elif getattr(plot, "_highlight", None) is not None:
-        masks, fractions = _highlighted(plot, marks)
+    if getattr(plot, "_highlight", None) is not None:  # and what linked plots select
+        linked, fractions = _highlighted(plot, marks)
+        owns = masks or [None] * len(marks)
+        masks = [own if its is None else its if own is None else own & its
+                 for own, its in zip(owns, linked, strict=True)]  # fmt: skip
     for layer, mask in zip(marks, masks or [None] * len(marks), strict=True):
         colors = layer.colors
         if mask is not None:

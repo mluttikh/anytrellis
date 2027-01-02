@@ -145,6 +145,50 @@ const filledBars = hist.layers?.[0]?.shares.filter((s) => s > 0).length;
 check(scatter.selected?.selected === 1 && filledBars === 1, `a click on one car fills its bar alone (${filledBars})`);
 await page.keyboard.press("Escape");
 
+// ---- combined: each plot keeps its selection, and what is in all stands out --------------------
+await open("link-combine.html");
+/** Per plot: the select chip's words, and its buttons. */
+const chips = () => page.evaluate(() => [...document.querySelectorAll(".anytrellis-embed")].map((h) => {
+  const c = h.querySelector("[data-chip='select']");
+  return c ? { text: c.querySelector("span").textContent, buttons: [...c.querySelectorAll("button")].map((b) => b.textContent) } : null;
+}));
+const press = async (k, name) => {
+  await page.locator(".anytrellis-embed").nth(k).locator("[data-chip='select'] button", { hasText: new RegExp(`^${name}$`) }).click();
+  await page.waitForTimeout(150);
+};
+let all = await state();
+let said = await chips();
+check(all[0].brush && !all[1].brush && all[2].brush && said.every((c) => c.text === "46 rows in both selections"), `saved with two selections: both there, and every plot says what is in both (${said.map((c) => c?.text)})`);
+check(all[0].selected.selected === 46 && all[2].selected.selected === 46 && all[1].layers[0].shares.some((s) => s > 0 && s < 1), "the plots brushed show only what is in both, the histogram its share");
+check(said[0].buttons.join() === "Don't combine,Clear all,Clear" && said[1].buttons.join() === "Don't combine,Clear all", `the ways back (${said[0].buttons}; ${said[1].buttons})`);
+await page.screenshot({ path: join(out, `savedlink-combine-${tag}.png`) });
+await page.locator(".anytrellis-embed").nth(1).scrollIntoViewIfNeeded();
+await page.mouse.click(...(await at(1, 0, 0.97, 0.05)));
+await page.keyboard.press("s");
+await page.mouse.click(...(await at(1, 0, 0.97, 0.05)));
+await page.keyboard.press("Escape");
+await page.waitForTimeout(150);
+check((await state()).filter((v) => v.brush).length === 2, "a click on no mark and Esc in a plot without a selection leave the others'");
+let during = null;
+await drag(await at(1, 0, 0.1, 0.02), await at(1, 0, 0.4, 0.98), async () => (during = (await chips())[0]?.text));
+all = await state();
+said = await chips();
+check(all.every((v) => v.brush) && /^\d+ rows in all 3 selections$/.test(said[0].text) && /all 3/.test(during), `a third brush narrows, as it moves too (${during} → ${said[0].text})`);
+check(all[0].selected.selected < 46 && all[0].selected.selected === all[2].selected.selected, `and the others follow (${all[0].selected.selected} points in each)`);
+await page.keyboard.press("Escape");
+await page.waitForTimeout(150);
+said = await chips();
+check((await state()).filter((v) => v.brush).length === 2 && said[0].text === "46 rows in both selections", "Esc clears the plot's own alone");
+await page.locator(".anytrellis-embed").nth(0).scrollIntoViewIfNeeded();
+await press(0, "Don't combine");
+all = await state();
+said = await chips();
+check(all.filter((v) => v.brush).length === 1 && said[0].buttons[0] === "Combine", `not combined: the newest selection stays (${said.map((c) => c?.text).join("; ")})`);
+await press(0, "Combine");
+check((await chips()).every((c) => c.buttons[0] === "Don't combine"), "and combined again");
+await press(all[0].brush ? 1 : 0, "Clear all");
+check((await state()).every((v) => !v.brush && !v.layers), "Clear all: nothing selected in any");
+
 // ---- on= of two plots reading DuckDB ---------------------------------------------------------
 await open("link-db.html");
 const db = JSON.parse(readFileSync(join(dir, "link-db.json"), "utf8"));

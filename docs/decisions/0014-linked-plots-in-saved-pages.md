@@ -35,7 +35,8 @@ DuckDB in the browser; that is a large dependency for what a link needs.
   what Python's link sends, in memory and from DuckDB.
 - **Selections stay shapes of the brush.** The page links whatever selects marks in the
   source plot: a brush, a lasso, clicks, a legend entry. One plot leads: a selection in
-  another takes over and the first one's goes, as in a notebook. While a brush moves, the
+  another takes over and the first one's goes, as in a notebook (unless the link combines them,
+  0068). While a brush moves, the
   others follow once a frame.
 - **One page, one call.** `Link.save_html(path, cols=1)` writes every plot of the link, in
   a grid of `cols` columns, with the bundle once; the selection made in Python is saved and
