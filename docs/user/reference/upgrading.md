@@ -4,7 +4,7 @@ What to change in your code when you upgrade anytrellis. While anytrellis is 0.x
 minor version (0.1 to 0.2) may change the API; each change is listed here with the code
 before and after.
 
-## From 0.13 to 0.14
+## 0.14.0
 
 **A number facet with many values is split into ranges**, a panel each, where it had a panel
 per value. It happens to columns with more than 12 different values, but not to whole numbers

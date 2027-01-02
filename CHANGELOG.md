@@ -6,6 +6,8 @@ All notable changes to anytrellis. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2027-01-02
+
 ### Added
 
 - **A plot says which rows it couldn't draw**: values missing or infinite, or with no place on
@@ -13,7 +15,6 @@ All notable changes to anytrellis. The format follows
   "40 rows not shown" and why; saved images say it under the plot, and the description too.
   `t.left_out` has the counts by column and reason. With a database and `load="pages"` it
   counts them itself. `Trellis(..., left_out_note=False)` leaves the note out.
-
 - **A plot says when its colours repeat**: with more categories than the palette has colours,
   several shared one and nothing said so. Python warns, and a chip in the header says
   "40 categories share 10 colours" and what to do. Not where the categories are told apart
@@ -26,7 +27,6 @@ All notable changes to anytrellis. The format follows
   `empty="levels"` draws an empty panel for each, and for those `order()` lists.
 - **Clear errors for a column or an expression in place of a name**: `x=df["dose"]` and
   `x=pl.col("dose")` now say to give `x="dose"`.
-
 - **`cut()` splits a number column into ranges**, a panel each: `wrap=cut("weight", 6)` in six
   of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers, and
   `wrap=cut("weight", width=500)` at every multiple of 500. For `row=`,
@@ -949,7 +949,8 @@ The first release.
 - `anytrellis.datasets.load`: six small example datasets, with their sources and licences
   in `datasets/SOURCES.md`; example notebooks for Jupyter and marimo.
 
-[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/mluttikh/anytrellis/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/mluttikh/anytrellis/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/mluttikh/anytrellis/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/mluttikh/anytrellis/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/mluttikh/anytrellis/compare/v0.10.0...v0.11.0
