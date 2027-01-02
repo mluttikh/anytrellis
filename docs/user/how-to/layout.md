@@ -665,7 +665,9 @@ Each value is compared with the one at the same place, in the same colour and gr
 Nothing is filled in between: a value without a match is not drawn, and the chip says how many
 there are. It also names the layers it leaves out, such as boxes, or points with several rows at one
 place. The axis is the differences' own, the same in every panel: limits, ticks and `share=` for
-the values don't apply to it.
+the values don't apply to it. A wrap shown in pages can be sorted by it, the panels that differ
+most first: `plot.sort_panels("difference", descending=True)`
+([Sort and filter](pages.md#sort-and-filter)).
 
 !!! note "What the intervals say"
     The interval of a difference is not the gap between two intervals: two 95% intervals can

@@ -41,6 +41,9 @@ difference: overlapping 95% intervals are often read as "no difference", wrongly
 - **Refused**: a log axis (a difference has no place there; percent of a linear one does),
   margins (an "(all)" panel holds the other's rows, so they aren't independent), and `pairs()`.
 
+- **A summary from the database is kept by what is subtracted** (`Difference.key`), so a page
+  turned doesn't ask for it again.
+
 ## Known limits
 
 - Paired data (the same subjects in both panels) gets intervals that are too wide; the guide says

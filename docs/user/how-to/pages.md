@@ -35,10 +35,29 @@ plot draws (the first layer's y; a histogram's x):
 | `mean`, `median`, `min`, `max` | its values |
 | `sd` | its values' standard deviation |
 | `trend` | how far its least-squares line rises (or falls) over the panel's x, in y's units |
+| `difference` | the mean size of its differences from another panel, while those are shown |
+| `mean difference` | their mean: below 0 for a panel that is mostly lower |
 
-Each statistic is named after the column, such as `trend temp`. The arrow next to the menu
+The first six are named after the column, such as `trend temp`. The arrow next to the menu
 switches between ascending and descending. While the panels are sorted, each strip shows
 the panel's value at its right end. Panels without a value go last.
+
+The last two come with [`compare(show="difference")`](layout.md#as-a-difference) or
+`"percent"`, and put the panels least like a reference first:
+
+```python exec="on" source="above" session="pages" html="true"
+from anytrellis.datasets import load
+
+life = Trellis(load("gapminder"), wrap="country", cols=4, rows=2, panel_height=110)
+life.line(x="year", y="life_expect")
+life.compare("Japan", show="difference").sort_panels("difference", descending=True)
+life
+print(life.embed_html())  # markdown-exec: hide
+```
+
+A panel above the reference here and below it there has a large `difference` and a `mean
+difference` near 0. Panels with few rows differ more by chance, so they tend to come first:
+filter on `rows` to leave them out. Back to the marks, a sort by the differences stops.
 
 When you sort or filter, each panel on the page before and after slides to its new place in
 about a quarter of a second, and the panels new to the page grow in where they go, so you

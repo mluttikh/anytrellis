@@ -286,6 +286,7 @@ t.compare("1955")  # 1955's marks, grey (bars outlined), in every other panel; c
 t.compared  # what the panels are compared with
 # in a grid: t.compare(row="1931"), t.compare(col="Morris"), or both
 # less the reference: t.compare("1955", show="difference"), or show="percent"
+# then, in pages, the least like it first: t.sort_panels("difference", descending=True)
 t.compare()
 ```
 

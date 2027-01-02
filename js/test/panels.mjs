@@ -221,6 +221,17 @@ const switches = () => page.$$eval("[data-chip=compare] button", (b) => b.map((x
 check((await switches()) === "", "without Python: no switch");
 await page.evaluate(() => window.anytrellisViews[0].compareWith(null));
 check((await state()).notice.includes("needs Python"), "and it says why");
+// sorted by them: in the page bar's menu, and each strip with its value
+await compared("difference-sorted.html");
+const sorted = await page.evaluate(() => {
+  const v = window.anytrellisViews[0];
+  const s = [...document.querySelectorAll("select")].find((e) => [...e.options].some((o) => o.value === "difference"));
+  return { value: s?.value, label: s?.selectedOptions[0].text, first: v.order[0], notes: v.lay.panels.map((b) => parseFloat(b.note)), name: v.spec.panels[v.order[0]].label ?? v.spec.panels[v.order[0]].keys.join() };
+});
+check(sorted.value === "difference" && sorted.label === "difference from Japan", `the bar sorts by the difference (${sorted.label})`);
+check(sorted.name.includes("Afghanistan") && sorted.notes.every((n, k) => !k || n <= sorted.notes[k - 1]), `the largest first (${sorted.name}: ${sorted.notes})`);
+await compared("difference.html");
+
 // with Python (stood in for): the header switches how the reference shows
 await page.evaluate(() => {
   const v = window.anytrellisViews[0];

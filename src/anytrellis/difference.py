@@ -14,12 +14,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 
 import numpy as np
 
 from anytrellis.data import Column, Table
 from anytrellis.layers import Layer
+from anytrellis.pages import Stat, short
 
 Show = Literal["marks", "difference", "percent"]
 SHOWS: tuple[str, ...] = get_args(Show)
@@ -129,6 +130,10 @@ class Difference:
         bad = ~(np.isfinite(total) & (dfa >= 1) & (dfb >= 1))
         return np.where(bad, np.nan, np.sqrt(total) * scale), np.where(bad, np.nan, df)
 
+    def key(self) -> tuple[Any, ...]:
+        """What makes two differences the same (for a summary kept from an earlier build)."""
+        return (tuple(self.refs.tolist()), self.percent, self.name)
+
     def label(self, name: str) -> str:
         """An axis title or a legend's: ``"yield minus 1931"``."""
         if not name:
@@ -154,6 +159,25 @@ class Difference:
         if missing:
             said += f"; nothing to subtract in {missing} {'panel' if missing == 1 else 'panels'}"
         return said
+
+
+SIZE, SIGNED = "difference", "mean difference"
+"""The statistics of a panel's differences (``stats``)."""
+
+
+def stats(minus: Difference, npanels: int, panel: np.ndarray, values: np.ndarray) -> list[Stat]:
+    """Each panel's differences, to sort the panels by: their mean size, and their mean."""
+    ok = (panel >= 0) & np.isfinite(values)
+    n = np.bincount(panel[ok], minlength=npanels)
+    unit = "%" if minus.percent else ""
+    out = []
+    for name, v, label in ((SIZE, np.abs(values[ok]), f"difference from {minus.name}"),
+                           (SIGNED, values[ok], f"mean difference from {minus.name}")):  # fmt: skip
+        total = np.bincount(panel[ok], v, npanels)
+        mean = np.divide(total, n, out=np.full(npanels, np.nan), where=n > 0).tolist()
+        text = [f"{short(m)}{unit}" if m == m else "" for m in mean]
+        out.append(Stat(name, "number", mean, text, label))
+    return out
 
 
 SUMMARIES = {

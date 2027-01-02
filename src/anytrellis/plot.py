@@ -98,12 +98,15 @@ from anytrellis.detail import (
 )
 from anytrellis.difference import (
     SHOWS,
+    SIGNED,
+    SIZE,
     Difference,
     NoDifferenceError,
     Show,
     refusal,
     subtract,
 )
+from anytrellis.difference import stats as difference_stats
 from anytrellis.equal import equal_shape, fit_equal, linked_panels
 from anytrellis.facets import (
     DIRECTION_NAMES,
@@ -480,7 +483,7 @@ class Trellis:
         """``load="pages"``: the layers drawing the plot's data, and the rows read of it."""
         self._read: _Read | None = None
         """``load="pages"``: the rows read last, of the panels around the page shown."""
-        self._queried: dict[int, tuple[Any, list[Part]]] = {}
+        self._queried: dict[int, tuple[Any, list[Part], int, bool]] = {}
         """``load="pages"``: each summary layer's parts, every panel's (by the panels and
         log axes they were made for)."""
         self._cuts: dict[str, Cut | Period] = {}
@@ -2863,6 +2866,11 @@ class Trellis:
                     kw["descending"] = True
                 calls.append(call_text("order", [column], {k: v for k, v in kw.items()
                                                            if v is not None}))  # fmt: skip
+        if self.compared is not None:  # (before a sort by the differences)
+            ref = self.compared
+            kw = dict(ref) if isinstance(ref, dict) else {"panel": ref}
+            named = [kw.pop("panel")] if "panel" in kw else []
+            calls.append(call_text("compare", named, kw))
         paging = self._paging
         if paging.get("sort"):
             kw = {"descending": True} if paging.get("descending") else {}
@@ -2878,11 +2886,6 @@ class Trellis:
                 )
         if paging.get("pinned"):
             calls.append(call_text("pin", list(paging["pinned"]), {}))
-        if self.compared is not None:
-            ref = self.compared
-            kw = dict(ref) if isinstance(ref, dict) else {"panel": ref}
-            named = [kw.pop("panel")] if "panel" in kw else []
-            calls.append(call_text("compare", named, kw))
         for name, view in self._views.items():  # (what it leaves out: as the plot starts)
             kept = {k: v for k, v in view.items() if v not in (None, False, "", 0, [], {})}
             calls.append(call_text("save_view", [name, kept], {}))
@@ -3499,6 +3502,7 @@ class Trellis:
         try:  # other values: the plot is another one
             self._changed()
             self._scene()
+            self._forget_differences(was)
         except ValueError:
             self._compare = was
             if self._widget is not None:
@@ -3526,6 +3530,7 @@ class Trellis:
             self._send_detail()
         else:
             self._changed()
+            self._forget_differences(was)
 
     _subtracts = True
     """Whether its panels hold the same quantities, to subtract (``pairs()``: not)."""
@@ -3658,7 +3663,8 @@ class Trellis:
         if self._stats:
             return self._stats
         if self._stats_cache is None or self._stats_cache[0] is not spec:
-            self._stats_cache = (spec, self._panel_stats(self._grid))
+            self._stats_cache = (spec, self._with_differences(self._panel_stats(self._grid),
+                                                              self._grid))  # fmt: skip
         return self._stats_cache[1]
 
     def _table_view(self) -> dict[str, Any]:
@@ -3698,7 +3704,14 @@ class Trellis:
 
         ```python
         t.sort_panels("trend temp", descending=True)   # the steepest rise first
+
+        t.compare("Seattle", show="difference")
+        t.sort_panels("difference", descending=True)   # the least like Seattle first
         ```
+
+        While the panels show their differences (``compare(show="difference")`` or
+        ``"percent"``), ``"difference"`` is the mean size of a panel's and ``"mean
+        difference"`` their mean, below 0 for a panel that is mostly lower.
         """
         self._sortable()
         if by is not None:
@@ -3825,6 +3838,9 @@ class Trellis:
                 return s
         if self._pages_spec() is None:
             raise ValueError("this plot does not page: give rows= (and wrap=)")
+        if name in (SIZE, SIGNED):
+            raise ValueError(f"{name!r} is of the differences shown: first give what to subtract, "
+                             "compare(..., show=\"difference\") (or \"percent\")")  # fmt: skip
         raise ValueError(f"no statistic {name!r}; there are {[s.name for s in self._stats]}")
 
     # ---- views ----------------------------------------------------------------------------
@@ -3859,9 +3875,9 @@ class Trellis:
         view = self._views.get(name)
         if view is None:
             raise ValueError(f"no view {name!r}; the views are {list(self._views)}")
+        self._set_compare(view.get("compare"))  # (first: it may drop a sort by differences)
         self._put_paging({k: copy.deepcopy(view[k]) for k in Paging.__annotations__ if k in view})
         self._set_focus(view.get("open"))
-        self._set_compare(view.get("compare"))
         zoom = view.get("zoom") or {"x": [], "y": []}  # none: as the plot starts
         self._view = {**(self._view or {}), "x": zoom["x"], "y": zoom["y"]}  # images too
         self._start_zoom = zoom
@@ -4006,6 +4022,40 @@ class Trellis:
             names = {s.name for s in given}
             stats = [s for s in stats if s.name not in names] + given
         return [replace(s, label=stat_label(s.name, self._label)) for s in stats]
+
+    def _with_differences(self, stats: list[Stat], grid: Grid) -> list[Stat]:
+        """The statistics with those of the panels' differences, of the first layer that has
+        one (``compare(show="difference")``); ``panel_stats``' of the same name stay."""
+        minus = self._minus
+        if minus is None:
+            return stats
+        for d in self._drawn:
+            name = d.layer.color if minus.axis == "color" else \
+                d.layer.x if minus.axis == "x" else d.layer.y  # fmt: skip
+            if d.layer.mark == "rule" or name is None or name not in minus.names:
+                continue
+            panel = grid.assign(d.table) if d.part is None else \
+                d.table.column(PANEL).values.astype(np.int64)  # fmt: skip
+            if panel is None:
+                continue
+            have = {s.name for s in stats}
+            found = difference_stats(minus, len(grid.panels), panel, d.table.column(name).values)
+            return stats + [s for s in found if s.name not in have]
+        return stats
+
+    def _forget_differences(self, was: Reference | None) -> None:
+        """Drop a sort and filters by the panels' differences, when they are shown no longer;
+        in another unit (percent or not), the filters."""
+        now, before = how_shown(self.compared), how_shown(was)
+        given = self._given_stats.names if self._given_stats is not None else ()
+        names = {SIZE, SIGNED}.difference(given)
+        if before in ("marks", now):
+            return
+        paging = self.paging
+        where = {k: v for k, v in (paging.get("where") or {}).items() if k not in names}
+        sort = None if now == "marks" and paging.get("sort") in names else paging.get("sort")
+        if sort != paging.get("sort") or where != (paging.get("where") or {}):
+            self._set_paging(sort=sort, where=where, page=0)
 
     def _page_stats(self, whole: Table, grid: Grid, layer: Layer) -> list[Stat] | None:
         """``load="pages"``: the built-in statistics of a layer, from the database (None:
@@ -5270,10 +5320,14 @@ class Trellis:
         (a summary it doesn't compute) from every row of the columns it draws, read once."""
         minus = self._minus
         key = (tuple(p.keys for p in grid.panels), tuple(sorted(scales.items())),
-               layer.stat_args.get("shape"), id(minus))  # fmt: skip
+               layer.stat_args.get("shape"), None if minus is None else minus.key())  # fmt: skip
         made = self._queried.get(id(layer))
         if made is not None and made[0] == key:
+            if minus is not None:  # (what making it said of the differences)
+                minus.alone += made[2]
+                minus.intervals |= made[3]
             return made[1]
+        before = 0 if minus is None else minus.alone
         whole = self._data
         assert whole is not None
         _check_log(layer, scales)
@@ -5286,7 +5340,9 @@ class Trellis:
             table = _split_along(layer, _scaled(layer, rows, scales))
             found = summary_parts(_less(layer, minus), table, grid.assign(table),
                                   len(grid.panels))  # fmt: skip
-        self._queried[id(layer)] = (key, found)
+        alone, intervals = (0, False) if minus is None else \
+            (minus.alone - before, minus.intervals)  # fmt: skip
+        self._queried[id(layer)] = (key, found, alone, intervals)
         return found
 
     def _query_rows(self, grid: Grid, panels: frozenset[int] | None,
@@ -5556,6 +5612,9 @@ class Trellis:
             drawn = self._with_zero(drawn, minus)
             scales = {axis: s for axis, s in scales.items() if axis != minus.axis}
         self._drawn = drawn
+        if pages is not None and not pages.get("grid"):
+            self._stats = self._with_differences(self._stats, grid)
+            pages["stats"] = [s.spec() for s in self._stats]
         table_of = {id(d.layer): d.table for d in drawn}.__getitem__
         shown = [d.layer for d in drawn if d.layer.mark != "rule"]
         x_kind, x_levels = _axis(shown, lambda lr: table_of(id(lr)), "x", given)
