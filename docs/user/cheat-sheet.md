@@ -54,6 +54,7 @@ grid = {"Spain": (2, 1), "France": (1, 1), "Germany": (1, 2)}  # or a table: cou
 Trellis(cars, wrap="origin", cols=3)  # panels wrapped into 3 columns
 Trellis(cars, wrap="weight")  # a quantity: 4 ranges of about as many rows
 Trellis(cars, wrap=at.cut("weight", [2500, 3500]))  # split at these; or how many: 6
+Trellis(cars, wrap=at.cut("weight", width=1000))  # 1000 to 1999, 2000 to 2999, ...
 Trellis(cars, row="origin", col="cylinders")  # a grid: origins by cylinders
 Trellis(cars, row="origin", col="cylinders", empty="blank")  # cells without data left out
 Trellis(cars, wrap="origin", empty="levels")  # a panel too for levels without rows

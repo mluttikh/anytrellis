@@ -68,12 +68,100 @@ def test_amounts_are_split_and_names_are_not(source: str, column: str, split: bo
 
 
 @pytest.mark.parametrize(
-    ("rows", "distinct", "whole", "split"),
-    [(400, 12, False, False), (400, 13, False, True), (130, 13, True, False),
-     (129, 13, True, True), (100_000, 300, True, False), (0, 0, True, False)],
+    ("rows", "distinct", "whole", "spread", "split"),
+    [(400, 12, False, 0.0, False), (400, 13, False, 0.0, True), (26, 13, True, 0.0, False),
+     (25, 13, True, 0.3, True), (100_000, 300, True, 0.5, False),
+     (100_000, 300, True, 0.7, True), (100_000, 12, True, 0.7, False),
+     (0, 0, True, 0.0, False)],
 )  # fmt: skip
-def test_the_rule(rows: int, distinct: int, whole: bool, split: bool) -> None:
-    assert is_quantity(rows, distinct, whole) is split
+def test_the_rule(rows: int, distinct: int, whole: bool, spread: float, split: bool) -> None:
+    assert is_quantity(rows, distinct, whole, spread) is split
+
+
+def column(z: Any) -> pl.DataFrame:
+    return pl.DataFrame({"z": z, "x": np.arange(len(z)), "y": np.arange(len(z))})
+
+
+@pytest.mark.parametrize("rows", [300, 30_000])
+@pytest.mark.parametrize("source", [lambda d: d, in_duckdb])
+def test_more_rows_change_nothing(rows: int, source: Callable[[pl.DataFrame], Any]) -> None:
+    rng = np.random.default_rng(1)
+    price = Trellis(source(column(rng.lognormal(5, 1, rows).round())), wrap="z").points(**XY)
+    assert len(price.panels()) == 4
+    hour = Trellis(source(column(np.arange(rows) % 24)), wrap="z").points(**XY)
+    assert len(hour.panels()) == 24
+    assert note(hour) is None
+
+
+def test_many_panels_are_said() -> None:
+    t = Trellis(column(np.arange(600) % 60), wrap="z").points(**XY)
+    assert note(t)["short"] == "a panel for each z"
+    assert "60 different whole numbers" in note(t)["text"]
+    assert note(t.as_category("z")) is None
+
+
+RAIN = [0.0] * 60 + [round(0.2 * i, 1) for i in range(1, 41)]
+
+
+@pytest.mark.parametrize("source", SOURCES)
+def test_a_frequent_value_has_its_own_range(source: str) -> None:
+    t = Trellis(SOURCES[source](column(RAIN)), wrap="z").points(**XY)
+    assert t.panels()[0] == "0"
+    assert t.panels()[1].startswith("over 0 to ")
+    assert len(t.panels()) == 4
+    assert note(t)["short"] == "4 ranges of z"
+    assert t.stats()["rows"][0] == 60
+    assert min(t.stats()["rows"][1:]) >= 12
+    whole = Trellis(SOURCES[source](column([0] * 60 + [*range(1, 41)])), wrap="z").points(**XY)
+    assert whole.panels()[:2] == ["0", "1 to 14"]
+    assert note(whole)["short"] == "4 ranges of z"
+    for plot in (t, whole):  # no word of numbers under 0: there are none
+        assert "levels_absent" not in plot._scene()[0]
+
+
+@pytest.mark.parametrize(
+    ("z", "into", "panels"),
+    [
+        ([0.5, 0.5, 0.5, 1.5, 2.5], 2, ["0.5", "over 0.5"]),
+        ([1, 2, 5, 5, 5, 5, 5, 7, 9], 3, ["under 5", "5", "6 or more"]),
+        ([1.5, 5, 5, 5, 5, 5, 7, 9], 3, ["under 5", "5", "over 5"]),
+        ([0.1, 0.2, 0.5] * 4, 4, ["0.1", "0.2", "0.5"]),
+        ([0, 1] * 4 + [2], 3, ["0", "1", "2 or more"]),
+        ([3, 3, 3], 4, ["3"]),
+        ([1, 3, 3, 3], 2, ["under 3", "3"]),
+    ],
+)
+def test_frequent_values_between_others(z: Any, into: int, panels: list[str]) -> None:
+    for source in (pl.DataFrame, in_duckdb):
+        t = Trellis(source(column(z)), wrap=at.cut("z", into)).points(**XY)
+        assert t.panels() == panels
+        assert "levels_absent" not in t._scene()[0]
+
+
+def test_a_frequent_value_is_that_value_in_every_table() -> None:
+    t = Trellis(column(RAIN), wrap="z").points(**XY)
+    t.points({"z": [-1.0, 0.0, 0.05], "x": [0, 0, 0], "y": [0, 0, 0]}, name="own", **XY)
+    t._scene()
+    assert t.panels()[:2] == ["under 0", "0"]
+    own = next(g for lr, _, g in t._geometry if g and lr.name == "own")
+    assert own.panel.tolist() == [0, 1, 2]
+
+
+def test_ranges_of_a_width() -> None:
+    df = column([12, 49, 50, 149, 260])
+    for source in (pl.DataFrame, in_duckdb, pl.DataFrame.lazy):
+        t = Trellis(source(df), wrap=at.cut("z", width=50)).points(**XY)
+        assert t.panels() == ["0 to 49", "50 to 99", "100 to 149", "250 to 299"]
+        assert t.stats()["rows"] == [2, 1, 1, 1]
+        assert note(t) is None
+        assert 'wrap=cut("z", width=50)' in t.code()
+        assert "150 to 199, 200 to 249." in t._scene()[0]["levels_absent"]["text"]
+    tenths = Trellis(column([-0.25, 0.3, 0.65]), wrap=at.cut("z", width=0.1)).points(**XY)
+    assert tenths.panels() == ["-0.3 to -0.2", "0.3 to 0.4", "0.6 to 0.7"]
+    most = Trellis(in_duckdb(column(np.arange(200))), wrap=at.cut("z", width=1)).points(**XY)
+    assert most.panels() == [str(i) for i in range(200)]
+    with pytest.raises(ValueError, match="greater width"):
+        Trellis(df, wrap=at.cut("z", width=0.01)).points(**XY).panels()
 
 
 @pytest.mark.parametrize("load", ["all", "pages"])
@@ -109,6 +197,14 @@ def test_labels() -> None:
     assert range_labels((75, 76), True) == ("under 75", "75", "76 or more")
     assert range_labels((0.5, 1.0), False) == ("under 0.5", "0.5 to 1", "1 or more")
     assert range_labels((7.5, 9.0), True) == ("under 7.5", "7.5 to 9", "9 or more")
+    assert range_labels((0, 1, 5), True) == ("under 0", "0", "1 to 4", "5 or more")
+    assert range_labels((0, 0, 2), False) == ("under 0", "0", "over 0 to 2", "2 or more")
+
+
+def test_labels_of_large_numbers() -> None:
+    assert range_labels((5e6, 1.1e9), True) == ("under 5M", "5M to 1.1G", "1.1G or more")
+    assert range_labels((8e5, 1.2e6), False) == ("under 800000", "800000 to 1.2M", "1.2M or more")
+    assert range_labels((5e6, 12345678), True)[1] == "5000000 to 12345677"  # no short form
 
 
 def test_breaks_are_round_and_part_something() -> None:
@@ -242,6 +338,8 @@ def test_labels_name_the_column() -> None:
         (lambda: at.cut("z", []), "at least one"),
         (lambda: at.cut("z", [2, 1]), "higher than the last"),
         (lambda: at.cut("z", [1, float("nan")]), "finite"),
+        (lambda: at.cut("z", 3, width=5), "not both"),
+        (lambda: at.cut("z", width=0), "above 0"),
         (lambda: Trellis(frame(), wrap=at.cut("g")), "holds categories"),
         (lambda: Trellis(frame(), row=at.cut("z"), col=at.cut("z", 2)), "already"),
     ],
@@ -251,10 +349,12 @@ def test_what_cut_refuses(make: Callable[[], Any], said: str) -> None:
         make()
 
 
-@pytest.mark.parametrize("into", [True, 2.5, "3", ["a"], None])
+@pytest.mark.parametrize("into", [True, 2.5, "3", ["a"]])
 def test_cut_takes_a_count_or_numbers(into: Any) -> None:
     with pytest.raises(TypeError, match="cut"):
         at.cut("z", into)
+    with pytest.raises(TypeError, match="width"):
+        at.cut("z", width="5")  # ty: ignore[invalid-argument-type]
     with pytest.raises(TypeError, match="name"):
         at.cut(pd.Series([1, 2]))  # ty: ignore[invalid-argument-type]
 

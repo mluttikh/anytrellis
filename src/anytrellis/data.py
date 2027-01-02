@@ -163,6 +163,10 @@ class Table:
                 self._lazy = self._uncut.with_columns(*(r.expr(self) for r in cuts.values()))
                 self._schema = dict(self._lazy.collect_schema())
 
+    def ranges_of(self, name: str) -> tuple[str, ...]:
+        """Every range of one of ``cut``'s columns, in order, with rows or not."""
+        return self._cuts[name].labels if name in self._cuts else ()
+
     def given(self, rows: Any) -> Any:
         """A query of this lazy table's rows with the columns it was given (not ``cut``'s)."""
         return rows.select(*self.names) if self._cuts else rows
@@ -328,7 +332,7 @@ class Table:
         if self.whole is not None:
             return self.whole.declared(name)
         if name in self._cuts:
-            return self._cuts[name].labels
+            return self._cuts[name].expected
         if name not in self.names or isinstance(self._frame, Mapping):
             return None
         import narwhals as nw

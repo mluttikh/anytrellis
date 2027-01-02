@@ -555,6 +555,10 @@ def _levels(columns: list[Column], order: Order | None, tables: Sequence[Table])
         for c in columns:
             seen.update(dict.fromkeys(c.levels))
         levels = list(seen)
+        ranges = next((r for t in tables if (r := t.ranges_of(first.name))), ())
+        if ranges:  # (a table of its own may have ranges that the first hasn't)
+            place = {v: i for i, v in enumerate(ranges)}
+            levels.sort(key=lambda v: place.get(v, len(place)))
     else:
         values = np.unique(np.concatenate([c.values for c in columns]))
         levels = list(dict.fromkeys(_format(v, first.kind) for v in values))

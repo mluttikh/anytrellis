@@ -28,14 +28,16 @@ All notable changes to anytrellis. The format follows
   `x=pl.col("dose")` now say to give `x="dose"`.
 
 - **`cut()` splits a number column into ranges**, a panel each: `wrap=cut("weight", 6)` in six
-  of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers. For `row=`,
+  of about as many rows, `wrap=cut("weight", [2500, 3500])` at those numbers, and
+  `wrap=cut("weight", width=500)` at every multiple of 500. For `row=`,
   `col=` and `page=` too, and computed in the database where the data is in one.
 
 ### Changed
 
 - **A quantity as a facet is split into four ranges**, and a chip in the header says so; it had
   a panel per value, one for nearly every row. Columns of up to 12 values keep a panel for
-  each, as do whole numbers with 10 rows or more each on average (lots, runs, years).
+  each, as do whole numbers with about as many rows each (lots, runs, years). A value with
+  more rows than a range would have, such as 0 rain, gets a panel of its own.
   `as_category("weight")` gives every value its panel.
 - **Missing categories are grey**, and last in the legend. They took the palette's next colour
   and looked like one more category. `palette={None: "red"}` gives them another. Beside them
