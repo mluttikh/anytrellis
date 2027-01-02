@@ -598,6 +598,22 @@ plot
 print(plot.embed_html())  # markdown-exec: hide
 ```
 
-`plot.compare()` stops comparing, and `plot.compared` is the panel compared with. Images
-saved from Python draw it too. To draw all the other panels' rows behind each panel instead
+Bars and areas would hide grey marks under them, so the compared panel's also get an outline
+on top:
+
+```python exec="on" source="above" session="layout" html="true"
+penguins = load("penguins")
+plot = Trellis(penguins, wrap="species", cols=3, panel_height=130)
+plot.hist(x="flipper_length_mm", binwidth=2)
+plot.compare("Adelie")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+The tiles of a heat map, hexagons, filled contours and horizon charts cover everything, so
+there the chip says that the panel isn't drawn. With `axis("y", share=False)` it says in how
+many panels not all of it fits the axes.
+
+`plot.compare()` stops comparing, and `plot.compared` is the panel compared with. Saved images
+draw it too and name it under the plot, as does `plot.description`. To draw all the other panels' rows behind each panel instead
 (each against the rest), give the layer `facet="exclude"`.

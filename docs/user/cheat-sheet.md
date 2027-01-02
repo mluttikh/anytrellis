@@ -282,7 +282,7 @@ t.panels()  # the panels' names
 t.open("2005")  # one panel alone; t.close() goes back
 t.focused  # the opened panel's name
 t.close()
-t.compare("1955")  # 1955's marks, grey, in every other panel; compare() stops
+t.compare("1955")  # 1955's marks, grey (bars outlined), in every other panel; compare() stops
 t.compared  # the panel compared with
 t.compare()
 ```

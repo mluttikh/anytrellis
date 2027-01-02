@@ -38,6 +38,9 @@ share that axis. Nothing else needs changing. Some plots look different:
 - **Levels without rows**, which an enum or a pandas categorical declares, give a note in the
   header.
 - **A DuckDB enum's levels** are in their declared order, no longer alphabetical.
+- **Bars and areas drawn behind a panel's own** (`compare()`, `facet="exclude"`) have an outline
+  on top. Layers less than half opaque (`opacity=0.4`) have none.
+- **Images of a plot with `compare()`** name the panel under the plot, and are a line taller.
 
 ## 0.13.0
 

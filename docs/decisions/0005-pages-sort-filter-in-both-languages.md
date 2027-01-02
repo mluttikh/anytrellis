@@ -25,7 +25,7 @@
 - **Pinned panels lead every page**, whatever the sort and filters, keeping at least one
   place for the others. A grid's pages keep every cell in place, so they don't pin.
 - **The compared panel** (`compare`) is drawn grey in every other panel, and its data is sent
-  wherever it is in the order.
+  wherever it is in the order. Marks that would cover it: see [0063](0063-compared-marks.md).
 
 ## Known limits
 

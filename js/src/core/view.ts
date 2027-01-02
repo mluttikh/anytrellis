@@ -41,6 +41,7 @@ import { about, equalBox, fitEqual, linkedPanels, unitsPerPixel } from "./equal"
 import { type Extent, fitted } from "./fit";
 import { type Span, ZoomMember, sameSpan } from "./figurezoom";
 import { numberFormat, sixDigits } from "./format";
+import { OUTLINE, OUTLINE_KIND, comparedNote, outlineSet } from "./compared";
 import { type Frame, type Layout, type Rect, layout as computeLayout, panelName, panelShape, panelsBox } from "./layout";
 import { MOTION_MS, motionFrom, reducedMotion, tween } from "./motion";
 import { lookOf } from "./look";
@@ -289,6 +290,9 @@ export class TrellisView {
   /** The rows left out, under the caption: in images, and where the header has no room for
    * a chip. */
   private readonly leftOut: HTMLDivElement;
+  /** The panel compared with, under an image (the page has a chip). */
+  private readonly comparedLine: HTMLDivElement;
+  private comparedSaid: { scene: Scene; ref: number; shown: string; text: string | null } | null = null;
   private readonly stage: HTMLDivElement;
   /** Holds the stage, scrolled sideways when its panels need more than the plot's width. */
   private readonly scroller: HTMLDivElement;
@@ -403,6 +407,8 @@ export class TrellisView {
   private ring: number | null = null;
   /** Grey copies of the layers' instances: the compared panel's, drawn in the others. */
   private ghostSets = new Map<LayerData, InstanceSet>();
+  /** Outlines of bars and areas behind a panel's own, by layer and panel. */
+  private outlineSets = new Map<string, { source: InstanceSet; ink: string; set: InstanceSet }>();
   /** Swarmed points' layers: their places at the band's middle, and the panel sizes their
    * swarm was laid out at. */
   private swarms = new WeakMap<LayerData, { home: Float64Array; key: string }>();
@@ -550,6 +556,8 @@ export class TrellisView {
     this.caption.hidden = true;
     this.leftOut = el("div", "atr-caption atr-left-out");
     this.leftOut.hidden = true;
+    this.comparedLine = el("div", "atr-caption");
+    this.comparedLine.hidden = true;
     this.stage = el("div", "atr-stage");
     this.back = el("canvas", "atr-canvas");
     this.front = el("canvas", "atr-canvas atr-front");
@@ -576,7 +584,7 @@ export class TrellisView {
     this.scroller.addEventListener("scroll", () => this.markEdges(), { passive: true });
     this.frame = el("div", "atr-frame");
     this.frame.append(this.scroller, this.status, this.notice, this.empty);
-    this.root.append(this.header, this.subtitle, this.pager.el, this.frame, this.legend, this.caption, this.leftOut, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
+    this.root.append(this.header, this.subtitle, this.pager.el, this.frame, this.legend, this.caption, this.leftOut, this.comparedLine, this.exportMenu, this.settingsPanel, this.help, this.tableView, this.announcer);
     host.append(this.root);
     this.host = host;
     this.theme = readTheme(this.root);
@@ -647,14 +655,13 @@ export class TrellisView {
       if (this.settingsButton.hidden) this.toggleSettings(false);
       else this.fillSettings();
     }
-    if (spec.description) this.root.setAttribute("aria-label", spec.description);
-    else this.root.removeAttribute("aria-label");
     this.detail.clear(); // Python sends them again for the view shown
     this.unpin();
     this.isolated = null;
     this.isolatedSets = [];
     this.values.clear();
     this.gapSets.clear();
+    this.outlineSets.clear();
     this.preview = null;
     this.scene = buildScene(spec, this.opts.source);
     this.renderer?.retain(new Set(this.scene.layers.map((l) => l.set.key)));
@@ -1974,7 +1981,7 @@ export class TrellisView {
       chips.push(["filter", `${filters} ${filters === 1 ? "filter" : "filters"}: ${of}`, "Clear", () => this.setPaging({ ...this.paging, where: {}, name: "", page: 0 }, true)]);
     }
     const ref = this.compared();
-    if (ref !== null && this.spec) chips.push(["compare", `Compared with ${panelName(this.spec, ref)}, in grey`, "Clear", () => this.toggleCompare(ref)]);
+    if (ref !== null && this.spec) chips.push(["compare", this.comparedText() ?? `Compared with ${panelName(this.spec, ref)}`, "Clear", () => this.toggleCompare(ref)]);
     const pins = this.pins();
     if (pins.length && this.focused === null && this.spec) {
       const names = pins.map((i) => panelName(this.spec!, i));
@@ -1991,6 +1998,9 @@ export class TrellisView {
     tell("colors", this.spec?.colors_repeat);
     tell("levels", this.spec?.levels_absent, "Which?");
     tell("ranges", this.spec?.ranges);
+    const label = this.describe();
+    if (label) this.root.setAttribute("aria-label", label);
+    else this.root.removeAttribute("aria-label");
     const key = [...chips.map((c) => c[1]), ...told.values()].join("|");
     if (key === this.chipsKey) return;
     this.chipsKey = key;
@@ -2292,7 +2302,7 @@ export class TrellisView {
       for (const layer of scene.layers) {
         const start = layer.starts[ref];
         const count = layer.starts[ref + 1] - start;
-        if (!count || layer.spec.context) continue;
+        if (!count || layer.spec.context || layer.spec.compared === "covered") continue;
         const set = this.ghostSet(layer);
         for (const v of views) {
           if (v.panel === ref) continue;
@@ -2333,7 +2343,49 @@ export class TrellisView {
         if (heads?.count) draws.push({ set: heads, start: 0, count: heads.count, clip: rect, ...at, kind: layer.kind, halfWidth: layer.halfWidth, opacity: layer.spec.opacity });
       }
     }
+    for (const layer of scene.layers) {
+      const { compared: how, context } = layer.spec;
+      if (!how || how === "covered" || (ref === null && !context)) continue;
+      for (const v of views) {
+        if (!context && v.panel === ref) continue;
+        const p = context ? v.panel : ref!;
+        const set = this.outlineOf(layer, p);
+        if (set.count) draws.push({ set, start: 0, count: set.count, clip: v.rect, ...layerMap(scene, layer.spec, p, v.map, v.rect), kind: OUTLINE_KIND, halfWidth: OUTLINE / 2, opacity: 1 });
+      }
+    }
     return draws;
+  }
+
+  /** The outline of a layer's bars or areas of panel `p`, over the panel's own marks, which
+   * cover them: in the text's colour, or a context layer's own when it was given one. */
+  private outlineOf(layer: LayerData, p: number): InstanceSet {
+    const key = `${layer.set.key}:outline${p}`;
+    const had = this.outlineSets.get(key);
+    const ink = this.theme.text;
+    if (had && had.source === layer.set && had.ink === ink) return had.set;
+    const solid = layer.spec.color.solid;
+    const own = layer.spec.context && !(solid && GHOST.every((c, k) => c === solid[k]));
+    const set = outlineSet(this.scene!, layer, p, barsAlongY(this.spec!), own ? null : rgbBytes(ink), ++selectionVersion);
+    this.outlineSets.set(key, { source: layer.set, ink, set });
+    return set;
+  }
+
+  /** What the plot says of the panel compared with (null: none, or no other is shown). */
+  private comparedText(): string | null {
+    const ref = this.compared();
+    if (ref === null || !this.spec || !this.scene || !this.lay) return null;
+    const shown = this.lay.panels.map((b) => b.index);
+    const said = this.comparedSaid;
+    if (said && said.scene === this.scene && said.ref === ref && said.shown === shown.join()) return said.text;
+    const text = comparedNote(this.scene, panelName(this.spec, ref), ref, shown);
+    this.comparedSaid = { scene: this.scene, ref, shown: shown.join(), text };
+    return text;
+  }
+
+  /** The plot's description, and the panel it is compared with. */
+  private describe(): string {
+    const note = this.comparedText();
+    return [this.spec?.description, note && `${note}.`].filter(Boolean).join(" ");
   }
 
   /** A layer's instances in grey (the compared panel's marks drawn in the others), as a
@@ -3742,6 +3794,7 @@ export class TrellisView {
     if (this.ownLegends() && this.legendPosition() !== "none") paintHtml(ctx, this.legend, origin);
     paintHtml(ctx, this.caption, origin);
     paintHtml(ctx, this.leftOut, origin);
+    paintHtml(ctx, this.comparedLine, origin);
     if (!this.empty.hidden) paintHtml(ctx, this.empty, origin);
     this.scroller.scrollLeft = scrolled;
   }
@@ -3756,15 +3809,19 @@ export class TrellisView {
     return this.withNote(() => this.pngOf(most));
   }
 
-  /** What `make` gives with the rows left out said under the plot: in an image, which has no
+  /** What `make` gives with the rows left out and the panel compared with said under the plot: in an image, which has no
    * header's chip to say it. The page doesn't show it: nothing is drawn in between. */
   private withNote<T>(make: () => T): T {
     const was = this.leftOut.hidden;
     this.leftOut.hidden = !this.spec?.left_out;
+    const compared = this.comparedText();
+    this.comparedLine.textContent = compared && `${compared}.`;
+    this.comparedLine.hidden = !compared;
     try {
       return make();
     } finally {
       this.leftOut.hidden = was;
+      this.comparedLine.hidden = true;
     }
   }
 
@@ -3791,7 +3848,7 @@ export class TrellisView {
     const { width, height } = this.imageSize();
     const svg = new SvgContext(width, height, pageMeasure());
     this.paint(svg.context);
-    return svg.toString(this.theme.bg, { title: this.spec?.title, description: this.spec?.description });
+    return svg.toString(this.theme.bg, { title: this.spec?.title, description: this.describe() });
   }
 
   /** Show or hide the Export menu (its toolbar button, e): what this page can do. */

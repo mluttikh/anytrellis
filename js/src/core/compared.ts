@@ -1,0 +1,115 @@
+// The marks drawn behind a panel's own: the compared panel's (Python: Trellis.compare) and
+// the other panels' (facet="exclude"). Python's compared.py says which way each layer's show
+// (spec: `compared`); the outlines and the words here are the same as there.
+
+import { type InstanceSet, KIND_CAPSULE } from "./renderers/renderer";
+import type { LayerData, Scene } from "./scene";
+
+/** An outline's width (px). */
+export const OUTLINE = 1.5;
+
+/** Spans with those that touch or overlap made one. */
+function joined(spans: [number, number][]): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [lo, hi] of [...spans].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const last = out[out.length - 1];
+    if (last && lo <= last[1]) last[1] = Math.max(last[1], hi);
+    else out.push([lo, hi]);
+  }
+  return out;
+}
+
+/** The lines (x0, y0, x1, y1 each) around the marks `from` to `to`, without their base, and
+ * the mark each is of. `alongY`: the bars lie sideways. */
+export function outline(how: string, coords: ArrayLike<number>, from: number, to: number, alongY: boolean): { lines: number[]; of: number[] } {
+  const lines: number[] = [];
+  const of: number[] = [];
+  const add = (a: number, b: number, c: number, d: number, i: number): void => {
+    if (alongY && how !== "top") lines.push(b, a, d, c);
+    else lines.push(a, b, c, d);
+    of.push(i);
+  };
+  const sides: { at: number; right: number; lo: number; hi: number; i: number }[] = [];
+  let widest = 0;
+  // a stack's bars: the lower one's top is the next one's base, and inside the outline
+  const bases = new Set<string>();
+  if (how === "steps") for (let i = from; i < to; i++) bases.add(alongY ? `${coords[i * 4 + 1]},${coords[i * 4]}` : `${coords[i * 4]},${coords[i * 4 + 1]}`);
+  for (let i = from; i < to; i++) {
+    const c = [coords[i * 4], coords[i * 4 + 1], coords[i * 4 + 2], coords[i * 4 + 3]];
+    if (how === "top") {
+      add(c[0], c[1], c[2], c[3], i);
+      continue;
+    }
+    const [x0, base, x1, top] = alongY ? [c[1], c[0], c[3], c[2]] : c;
+    if (!Number.isFinite(x0 + base + x1 + top) || base === top) continue;
+    if (!bases.has(`${x0},${top}`)) add(x0, top, x1, top, i);
+    if (how === "bars") {
+      add(x0, base, x0, top, i);
+      add(x1, base, x1, top, i);
+      continue;
+    }
+    widest = Math.max(widest, Math.abs(x1 - x0));
+    const [lo, hi] = base < top ? [base, top] : [top, base];
+    sides.push({ at: x0, right: 0, lo, hi, i }, { at: x1, right: 1, lo, hi, i });
+  }
+  // the sides of bars that touch: where one of two neighbours reaches further
+  sides.sort((a, b) => a.at - b.at);
+  for (let i = 0; i < sides.length; ) {
+    let j = i;
+    const spans: [number, number][][] = [[], []];
+    for (; j < sides.length && sides[j].at - sides[i].at <= 1e-6 * widest; j++) spans[sides[j].right].push([sides[j].lo, sides[j].hi]);
+    const ends = spans.flatMap((s) => joined(s).flat()).sort((a, b) => a - b);
+    for (let k = 0; k + 1 < ends.length; k += 2) {
+      if (ends[k + 1] > ends[k]) add(sides[i].at, ends[k], sides[i].at, ends[k + 1], sides[i].i);
+    }
+    i = j;
+  }
+  return { lines, of };
+}
+
+/** The outline of a layer's marks of panel `p` as instances to draw (relative to that
+ * panel's base, as the layer's), in `color` or (null) each in its mark's. */
+export function outlineSet(scene: Scene, layer: LayerData, p: number, alongY: boolean, color: [number, number, number] | null, version: number): InstanceSet {
+  const { lines, of } = outline(layer.spec.compared!, layer.coords, layer.starts[p], layer.starts[p + 1], alongY);
+  const n = of.length;
+  const coords = new Float32Array(n * 4);
+  const colors = new Uint8Array(n * 4);
+  for (let k = 0; k < n; k++) {
+    for (let e = 0; e < 4; e++) coords[k * 4 + e] = lines[k * 4 + e] - (e % 2 ? scene.baseY[p] : scene.baseX[p]);
+    for (let c = 0; c < 3; c++) colors[k * 4 + c] = color ? color[c] : layer.set.colors[of[k] * 4 + c];
+    colors[k * 4 + 3] = 255;
+  }
+  return { key: `${layer.set.key}:outline${p}`, version, count: n, coords, colors };
+}
+
+export const OUTLINE_KIND = KIND_CAPSULE;
+
+/** What the plot says of a comparison with panel `ref`: its name, and where its marks don't
+ * show among the panels `shown`. Null: no other panel is shown. */
+export function comparedNote(scene: Scene, name: string, ref: number, shown: number[]): string | null {
+  const others = shown.filter((p) => p !== ref);
+  if (!others.length) return null;
+  const own = scene.layers.filter((l) => !l.spec.context);
+  const drawn = own.filter((l) => l.spec.compared !== "covered");
+  if (own.length && !drawn.length) return `Compared with ${name}, which isn't drawn: these marks would cover it`;
+  // what its marks span, of those in its own axes
+  const { x: dx, y: dy } = scene.spec.panels[ref];
+  const ex = 1e-6 * Math.abs(dx[1] - dx[0]);
+  const ey = 1e-6 * Math.abs(dy[1] - dy[0]);
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const l of drawn) {
+    if (l.spec.pin) continue; // (a rug: in pixels)
+    for (let k = l.starts[ref] * 2; k < l.starts[ref + 1] * 2; k++) {
+      const x = l.coords[k * 2];
+      const y = l.coords[k * 2 + 1];
+      if (!(x >= dx[0] - ex && x <= dx[1] + ex && y >= dy[0] - ey && y <= dy[1] + ey)) continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  }
+  const beyond = (lo: number, hi: number, [a, b]: [number, number]): boolean => lo < a - 1e-6 * Math.abs(b - a) || hi > b + 1e-6 * Math.abs(b - a);
+  const out = x0 > x1 ? 0 : others.filter((p) => beyond(x0, x1, scene.spec.panels[p].x) || beyond(y0, y1, scene.spec.panels[p].y)).length;
+  return `Compared with ${name}, in grey${drawn.some((l) => l.spec.compared) ? " with an outline" : ""}${out ? `; not all of it fits the axes of ${out} ${out === 1 ? "panel" : "panels"}` : ""}`;
+}

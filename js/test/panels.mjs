@@ -140,6 +140,40 @@ await page.keyboard.press("Escape");
 s = await state();
 check(s.focused === null, "Esc goes back");
 
+// marks that cover the compared panel's: outlined over them; tiles: said, nothing drawn
+const compared = async (file) => {
+  await open(file);
+  await state();
+  return page.evaluate(() => {
+    const v = window.anytrellisViews[0];
+    const draws = v.markDraws(v.views);
+    const over = draws.filter((d) => d.set.key.includes(":outline"));
+    return {
+      outlines: over.length,
+      last: over.length > 0 && draws.slice(-over.length).every((d) => d.set.key.includes(":outline")),
+      ghosts: draws.filter((d) => d.set.key.endsWith(":ghost")).length,
+      chip: v.chips.querySelector("[data-chip=compare] span")?.textContent ?? "",
+      label: v.root.getAttribute("aria-label") ?? "",
+      svg: v.svgImage(),
+      line: v.comparedLine.hidden,
+    };
+  });
+};
+for (const file of ["compare-hist", "compare-bars"]) {
+  const c = await compared(`${file}.html`);
+  check(c.outlines === 2 && c.last && c.ghosts === 2, `${file}: outlined over the two others' marks (${c.outlines})`);
+  check(c.chip === "Compared with Adelie, in grey with an outline", `${file}: its chip (${c.chip})`);
+  check(c.label.endsWith(" Compared with Adelie, in grey with an outline."), `${file}: in the plot's label`);
+  check(c.svg.replace(/<title>.*?<\/title>/s, "").includes("in grey with an outline.") && c.line, `${file}: under the exported image, not on the page`);
+  await page.screenshot({ path: join(out, `panels-${tag}-${file}.png`) });
+}
+let c = await compared("compare-tiles.html");
+check(c.outlines === 0 && c.ghosts === 0 && c.chip === "Compared with A, which isn't drawn: these marks would cover it", `tiles: nothing drawn, and said (${c.chip})`);
+c = await compared("compare-free.html");
+check(c.chip === "Compared with Adelie, in grey; not all of it fits the axes of 1 panel", `own axes: what doesn't fit is said (${c.chip})`);
+c = await compared("exclude-hist.html");
+check(c.outlines === 3 && c.last && c.chip === "", `facet="exclude": the others' bars outlined in every panel (${c.outlines})`);
+
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.join("; ")}` : ""}`);
 await browser.close();
 if (failures.length) process.exit(1);
