@@ -140,6 +140,7 @@ from anytrellis.layers import (
     band_geometry,
     bar_geometry,
     expand,
+    hidden_bars,
     jittered,
     line_geometry,
     pinned,
@@ -885,6 +886,10 @@ class Trellis:
         x not, horizontal bars from 0 to x at each y. Or bars that summarise the rows at
         each position (``stat``): how many there are, or their values' sum, mean or median.
 
+        Without ``stat``, bars of several rows at one position are an error where the longest
+        would hide the others: give a ``stat``, a category ``color`` to stack them, or
+        ``position="identity"``.
+
         ```python
         Trellis(barley, wrap="site").bars(x="variety", y="yield", color="year", position="dodge")
         Trellis(barley, wrap="site").bars(x="yield", y="variety", color="year")  # horizontal
@@ -906,7 +911,8 @@ class Trellis:
             position: With a category colour: ``"stack"`` (the default, but for a mean or
                 a median), ``"fill"`` (stacked as shares of each stack, every stack as tall
                 as 1: the composition, whatever the totals), ``"dodge"`` (side by side: a
-                mean's or a median's default) or ``"identity"`` (overlapping).
+                mean's or a median's default) or ``"identity"`` (over each other,
+                the longest hiding the rest unless ``opacity`` is below 1).
             width: Bar width as a fraction of the step between positions.
             opacity: 0 to 1, or a number column: each mark's opacity grows with its
                 value, from the faintest of ``opacity_range`` to the most opaque (a missing
@@ -7498,10 +7504,45 @@ def _marks(layer: Layer, table: Table, grid: Grid, x_levels: list[str] | None,
         geom = bar_geometry(rows, panel, x, y, step=step, width=layer.bar_width, codes=codes,
                             ncodes=ncodes, position=layer.position,
                             horizontal=horizontal)  # fmt: skip
+        stacked = layer.position == "fill" or (codes is not None and layer.position == "stack")
+        if not stacked and layer.position != "identity":
+            owner = panel_of[geom.rows] if panel_of is not None and \
+                layer.facet in ("all", "exclude") else None  # fmt: skip
+            hidden = hidden_bars(geom, owner, horizontal)
+            if hidden:
+                raise ValueError(_hidden_text(layer, table, grid, geom, hidden, horizontal))
     _paint(layer, table, geom, colors)
     if geom.sizes is not None:  # the largest points first, so they hide no smaller one
         geom = geom.take(np.lexsort((-geom.sizes, geom.panel)))
     return geom
+
+
+def _hidden_text(layer: Layer, table: Table, grid: Grid, geom: Geometry,
+                 hidden: list[np.ndarray], horizontal: bool) -> str:  # fmt: skip
+    """Why bars that hide others aren't drawn (``hidden_bars``), and what to do."""
+    assert layer.x is not None
+    assert layer.y is not None
+    place, value = (layer.y, layer.x) if horizontal else (layer.x, layer.y)
+    first = min(hidden, key=lambda g: int(geom.rows[g].min()))
+    values = table.raw(value)
+    shown = ", ".join(_text(values[r]) for r in np.sort(geom.rows[first])[:4])
+    where = f"{place}={_text(table.raw(place)[geom.rows[first[0]]])}"
+    if len(grid.panels) > 1:
+        k = int(geom.panel[first[0]])
+        p = grid.panels[k]
+        where += f" in panel {_panel_name({'keys': p.keys, 'label': p.label}, k)!r}"
+    places = "one place has" if len(hidden) == 1 else f"{len(hidden):,} places have"
+    more = ", ..." if len(first) > 4 else ""
+    stack = ", or color= a category to stack them"
+    if layer.color is not None and layer.color in table:
+        kind = table.named(layer.color).kind
+        name = layer.color
+        stack = "" if kind == "category" else \
+            f", or make the colour a category: as_category({name!r})"  # fmt: skip
+    return (f"{layer.name}: {places} several rows, and the longest bar would hide the others "
+            f"({where}: {value} {shown}{more}). Give stat=\"sum\", \"mean\" or \"median\" for "
+            f"one bar of them{stack}. To draw them over each other on purpose: "
+            'position="identity"')  # fmt: skip
 
 
 DODGE_WIDTH = 0.8

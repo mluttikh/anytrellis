@@ -156,11 +156,15 @@ def test_annotate_in_axis_units_and_panels() -> None:
 
 
 def test_annotate_a_category_and_a_colour() -> None:
-    t = Trellis(DATA).bars(x="k", y="y").annotate("best", x="c", y=7, color="#c33", size=14)
+    t = (
+        Trellis(DATA)
+        .bars(x="k", y="y", stat="sum")
+        .annotate("best", x="c", y=7, color="#c33", size=14)
+    )
     note = t._scene()[0]["notes"][0]
     assert note["x"] == 2 - t._scene()[0]["x"]["origin"]
     assert note["color"] == [204, 51, 51, 255]
     with pytest.raises(ValueError, match="not a place on the x axis"):
-        Trellis(DATA).bars(x="k", y="y").annotate("?", x="z")._scene()
+        Trellis(DATA).bars(x="k", y="y", stat="sum").annotate("?", x="z")._scene()
     with pytest.raises(ValueError, match="align must be"):
         Trellis(DATA).annotate("?", align="middle")

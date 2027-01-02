@@ -209,6 +209,16 @@ print(plot.embed_html())  # markdown-exec: hide
 The years are cast to text so they are categories (two colours), not numbers (a colour
 scale). `width=` sets a bar's width as a share of the step between x values.
 
+Each row is a bar. Where several rows share a place, the longest bar would hide the others, so
+that is an error, which names the first such place. Say what you want to see:
+
+| What you want | Write |
+| --- | --- |
+| One bar for the rows | [`stat="sum"`](#bars-that-summarise-stat), `"mean"` or `"median"` |
+| The rows on top of each other | `color=` a category |
+| A number colour's rows apart, such as years | [`as_category("year")`](colours.md) |
+| The bars over each other | `position="identity"`, with `opacity=0.4`, say |
+
 ### Bars along y
 
 When y is a category column and x is not, the bars lie along y, from zero to x. Long

@@ -151,9 +151,10 @@ Trellis(gapminder, wrap="region").line(x="year", y="life_expect", group="country
                                        width="pop")  # width_range=(0.5, 5)
 Trellis(gapminder, wrap="region").line(x="year", y="life_expect", group="country",
                                        width=1)  # step="post", "pre" or "mid"
-Trellis(barley, wrap="site").bars(x="variety", y="yield", color="year",
-                                  position="dodge")  # "stack", "fill", "identity"
-Trellis(barley, wrap="site").bars(x="yield", y="variety")  # a category y: horizontal
+Trellis(barley, wrap="site").as_category("year").bars(
+    x="variety", y="yield", color="year", position="dodge")  # "stack", "fill", "identity"
+Trellis(barley, wrap="site").bars(x="yield", y="variety",  # a category y: horizontal
+                                  stat="mean")  # of the rows there; "sum", "median", "count"
 Trellis(gapminder, wrap="region").area(x="year", y="pop", group="country")  # stacked
 Trellis(weather, wrap="weather").band(x="date", ymin="temp_min", ymax="temp_max")
 Trellis(barley, wrap="year").rect(x="site", y="variety", color="yield")  # tiles

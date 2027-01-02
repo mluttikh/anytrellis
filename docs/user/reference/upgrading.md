@@ -34,6 +34,18 @@ panel show no comparison until saved again. With `page=`, a panel is compared wi
 that place on its own page, no longer with another page's. A wrap's `compare("Japan")` is the
 same.
 
+**`bars()` of several rows at one place is an error** where the longest bar hid the others: without
+a category colour, or with `position="dodge"`. Say what the bar is, or that they overlap:
+
+```python
+# 0.13: of the two years' yields, only the larger showed
+Trellis(barley, wrap="site").bars(x="variety", y="yield")
+
+# now
+Trellis(barley, wrap="site").bars(x="variety", y="yield", stat="mean")
+Trellis(barley, wrap="site").bars(x="variety", y="yield", position="identity")  # as it was
+```
+
 **A time facet with more than 12 different times is split into periods** (months, say), where it
 had a panel per time. For another step, such as a panel per day:
 

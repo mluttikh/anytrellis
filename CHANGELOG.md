@@ -53,6 +53,10 @@ All notable changes to anytrellis. The format follows
 
 ### Changed
 
+- **`bars()` of several rows at one place is an error** where the longest bar would hide the
+  others: without a category colour, or with `position="dodge"`. The message names the place and
+  its values. Give `stat="sum"`, `"mean"` or `"median"`, or a category `color=` to stack them;
+  `position="identity"` draws them over each other, as before.
 - **Many different times as a facet are split into periods**, by the shortest step that gives
   about 12 panels or fewer, and a chip in the header says which; they had a panel per time. With
   those times along an axis too, each panel has its own stretch of it, all as long;

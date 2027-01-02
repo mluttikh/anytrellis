@@ -65,7 +65,8 @@ def test_bars_along_y_have_no_log_x(barley) -> None:
 
 
 def test_upright_bars_are_as_before(barley) -> None:
-    _, (geom,) = built(Trellis(barley).bars(x="variety", y="yield"))
+    one = barley.filter(pl.col("site") == "Morris").unique("variety")
+    _, (geom,) = built(Trellis(one).bars(x="variety", y="yield"))
     assert np.all(geom.y0 == 0)
     assert np.allclose(geom.x1 - geom.x0, 0.8)
 

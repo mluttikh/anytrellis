@@ -193,3 +193,64 @@ def test_saved_images_draw_them(tmp_path: Path) -> None:
               Trellis(DATA, wrap="g").ecdf(x="v", color="k")):  # fmt: skip
         svg = t.save_svg(tmp_path / "s.svg").read_text(encoding="utf-8")
         assert "<path" in svg or "<rect" in svg
+
+
+# ---- several rows at one place, without a stat ------------------------------------------------
+
+
+def drawn(t: Trellis) -> int:
+    t._scene()
+    geom = t._geometry[0][2]
+    assert geom is not None
+    return len(geom.panel)
+
+
+def test_bars_that_would_hide_others_are_an_error() -> None:
+    said = (r"bars: 2 places have several rows, and the longest bar would hide the others "
+            r"\(g=a: v 1, 2, 6\)\. Give stat=\"sum\", \"mean\" or \"median\" for one bar of them, "
+            r"or color= a category to stack them\. .* position=\"identity\"")  # fmt: skip
+    for color in (None, "red"):
+        with pytest.raises(ValueError, match=said):
+            drawn(Trellis(DATA).bars(x="g", y="v", color=color))
+    number = Trellis(DATA).bars(x="g", y="v", color="n")  # doesn't stack
+    with pytest.raises(ValueError, match=r"make the colour a category: as_category\('n'\)"):
+        drawn(number)
+    assert drawn(number.as_category("n")) == 8
+    with pytest.raises(ValueError, match=r"g=a: v 1, 2, 6"):
+        drawn(Trellis(DATA).bars(x="v", y="g"))  # along y
+    with pytest.raises(ValueError, match=r"2 places .*\(g=a: v 1, 6\)") as err:
+        drawn(Trellis(DATA).bars(x="g", y="v", color="k", position="dodge"))
+    assert "to stack them" not in str(err.value)
+    with pytest.raises(ValueError, match=r"one place has .*\(g=b in panel 'q': v 5, 7, 9\)"):
+        drawn(Trellis(DATA.filter(pl.col("v") != 6), wrap="k").bars(x="g", y="v"))
+
+
+def test_bars_that_hide_nothing_are_drawn() -> None:
+    assert drawn(Trellis(DATA).bars(x="g", y="v", color="k")) == 8  # stacked: every row shows
+    assert drawn(Trellis(DATA).bars(x="g", y="v", position="fill")) == 8
+    assert drawn(Trellis(DATA).bars(x="g", y="v", position="identity", opacity=0.3)) == 8
+    assert drawn(Trellis(DATA).bars(x="g", y="v", stat="sum")) == 3
+    both = pl.DataFrame({"g": ["a"] * 4, "v": [3.0, -2.0, 0.0, None]})  # up, down and none
+    assert drawn(Trellis(both).bars(x="g", y="v")) == 3
+    one = DATA.unique(["g", "k"])
+    assert drawn(Trellis(one, wrap="k").bars(x="g", y="v")) == len(one)
+
+
+def test_bars_of_other_panels_on_purpose_and_in_margins() -> None:
+    one = DATA.unique(["g", "k"])
+    behind = Trellis(one, wrap="k").bars(x="g", y="v", facet="all", color="#ccc")
+    assert drawn(behind.bars(x="g", y="v")) == 2 * len(one)
+    with pytest.raises(ValueError, match="several rows"):  # its own panel has several too
+        drawn(Trellis(DATA, wrap="k").bars(x="g", y="v", facet="all"))
+    grid = DATA.unique(["g", "k"]).with_columns(one=pl.lit("z"))
+    with pytest.raises(ValueError, match=r"in panel '.*\(all\)"):  # the panels' rows together
+        drawn(Trellis(grid, row="k", col="one", margins=True).bars(x="g", y="v"))
+
+
+def test_a_colour_taken_away_in_the_settings_says_why() -> None:
+    t = Trellis(DATA).bars(x="g", y="v", color="k")
+    spec = t.widget._spec
+    with pytest.raises(ValueError, match="would hide the others"):
+        t._apply_settings({"color": None})
+    assert t.widget._spec["layers"][0]["count"] == spec["layers"][0]["count"]
+    assert drawn(t) == 8  # as it was

@@ -102,7 +102,9 @@ def inline(t: Trellis, index: int = 0) -> list[list[list[str]]]:
             x="fertility", y="life_expect", tooltip={"country": None, "pop": ".3s"}
         ),
         lambda: Trellis(GAP).line(x="year", y="life_expect", group="country", tooltip=["pop"]),
-        lambda: Trellis(WEATHER).bars(x="weather", y="precipitation", tooltip=["date"]),
+        lambda: Trellis(WEATHER).bars(
+            x="weather", y="precipitation", tooltip=["date"], position="identity"
+        ),
     ],
 )
 def test_the_spec_holds_what_hovering_asks_python(make) -> None:

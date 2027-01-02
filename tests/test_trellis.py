@@ -185,13 +185,17 @@ def test_sliced_bars_keep_their_base_at_zero() -> None:
 
 def test_sliced_needs_a_continuous_axis() -> None:
     with pytest.raises(ValueError, match="sliced"):
-        scene(Trellis(sales(), wrap="store").axis("x", share="sliced").bars(x="month", y="units"))
+        scene(
+            Trellis(sales(), wrap="store")
+            .axis("x", share="sliced")
+            .bars(x="month", y="units", stat="sum")
+        )
     with pytest.raises(ValueError, match="sliced"):
         Trellis(SMALL).axis("y", share="slice")
 
 
 def test_bars_domain_starts_at_zero() -> None:
-    spec, _ = scene(Trellis(sales()).bars(x="month", y="units"))
+    spec, _ = scene(Trellis(sales()).bars(x="month", y="units", stat="sum"))
     assert spec["panels"][0]["y"][0] == 0.0
     assert spec["x"]["kind"] == "band"
     assert spec["panels"][0]["x"] == [-0.5, 11.5]
@@ -273,7 +277,7 @@ def test_numeric_colour_has_a_gradient_legend() -> None:
 
 
 def test_rules_on_numbers_times_and_bands() -> None:
-    t = (Trellis(sales()).bars(x="month", y="units")
+    t = (Trellis(sales()).bars(x="month", y="units", stat="sum")
          .rule(x="Mar").rule(y=100, dash=[4, 2]))  # fmt: skip
     spec, _ = scene(t)
     rx, ry = spec["layers"][1], spec["layers"][2]
@@ -283,7 +287,7 @@ def test_rules_on_numbers_times_and_bands() -> None:
     assert ry["dash"] == [4, 2]
     scene(t)  # building again keeps working (rules are not changed in place)
     with pytest.raises(ValueError, match="not a category"):
-        scene(Trellis(sales()).bars(x="month", y="units").rule(x="Smarch"))
+        scene(Trellis(sales()).bars(x="month", y="units", stat="sum").rule(x="Smarch"))
 
 
 # ---- input tables -------------------------------------------------------------------------
@@ -527,7 +531,7 @@ def test_select_line_segments_by_either_end():
 
 
 def test_select_bars_that_overlap():
-    t = Trellis(SMALL).bars(x="h", y="v", position="dodge")
+    t = Trellis(SMALL).bars(x="h", y="v", position="identity")
     t.select(x="y")
     assert t.selection == {"x": ["y"], "y": None, "color": None, "panel": None}
     assert sorted(t.selected()["v"]) == [2.0, 20.0]
@@ -1196,7 +1200,7 @@ def test_marks_from_zero_are_stacked_then_transformed():
     c = coords(bars)
     tops = sorted(zip(c[:, 1].round(9), c[:, 3].round(9), strict=True))
     assert tops == [(0.0, 2.0), (0.0, 3.0), (3.0, 4.0)]  # 9, then 9 + 7 = 16
-    along_y = Trellis(data).axis("x", scale="symlog").bars(x="v", y="g")
+    along_y = Trellis(data).axis("x", scale="symlog").bars(x="v", y="g", position="identity")
     assert np.allclose(sorted(coords(along_y)[:, 2]), np.log10([5.0, 8.0, 10.0]))
     hist = (
         Trellis({"v": [1.0, 1.5, 2.5, 2.6, 2.7, 2.8]})

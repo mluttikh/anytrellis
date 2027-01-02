@@ -47,7 +47,7 @@ def test_the_levels_order_as_given_and_as_an_axis() -> None:
     t.points(x="t", y="v", color="level").points(x="t", y="v", color="dose")
     assert legend(t) == [("category", ["10", "3", "-10", "-2"]),
                          ("category", ["1", "2.5", "0.3", "0.5"])]  # fmt: skip
-    bars = Trellis(data()).as_category("level").bars(x="level", y="v")
+    bars = Trellis(data()).as_category("level").bars(x="level", y="v", stat="mean")
     axis = bars._scene()[0]["x"]
     assert (axis["kind"], axis["levels"]) == ("band", ["-10", "-2", "3", "10"])
     lines = Trellis(data()).as_category("level").line(x="t", y="v", color="level")
