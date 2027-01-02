@@ -205,6 +205,8 @@ class Table:
                 column = number_categories(column)
             if self.whole is not None and column.kind == "category":
                 column = _recoded(column, self.whole.levels(name))
+            elif self._lazy is not None:
+                column = self.in_order(column)
             self._cache[name] = column
         return self._cache[name]
 
@@ -260,9 +262,40 @@ class Table:
         def read() -> tuple[str, ...]:
             found = distinct(self, [name])
             found.categories = self.categories & {name}
-            return found.named(name).levels
+            return self.in_order(found.named(name)).levels
 
         return self.memo(("levels", name), read)
+
+    def forget(self) -> None:
+        """Make the columns again from the rows read, when next asked for."""
+        self._cache.clear()
+        self._named.clear()
+
+    def in_order(self, column: Column) -> Column:
+        """A category column read from this table's database, its levels in the order its type
+        declares: the rows come without it."""
+        declared = self.declared(column.name) if column.kind == "category" else None
+        if declared is None:
+            return column
+        known = [v for v in declared if v in column.levels]
+        return _recoded(column, (*known, *(v for v in column.levels if v not in known)))
+
+    def declared(self, name: str) -> tuple[str, ...] | None:
+        """The levels a category column's type declares, with rows or without (a Polars or
+        DuckDB enum, a pandas categorical); None: its type declares none."""
+        if self.whole is not None:
+            return self.whole.declared(name)
+        if name not in self.names or isinstance(self._frame, Mapping):
+            return None
+        import narwhals as nw
+
+        dtype = self._schema[name] if self._lazy is not None else self._frame.schema[name]
+        if isinstance(dtype, nw.Enum):
+            return tuple(str(c) for c in dtype.categories)
+        native = None if self._lazy is not None else nw.to_native(self._frame)
+        if dtype == nw.Categorical and hasattr(native, "iloc"):
+            return tuple(str(c) for c in native[name].cat.categories)
+        return None
 
     def span(self, name: str) -> tuple[float, float] | None:
         """The finite range of a number or time column over the whole table these rows

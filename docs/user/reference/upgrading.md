@@ -15,6 +15,9 @@ Nothing needs changing. Some plots look different:
 - **A note on rows that aren't shown** is in the header and in saved images, which are a line
   taller. `Trellis(..., left_out_note=False)` leaves it out.
 - **More categories than colours** gives a warning and a note in the header.
+- **Levels without rows**, which an enum or a pandas categorical declares, give a note in the
+  header.
+- **A DuckDB enum's levels** are in their declared order, no longer alphabetical.
 
 ## 0.13.0
 

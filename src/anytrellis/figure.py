@@ -3450,8 +3450,9 @@ def figure_svg(plot: Trellis, *, width: float | None = None, height: float | Non
     base_x = np.array([p["x"][0] for p in spec["panels"]], dtype=np.float64)
     base_y = np.array([p["y"][0] for p in spec["panels"]], dtype=np.float64)
     _draw_back(svg, spec, views, th)
-    if focused is None and page == []:  # as the browser's .atr-empty
-        svg.text(width / 2, lay.height * 0.4, "No panel matches the filters", th["muted"],
+    if spec.get("empty") or (focused is None and page == []):  # as the browser's .atr-empty
+        said = spec.get("empty") or "No panel matches the filters"
+        svg.text(width / 2, lay.height * 0.4, said, th["muted"],
                  size=size, anchor="middle", baseline="top")  # fmt: skip
 
     ref = names.index(plot.compared) if plot.compared in names else None

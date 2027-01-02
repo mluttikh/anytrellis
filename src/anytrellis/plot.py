@@ -130,7 +130,7 @@ from anytrellis.layers import (
     step_of,
     tells_apart,
 )
-from anytrellis.left_out import LeftOut, counts, left_out, sentence
+from anytrellis.left_out import NO_ROWS, LeftOut, absent_levels, counts, left_out, sentence
 from anytrellis.left_out import spec as left_out_spec
 from anytrellis.linking import Link, Masks, highlight_message
 from anytrellis.pages import (
@@ -203,7 +203,7 @@ RENDERERS = ("auto", "webgpu", "webgl2", "canvas2d")
 LEGENDS = ("auto", "top", "bottom", "right", "none")
 BAR_STATS = ("identity", "count", "sum", "mean", "median")
 STRIPS = ("nested", "joined")
-EMPTY = ("draw", "blank")
+EMPTY = ("draw", "blank", "levels")
 SPACES = ("fixed", "free_x", "free_y", "free")
 """Panels sized by their range: ``free_x``, the columns by their x range; ``free_y``, the
 rows by their y range; ``free``, both (as ggplot2's ``space=``)."""
@@ -311,7 +311,9 @@ class Trellis:
         empty: A grid's cells without data: ``"draw"`` (empty panels, so a missing
             combination shows) or ``"blank"`` (left out, the others in their rows and
             columns: a triangle stays a triangle). With ``page=``: the cells without data
-            on every page, so each page has the same cells.
+            on every page, so each page has the same cells. ``"levels"``: an empty panel
+            too for each level without rows, of those the column's type declares (an enum,
+            a pandas categorical) or ``order()`` lists; of a wrap too.
         margins: A grid's "(all)" panels, each of the rows of several panels (as ggplot2's
             ``facet_grid(margins=TRUE)``): ``"row"``, an (all) row under the rows, each
             panel the rows of its column; ``"col"``, an (all) column right of the columns,
@@ -325,7 +327,7 @@ class Trellis:
             the same.
         left_out_note: Say in the plot's header, and under it in saved images, how many
             rows the layers couldn't draw and why (``left_out``). ``False`` leaves it to
-            the description.
+            the description. The header's note on levels without rows goes with it.
         link: Column(s) that identify a thing across panels (a country, a station): a
             selection grows to every row sharing them, in all panels and layers that have
             the columns. Select a few countries in 1955 and see them in every year.
@@ -594,7 +596,8 @@ class Trellis:
         self.strips = strips
         if empty not in EMPTY:
             raise ValueError(f"empty must be one of {EMPTY}, got {empty!r}")
-        self._keep_empty = empty == "draw"
+        self._keep_empty = empty != "blank"
+        self._every_level = empty == "levels"
         if margins not in MARGINS:
             raise ValueError(f"margins must be one of {MARGINS}, got {margins!r}")
         if margins is not False and not (self._row or self._col):
@@ -3061,8 +3064,11 @@ class Trellis:
         def label(name: str) -> str:  # (repeat='s rows: a column each)
             return "column" if self._repeat and name == MEASURE else self._label(name)
 
-        facets = facet_phrase(label, self._wrap, self._row, self._col, self._page,
-                              len(grid.panels), grid.rows, grid.cols, per)  # fmt: skip
+        facets = "" if grid.kind == "single" or not grid.panels else facet_phrase(
+            label, self._wrap, self._row, self._col, self._page,
+            len(grid.panels), grid.rows, grid.cols, per)  # fmt: skip
+        if grid.absent:
+            facets += f", {absent_levels(grid.absent, self._label)['short']}"
         rows = self._rows_of_data()
         if rows is not None and self._repeat:  # the data's rows, not the melted ones
             rows //= len(self._repeat)
@@ -3072,6 +3078,15 @@ class Trellis:
     def _rows_of_data(self) -> int | None:
         """The rows of the plot's data, counted (None: it has none of its own)."""
         return self._data.count() if self._data is not None else None
+
+    def _nothing(self) -> bool:
+        """Whether no layer has a row to draw: their tables are empty, or every row of them is
+        left out."""
+        tables = {id(t): t for lr in self._layers if lr.mark != "rule"
+                  for t in (self._tables[id(lr)],) if t.count()}  # fmt: skip
+        gone = [f for f in self._left_out if f.rows == f.total and not f.partly]
+        drawn = any(lr.mark != "rule" for lr in self._layers)
+        return drawn and len(gone) == len(tables)
 
     def _counted_as(self) -> str:
         """What ``left_out`` counts: rows, or with ``repeat=`` each column's values."""
@@ -4675,7 +4690,9 @@ class Trellis:
             found = distinct(whole, columns)
             for name in columns:  # their levels too, without asking again
                 if found.named_kind(name) == "category":
-                    whole.memo(("levels", name), lambda name=name: found.named(name).levels)
+                    column = whole.in_order(found.named(name))
+                    whole.memo(("levels", name), lambda column=column: column.levels)
+            found.forget()  # read again in that order
             found.whole = whole
             return found
 
@@ -5092,7 +5109,8 @@ class Trellis:
                           col=self._col, wrap=self._wrap, cols=self._cols,
                           orders=self._orders, keep_empty=self._keep_empty,
                           page=self._page, margins=self._margins,
-                          direction=self._direction, places=self._places)  # fmt: skip
+                          direction=self._direction, places=self._places,
+                          every=self._every_level)  # fmt: skip
         if self._repeat:  # the rows' strips: the columns' labels
             grid.row_labels = [self._label(name) for name in grid.row_labels]
             grid.row_keys = [tuple(self._label(k) for k in keys) for keys in grid.row_keys]
@@ -5434,6 +5452,10 @@ class Trellis:
         self._left_out = self._find_left_out(scales)
         if self._left_out and self.left_out_note:
             spec["left_out"] = left_out_spec(self._left_out, self._label, self._counted_as())
+        if self._nothing():
+            spec["empty"] = NO_ROWS
+        elif grid.absent and self.left_out_note:
+            spec["levels_absent"] = absent_levels(grid.absent, self._label)
         repeats = self._find_repeats(colors, grid)
         if repeats is not None:
             spec["colors_repeat"] = repeats
@@ -6963,7 +6985,8 @@ def _paint(layer: Layer, table: Table, geom: Geometry, colors: _ColorScales) -> 
     column = table.named(layer.color)
     if column.kind == "category":
         codes = axis_values(column, colors.levels[column.name]).astype(np.int64)
-        palette = np.array([rgba(c) for c in colors.colors(column.name)], dtype=np.uint8)
+        palette = np.array([rgba(c) for c in colors.colors(column.name)],
+                           dtype=np.uint8).reshape(-1, 4)  # fmt: skip
         geom.codes = codes[geom.rows]
         geom.rgba = palette[geom.codes]
     else:

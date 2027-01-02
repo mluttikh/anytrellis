@@ -183,6 +183,29 @@ the database's query. A panel without one is named by its levels. The rows' and 
 strips go, since each panel names itself. The panel's name in `panels()` and `open()` stays
 its levels (`"Adelie · Biscoe"`).
 
+### Levels without rows
+
+An enum (Polars, DuckDB) or a pandas `Categorical` may declare levels that the data hasn't: a
+site without a measurement this month. They get no panel, and a chip in the header says so:
+"1 of 3 levels has no rows". When such a gap is what the reader should see, `empty="levels"`
+draws an empty panel for each:
+
+```python exec="on" source="above" session="layout" html="true"
+sites = pl.Enum(["Duluth", "Morris", "Waseca"])
+measured = pl.DataFrame({"site": ["Duluth", "Duluth", "Waseca", "Waseca"],
+                         "day": [1, 2, 1, 2], "value": [3.1, 3.4, 2.2, 2.9]},
+                        schema_overrides={"site": sites})
+plot = Trellis(measured, wrap="site", cols=3, empty="levels", panel_height=130)
+plot.line(x="day", y="value")
+plot
+print(plot.embed_html())  # markdown-exec: hide
+```
+
+It does the same for levels that only `order("site", [...])` lists, so text columns can have
+them too. With several facet columns there is a panel for every combination. A pandas table
+that was filtered still declares the levels filtered out;
+`df["site"].cat.remove_unused_categories()` forgets them.
+
 ### A template for the strips
 
 A template names columns in braces and fills them in for each panel, so the strips can say

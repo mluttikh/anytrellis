@@ -332,6 +332,10 @@ export interface TrellisSpec {
   legend_position?: "auto" | "top" | "bottom" | "right" | "none";
   /** Start with y fitted to the data in view (it follows x zooms). */
   fit_y?: boolean;
+  /** Facet levels without rows, and so without a panel: for the header, and which. */
+  levels_absent?: { short: string; text: string };
+  /** No row to draw: said in the panels' area. */
+  empty?: string;
   /** More categories than the palette has colours: for the header, and what to do. */
   colors_repeat?: { short: string; text: string };
   /** Rows the layers couldn't draw (Python's `left_out`): for the header, and the whole of

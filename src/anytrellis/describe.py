@@ -126,7 +126,7 @@ def describe(
         parts.append(channels)
     out = ", ".join(parts) + "."
     if rows is not None:
-        out += f" {rows:,} row{'s' if rows != 1 else ''}."
+        out += f" {rows:,} row{'s' if rows != 1 else ''}." if rows else " No rows to show."
     if left_out:
         out += f" {left_out[0].upper()}{left_out[1:]}."
     ranges = [r for r in (_range(y, first.y, label), _range(x, first.x, label)) if r]

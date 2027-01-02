@@ -1916,11 +1916,11 @@ def ecdf_parts(layer: Layer, col: Column, color: Column | None, labels: np.ndarr
     k = np.arange(n)
     same = np.r_[
         False, (steps.panel[1:] == steps.panel[:-1]) & (steps.color[1:] == steps.color[:-1])
-    ]  # a step after another of its group
+    ][:n]  # a step after another of its group
     full = steps.total if stat == "count" else np.full(n, 100.0 if stat == "percent" else 1.0)
     start = full if args["complementary"] else np.zeros(n)  # below the first value
     before = np.where(same, np.r_[0.0, value[:-1]], start)
-    has_next = np.r_[same[1:], False]
+    has_next = np.r_[same[1:], False][:n]
     after = np.where(has_next, np.r_[steps.x[1:], 0.0], steps.x)
     cols = [Column(PANEL, "number", steps.panel.astype(np.float64)),
             Column(col.name, col.kind, steps.x, scale=col.scale),
